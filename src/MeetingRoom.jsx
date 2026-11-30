@@ -94,6 +94,8 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
     recoveryPendingRef.current=true;
     if(stableTimerRef.current){clearTimeout(stableTimerRef.current);stableTimerRef.current=null;}
     connectedRef.current=false;
+    // Reject delayed callbacks from the retiring room before unmounting it.
+    activeTokenRef.current=null;
     setConnection(null);
     setError(message);
     if(retryAttemptsRef.current>=2){recoveryPendingRef.current=false;setReconnecting(false);return;}
