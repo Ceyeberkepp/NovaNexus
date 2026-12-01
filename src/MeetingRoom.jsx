@@ -2,7 +2,7 @@ import React, {useEffect,useRef,useState} from 'react';
 import {LiveKitRoom, useRoomContext} from '@livekit/components-react';
 import ConferenceStage from './ConferenceStage';
 import {liveKitSignalingOrigin} from './meeting-origin.mjs';
-import {mayStartJoin,acceptJoinResponse,recoveryDelayMs} from './meeting-reconnect.mjs';
+import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,recoveryTransportPolicy} from './meeting-reconnect.mjs';
 import VideoSettings from './VideoSettings';
 import MeetingExtras from './MeetingExtras';
 import {readChatPreferences} from './ChatPreferences';
@@ -43,7 +43,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
   const shareUrl=meetingBaseURL+'/'+encodeURIComponent(roomId||'');
   async function copyInvite(){try{await navigator.clipboard.writeText(shareUrl);setCopyFeedback('Invite link copied.');}catch{setCopyFeedback('Select and copy the invite link below.');}}
 
-  async function join(breakoutID=0,useServerCapacity=false) {
+  async function join(breakoutID=0,useServerCapacity=false,recoveryAttempt=0) {
     // Never issue overlapping room tokens: duplicate identities can displace
     // the active LiveKit publisher and trigger another ICE restart.
     if(!mayStartJoin({active:activeRoomRef.current,inFlight:joinInFlightRef.current}))return false;
@@ -74,7 +74,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
       // which must not be returned as a WebSocket destination to public
       // participants. Caddy proxies /rtc at this browser origin.
       activeTokenRef.current=data.token;
-      setConnection({...data,serverUrl:liveKitSignalingOrigin(window.location)});
+      setConnection({...data,serverUrl:liveKitSignalingOrigin(window.location),transportPolicy:recoveryTransportPolicy(recoveryAttempt)});
       return true;
     }catch(err){if(activeRoomRef.current&&epoch===requestEpochRef.current)setError(err.message||'Video connection unavailable');return false;}
     finally{joinInFlightRef.current=false;if(activeRoomRef.current)setLoading(false);}
@@ -109,7 +109,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
       // Allow the old RTCPeerConnection to close before reusing this identity.
       // A second token request while another join is in progress is skipped.
       try{
-        const ok=await join(activeBreakoutId,true);
+        const ok=await join(activeBreakoutId,true,attempt);
         if(!ok&&activeRoomRef.current)setError('Reconnection was not established. Use Join Meeting to retry.');
       }finally{
         recoveringRef.current=false;
@@ -137,6 +137,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
       serverUrl={connection.serverUrl}
       token={connection.token}
       connect={true}
+      connectOptions={{rtcConfig:{iceTransportPolicy:connection.transportPolicy||'all'}}}
       audio={audioOnly?true:(prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})})}
       video={audioOnly?false:prefs.callCamEnabled===false?false:{resolution:({ '360p':{width:640,height:360}, '720p':{width:1280,height:720}, '1080p':{width:1920,height:1080}}[prefs.callQuality]||{width:1280,height:720}),...(prefs.callVideoDevice?{deviceId:prefs.callVideoDevice}:{})}}
       onConnected={()=>{
