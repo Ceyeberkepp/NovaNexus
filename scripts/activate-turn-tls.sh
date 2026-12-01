@@ -6,10 +6,20 @@ host=$1
 export NOVANEXUS_TURN_CERT="$(realpath "$2")"
 export NOVANEXUS_TURN_KEY="$(realpath "$3")"
 bash scripts/turn-tls-preflight.sh "$host" "$NOVANEXUS_TURN_CERT" "$NOVANEXUS_TURN_KEY"
-base=(docker compose -f docker-compose.yml -f docker-compose.media-host.yml)
-tls=("${base[@]}" -f docker-compose.turn-tls-host.yml)
+base=(docker compose -f docker-compose.yml)
 id=$("${base[@]}" ps -q livekit)
-[[ -n "$id" && "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$id")" == host ]] || { echo "Expected existing host-network deployment"; exit 1; }
+[[ -n "$id" ]] || { echo "Expected existing LiveKit deployment"; exit 1; }
+mode=$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$id")
+if [[ "$mode" == host ]]; then
+  base+=(-f docker-compose.media-host.yml)
+  overlay=docker-compose.turn-tls-host.yml
+else
+  # Only accept the standard Compose backend network; custom layouts need review.
+  project=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$id")
+  [[ -n "$project" && "$mode" == "${project}_backend" ]] || { echo "Unsupported LiveKit network mode: $mode" >&2; exit 1; }
+  overlay=docker-compose.turn-tls.yml
+fi
+tls=("${base[@]}" -f "$overlay")
 "${tls[@]}" config --quiet
 curl -kfsS https://127.0.0.1/api/health >/dev/null
 umask 077
