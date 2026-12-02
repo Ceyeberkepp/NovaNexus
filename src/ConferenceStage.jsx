@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ParticipantTile,RoomAudioRenderer,TrackToggle,useTracks,useParticipants,useRoomContext,Chat} from '@livekit/components-react';
-import {Track,RoomEvent} from 'livekit-client';
+import {Track,RoomEvent,VideoQuality} from 'livekit-client';
 import {Mic,Video,MonitorUp,MessageCircle,Users,MoreVertical,PhoneOff,Disc,X,Grid2X2,Activity,Maximize2,Minimize2} from 'lucide-react';
 import MeetingDiagnostics from './MeetingDiagnostics';
 import {selectStage} from './meeting-stage.mjs';
@@ -37,6 +37,20 @@ export default function ConferenceStage({roomId,onEnd}){
    return()=>room.off(RoomEvent.ActiveSpeakersChanged,onSpeakers);
  },[room]);
  const stage=selectStage(tracks,activeSpeakers,Track.Source.ScreenShare,Track.Source.Camera);
+ // In small gallery calls prefer the highest published camera layer. The SFU
+ // can still reduce delivery under congestion; do not force high layers in large calls.
+ useEffect(()=>{
+  const update=()=>{
+   const small=room.remoteParticipants.size<=3;
+   for(const p of room.remoteParticipants.values())for(const pub of p.trackPublications.values()){
+    if(pub.source!==Track.Source.Camera||!pub.isSubscribed||typeof pub.setVideoQuality!=='function')continue;
+    pub.setVideoQuality(small?VideoQuality.HIGH:VideoQuality.MEDIUM);
+   }
+  };
+  const events=[RoomEvent.TrackSubscribed,RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected];
+  events.forEach(e=>room.on(e,update));update();
+  return()=>events.forEach(e=>room.off(e,update));
+ },[room]);
  const label=roomId||'Meeting';
  const leave=async()=>{try{await room.disconnect()}finally{onEnd?.()}};
  return <div className="nexus-conference-stage" data-lk-theme="default">
