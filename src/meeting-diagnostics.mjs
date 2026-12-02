@@ -118,3 +118,14 @@ export function advanceRemoteVideoHealth(previous,stats,active=true) {
 export function remoteVideoTrackChanged(previousTrack,nextTrack) {
  return previousTrack !== nextTrack;
 }
+
+// Report each RTP layer separately; never infer resolution from requested capture.
+export function videoQualityLayers(report,isLocal=false){
+ const layers=[];
+ report?.forEach?.(s=>{
+  if(s.type!==(isLocal?'outbound-rtp':'inbound-rtp')||(s.kind||s.mediaType)!=='video'||s.isRemote)return;
+  const n=v=>Number.isFinite(v)&&v>=0?v:null;
+  layers.push({width:n(s.frameWidth),height:n(s.frameHeight),fps:n(s.framesPerSecond),bytes:n(isLocal?s.bytesSent:s.bytesReceived),timestamp:n(s.timestamp),packetsLost:isLocal?null:n(s.packetsLost),limitation:['none','cpu','bandwidth','other'].includes(s.qualityLimitationReason)?s.qualityLimitationReason:null});
+ });
+ return layers;
+}
