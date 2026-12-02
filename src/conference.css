@@ -109,3 +109,14 @@
 @media(max-width:800px){
  .nexus-stage-layout[data-stage-mode="screen"] .nexus-stage-mode-label{display:none}
 }
+
+/* Compact desktop controls; preserve existing mobile touch targets. */
+@media(min-width:801px){
+ .nexus-float-toolbar{gap:5px;padding:6px 9px;bottom:16px}
+ .nexus-conference-stage .nexus-meeting-control{height:38px!important;width:38px!important;min-width:38px!important}
+ .nexus-conference-stage .nexus-meeting-control svg{height:17px!important;width:17px!important}
+ .nexus-end-call{height:38px;padding:0 14px;gap:5px}
+ .nexus-control-divider{height:23px;margin:0 2px}
+ .nexus-stage-toolbar-label{padding:0 3px;font-size:10px}
+ .nexus-video-area{padding-bottom:70px}
+}
