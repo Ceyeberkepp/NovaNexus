@@ -137,10 +137,10 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
       serverUrl={connection.serverUrl}
       token={connection.token}
       connect={true}
-      options={{publishDefaults:{simulcast:true,videoEncoding:{maxBitrate:({'360p':600000,'720p':1700000,'1080p':3500000}[prefs.callQuality]||1700000),maxFramerate:30}}}}
+      options={{publishDefaults:{simulcast:true,videoEncoding:{maxBitrate:({'360p':600000,'720p':1700000,'1080p':3500000,'2160p':10000000}[prefs.callQuality]||1700000),maxFramerate:30}}}}
       connectOptions={{rtcConfig:{iceTransportPolicy:connection.transportPolicy||'all'}}}
       audio={audioOnly?true:(prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})})}
-      video={audioOnly?false:prefs.callCamEnabled===false?false:{resolution:({ '360p':{width:640,height:360}, '720p':{width:1280,height:720}, '1080p':{width:1920,height:1080}}[prefs.callQuality]||{width:1280,height:720}),...(prefs.callVideoDevice?{deviceId:prefs.callVideoDevice}:{})}}
+      video={audioOnly?false:prefs.callCamEnabled===false?false:{resolution:({ '360p':{width:640,height:360}, '720p':{width:1280,height:720}, '1080p':{width:1920,height:1080}, '2160p':{width:3840,height:2160}}[prefs.callQuality]||{width:1280,height:720}),...(prefs.callVideoDevice?{deviceId:prefs.callVideoDevice}:{})}}
       onConnected={()=>{
         if(activeTokenRef.current!==connection.token)return;
         connectedRef.current=true;
