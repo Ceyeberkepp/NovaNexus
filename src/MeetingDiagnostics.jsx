@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {RoomEvent,Track} from 'livekit-client';
 import {summarizeRoom,explainCameraState,summarizeVideoRtpStats,summarizeICETransport,advanceRemoteVideoHealth,remoteVideoTrackChanged,videoQualityLayers} from './meeting-diagnostics.mjs';
 
+import {mediaInterval,advanceQuality} from './media-quality.mjs';
 const WATCHED=[
  RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected,
  RoomEvent.TrackPublished,RoomEvent.TrackUnpublished,
@@ -18,10 +19,16 @@ export default function MeetingDiagnostics({room,expanded=false,onClose}){
  const healthRef=useRef({});
  const [icePath,setIcePath]=useState(null);
  const lastFrames=useRef({});
+ const qualityRef=useRef({});
  const previousTracks=useRef({});
  useEffect(()=>{
   let live=true;
+  let sampling=false;
+  qualityRef.current={};
   const sample=async()=>{
+   if(sampling)return;
+   sampling=true;
+   try{
    const participants=[room.localParticipant,...Array.from(room.remoteParticipants.values())].filter(Boolean);
    const currentTracks={};
    for(const p of participants){
@@ -33,6 +40,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose}){
      if(Object.prototype.hasOwnProperty.call(previousTracks.current,key)&&remoteVideoTrackChanged(previousTracks.current[key],track)){
        delete lastFrames.current[key];
        delete healthRef.current[key];
+       delete qualityRef.current[key];
      }
    }
    previousTracks.current=currentTracks;
@@ -45,7 +53,19 @@ export default function MeetingDiagnostics({room,expanded=false,onClose}){
        const report=await track.getRTCStatsReport();
        const stats=summarizeVideoRtpStats(report,!!p.isLocal);
        const previous=lastFrames.current[key];
-       return [key,stats?{...stats,layers:videoQualityLayers(report,!!p.isLocal),ice:summarizeICETransport(report),deltaFrames:previous===undefined?null:Math.max(0,stats.frames-previous)}:null];
+       const prior=qualityRef.current[key]||{};
+       const samples={};
+       let pair=null;
+       report?.forEach?.(s=>{if(s.type==='transport'&&s.selectedCandidatePairId)pair=report.get(s.selectedCandidatePairId);});
+       report?.forEach?.(s=>{
+         if(s.type!==(p.isLocal?'outbound-rtp':'inbound-rtp')||(s.kind||s.mediaType)!=='video'||s.isRemote)return;
+         const current={id:s.id,timestamp:s.timestamp,bytes:p.isLocal?s.bytesSent:s.bytesReceived,packetsReceived:s.packetsReceived,packetsLost:s.packetsLost,rtt:pair?.currentRoundTripTime,jitter:s.jitter,limitation:s.qualityLimitationReason};
+         const interval=mediaInterval(prior[s.id]?.current,current);
+         samples[s.id]={current,interval,quality:advanceQuality(prior[s.id]?.quality,interval)};
+       });
+       if(live)qualityRef.current[key]=samples;
+       const quality=Object.values(samples).map(({interval,quality})=>({interval,quality}));
+       return [key,stats?{...stats,quality,layers:videoQualityLayers(report,!!p.isLocal),ice:summarizeICETransport(report),deltaFrames:previous===undefined?null:Math.max(0,stats.frames-previous)}:null];
      }catch{return [key,null];}
    }));
    if(!live)return;
@@ -66,6 +86,8 @@ export default function MeetingDiagnostics({room,expanded=false,onClose}){
    setRemoteVideoHealth(health);
    const selected=results.find(([,value])=>value?.ice);
    setIcePath(selected?.[1]?.ice||null);
+   for(const key of Object.keys(qualityRef.current))if(!currentTracks[key])delete qualityRef.current[key];
+   }finally{sampling=false;}
   };
   sample();
   const timer=setInterval(sample,4000);
@@ -110,6 +132,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose}){
            return <div className="mt-2 text-zinc-300">
              <p>{p.isLocal?'Outgoing':'Incoming'} packets: {video.packets}; video frames {p.isLocal?'encoded':'decoded'}: {video.frames}</p>
              {video.layers?.map((layer,i)=><p key={i}>RTP layer {i+1}: {layer.width&&layer.height?`${layer.width} × ${layer.height}`:'Resolution unavailable'} · {layer.fps===null?'FPS unavailable':`${Math.round(layer.fps)} FPS`}{layer.limitation?` · limitation: ${layer.limitation}`:''}{layer.packetsLost!==null?` · lost packets: ${layer.packetsLost}`:''}</p>)}
+             {video.quality?.map(({interval,quality},i)=><p key={i}>Quality stream {i+1}: {interval?.bitrate!=null?Math.round(interval.bitrate/1000)+' kbps':'Bitrate unavailable'} · {interval?.loss!=null?(interval.loss*100).toFixed(1)+'% loss':'Loss unavailable'} · {interval?.rtt!=null?Math.round(interval.rtt*1000)+' ms RTT':'RTT unavailable'} · {quality.reason} ({quality.tier})</p>)}
              <p>{video.deltaFrames===null?'Measuring new frames…':video.deltaFrames>0?video.deltaFrames+' new frames in the last sample':'No additional frames in the last sample'}</p>
            </div>;
          })()}
