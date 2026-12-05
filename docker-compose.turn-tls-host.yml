@@ -1,0 +1,6 @@
+# Apply after docker-compose.media-host.yml.
+services:
+  livekit:
+    volumes:
+      - ${NOVANEXUS_TURN_CERT:?Set TURN fullchain path}:/etc/turn-tls/fullchain.pem:ro
+      - ${NOVANEXUS_TURN_KEY:?Set TURN private key path}:/etc/turn-tls/privkey.pem:ro

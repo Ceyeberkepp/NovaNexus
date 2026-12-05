@@ -1,0 +1,9 @@
+# Optional overlay; requires a separately provisioned public TURN hostname
+# and matching trusted certificate. Do not combine with host networking.
+services:
+  livekit:
+    ports:
+      - "5349:5349/tcp"
+    volumes:
+      - ${NOVANEXUS_TURN_CERT:?Set TURN fullchain path}:/etc/turn-tls/fullchain.pem:ro
+      - ${NOVANEXUS_TURN_KEY:?Set TURN private key path}:/etc/turn-tls/privkey.pem:ro
