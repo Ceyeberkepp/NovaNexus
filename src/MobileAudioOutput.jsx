@@ -7,7 +7,7 @@ import {audioRoutingAvailable, outputChoices, preferredSpeakerId} from './mobile
 // Mobile browsers do not all offer an API for switching call output.
 // Only offer an actual route switch if the browser + LiveKit support it.
 // iOS Safari delegates speaker/earpiece/Bluetooth routing to iOS itself.
-export default function MobileAudioOutput(){
+export default function MobileAudioOutput({hiddenControl=false}){
  const room=useRoomContext();
  const [open,setOpen]=useState(false);
  const [devices,setDevices]=useState([]);
@@ -49,11 +49,11 @@ export default function MobileAudioOutput(){
   }catch(e){setError(e?.message||'This browser cannot change the audio output.');}
  }
  return <>
-  <button type="button" aria-label="Mobile call audio output" title="Call audio output" aria-expanded={open}
+  {!hiddenControl&&<button type="button" aria-label="Mobile call audio output" title="Call audio output" aria-expanded={open}
     className="nexus-meeting-control nexus-mobile-audio-button" onClick={()=>setOpen(v=>!v)}>
     <Volume2 size={19}/><ChevronDown size={12}/>
-  </button>
-  {open&&<div role="dialog" aria-label="Call audio output" className="nexus-mobile-audio-panel">
+  </button>}
+  {open&&!hiddenControl&&<div role="dialog" aria-label="Call audio output" className="nexus-mobile-audio-panel">
     <div className="nexus-mobile-audio-heading"><strong>Call audio output</strong><button aria-label="Close audio options" onClick={()=>setOpen(false)}><X size={18}/></button></div>
     {supported?<>
       <p>Speakerphone is preferred when your browser exposes a built-in speaker. Select another output here when available.</p>
