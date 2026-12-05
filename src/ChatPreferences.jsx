@@ -5,7 +5,7 @@ const defaults={
  theme:'Onyx',background:'solid',clock24:false,nameDisplay:'username',showPresence:false,timezone:'automatic',
  dmCount:40,sort:'recent',groupUnread:false,sendCtrlEnter:false,
  desktopNotifications:false,notificationSound:'none',
- callMicEnabled:true,callCamEnabled:true,callQuality:'720p',
+ callMicEnabled:true,callCamEnabled:true,callQuality:'auto',
 };
 export const chatBackgrounds={
  solid:{label:'Solid',backgroundImage:'none'},
@@ -98,7 +98,7 @@ export default function ChatPreferences({userId,initial,onClose,onSave}){
       {tab==='calls'&&<div>
        <SettingRow label="Join meetings with microphone enabled" detail="Default microphone selection in the meeting room."><Toggle value={settings.callMicEnabled} onChange={v=>change('callMicEnabled',v)}/></SettingRow>
        <SettingRow label="Join meetings with camera enabled" detail="Default camera selection in the meeting room."><Toggle value={settings.callCamEnabled} onChange={v=>change('callCamEnabled',v)}/></SettingRow>
-       <SettingRow label="Preferred video quality" detail="Client capture preference; actual quality adapts to bandwidth."><Choice value={settings.callQuality} onChange={v=>change('callQuality',v)} values={[[ '360p','360p' ],[ '720p','720p HD' ],[ '1080p','1080p Full HD' ]]}/></SettingRow>
+       <SettingRow label="Preferred video quality" detail="Client capture preference; actual quality adapts to bandwidth."><Choice value={settings.callQuality} onChange={v=>change('callQuality',v)} values={[[ 'auto','Auto (adaptive)' ],[ '360p','360p' ],[ '720p','720p HD' ],[ '1080p','1080p Full HD' ],[ '1440p','1440p QHD' ],[ '2160p','4K UHD' ]]}/></SettingRow>
        <SettingRow label="Recording, breakout rooms and moderation" detail="These require server-side media and room orchestration." unsupported/>
       </div>}
       {feedback&&<p role="status" className="mt-4 text-xs text-amber-300">{feedback}</p>}
