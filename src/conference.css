@@ -138,3 +138,9 @@
  .nexus-camera-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
  .nexus-float-toolbar{width:min(480px,calc(100% - 32px));left:50%;right:auto;transform:translateX(-50%)}
 }
+
+/* Camera-only fit/fill; shared content always retains its full aspect ratio. */
+.nexus-camera-fit-toggle{position:absolute;z-index:15;top:16px;right:16px;border:1px solid #555;border-radius:10px;background:#18181be8;color:white;padding:10px 12px;font-size:12px;cursor:pointer}
+.nexus-conference-stage[data-camera-fit='fill'] .nexus-camera-grid video{object-fit:cover!important}
+.nexus-conference-stage[data-camera-fit='fit'] .nexus-camera-grid video{object-fit:contain!important}
+@media(max-width:800px){.nexus-camera-fit-toggle{top:12px;right:max(12px,env(safe-area-inset-right));min-height:44px}}
