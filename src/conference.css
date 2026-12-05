@@ -120,3 +120,21 @@
  .nexus-stage-toolbar-label{padding:0 3px;font-size:10px}
  .nexus-video-area{padding-bottom:70px}
 }
+
+/* Keep every call action visible, including End, on narrow phones. */
+@media(max-width:800px){
+ .nexus-float-toolbar{box-sizing:border-box;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));transform:none;width:auto;max-width:none;bottom:max(8px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px;padding:6px;overflow:visible;border-radius:22px}
+ .nexus-float-toolbar .nexus-control-divider{display:none}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control,.nexus-float-toolbar .nexus-end-call{width:100%!important;min-width:0!important;height:44px!important;padding:0!important}
+ .nexus-float-toolbar .nexus-end-call span{display:none}
+ .nexus-video-area{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+ .nexus-conference-stage .lk-participant-metadata{left:6px!important;bottom:6px!important;padding:4px 6px!important;font-size:11px!important}
+}
+@media(max-width:360px){
+ .nexus-float-toolbar{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .nexus-video-area{padding-bottom:calc(123px + env(safe-area-inset-bottom))}
+}
+@media(max-width:800px) and (orientation:landscape){
+ .nexus-camera-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+ .nexus-float-toolbar{width:min(480px,calc(100% - 32px));left:50%;right:auto;transform:translateX(-50%)}
+}
