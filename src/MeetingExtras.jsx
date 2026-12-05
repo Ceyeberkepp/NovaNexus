@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {useRoomContext} from '@livekit/components-react';
 import {RoomEvent} from 'livekit-client';
-import {Disc,Square,Users,Cast,Monitor,MoreVertical,Settings,Link2,DoorOpen,Plus,Trash2,ArrowLeft} from 'lucide-react';
+import {Disc,Square,Users,Cast,Monitor,MoreVertical,Settings,Link2,DoorOpen,Plus,Trash2,ArrowLeft,Activity} from 'lucide-react';
 
 export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHost,onOpenSettings,onSwitchBreakout,activeBreakoutId=0}){
  const room=useRoomContext();
@@ -94,6 +94,7 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
    <h3 className="text-sm font-black text-white">Meeting options</h3>
    <p className="text-[11px] text-zinc-400">Meeting {roomId} · {participants} of {maxParticipants} participants</p>
    <button onClick={()=>{onOpenSettings?.();setExpanded(false)}} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Settings size={17}/> Video & audio settings</button>
+   <button onClick={()=>{setExpanded(false);window.dispatchEvent(new Event('novanexus:call-health'))}} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Activity size={17}/> Call health</button>
    <button onClick={copyLink} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Link2 size={17}/> Copy meeting link</button>
    <div className="border-t border-zinc-700 pt-4">
     <div className="mb-2 flex gap-2 items-center"><Disc size={16} className="text-red-400"/><span className="font-semibold">Record meeting</span></div>
