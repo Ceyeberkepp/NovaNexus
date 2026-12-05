@@ -31,6 +31,7 @@ export default function ConferenceStage({roomId,onEnd}){
  const [cameraFill,setCameraFill]=useState(false);
  const [activeSpeakers,setActiveSpeakers]=useState(()=>room.activeSpeakers||[]);
  const [showDiagnostics,setShowDiagnostics]=useState(false);
+ useEffect(()=>{const open=()=>setShowDiagnostics(true);window.addEventListener('novanexus:call-health',open);return()=>window.removeEventListener('novanexus:call-health',open)},[]);
  useEffect(()=>{
    const onSpeakers=speakers=>setActiveSpeakers([...(speakers||[])]);
    room.on(RoomEvent.ActiveSpeakersChanged,onSpeakers);
@@ -82,7 +83,6 @@ export default function ConferenceStage({roomId,onEnd}){
      <TrackToggle source={Track.Source.ScreenShare} showIcon={true} aria-label="Share screen" className="nexus-meeting-control"/>
      <MobileAudioOutput/>
      <span className="nexus-stage-toolbar-label" aria-live="polite">{stage.mode==='screen'?'Presenting screen':'Gallery view'}</span>
-     <button aria-label="Call health and media diagnostics" title="Call health" aria-pressed={showDiagnostics} className={"nexus-meeting-control "+(showDiagnostics?"nexus-active":"")} onClick={()=>setShowDiagnostics(v=>!v)}><Activity size={18}/></button>
      <span className="nexus-control-divider"/>
      <button aria-label="Meeting chat" aria-pressed={drawer==='chat'} className={'nexus-meeting-control '+(drawer==='chat'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='chat'?'':'chat')}><MessageCircle size={19}/></button>
      <button aria-label="Participants" aria-pressed={drawer==='people'} className={'nexus-meeting-control '+(drawer==='people'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='people'?'':'people')}><Users size={19}/></button>
