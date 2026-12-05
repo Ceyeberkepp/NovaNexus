@@ -28,7 +28,6 @@ export default function ConferenceStage({roomId,onEnd}){
  const tracks=useTracks([{source:Track.Source.Camera,withPlaceholder:true},{source:Track.Source.ScreenShare,withPlaceholder:false}]);
  const participants=useParticipants();
  const [drawer,setDrawer]=useState('');
- const [cameraFill,setCameraFill]=useState(false);
  const [activeSpeakers,setActiveSpeakers]=useState(()=>room.activeSpeakers||[]);
  const [showDiagnostics,setShowDiagnostics]=useState(false);
  useEffect(()=>{
@@ -54,12 +53,11 @@ export default function ConferenceStage({roomId,onEnd}){
  },[room]);
  const label=roomId||'Meeting';
  const leave=async()=>{try{await room.disconnect()}finally{onEnd?.()}};
- return <div className="nexus-conference-stage" data-camera-fit={cameraFill?'fill':'fit'} data-lk-theme="default">
+ return <div className="nexus-conference-stage" data-lk-theme="default">
    <header className="nexus-video-label"><span className="nexus-live-dot"/> {label} <span className="nexus-stage-count">{participants.length} participant{participants.length===1?'':'s'}</span></header>
    <div ref={stageRef} className={'nexus-video-area '+(drawer?'nexus-with-drawer':'')+(fullscreen?' nexus-fullscreen-share':'')}>
      {stage.mode==='screen'&&<button type="button" className="nexus-share-fullscreen-button" aria-label={fullscreen?'Exit shared screen fullscreen':'View shared screen fullscreen'} onClick={toggleFullscreen}>{fullscreen?<Minimize2 size={17}/>:<Maximize2 size={17}/>}<span>{fullscreen?'Exit fullscreen':'Fullscreen'}</span></button>}
      {fullscreenError&&<p role="alert" className="nexus-fullscreen-error">{fullscreenError}</p>}
-     {stage.mode==='grid'&&<button type="button" className="nexus-camera-fit-toggle" aria-pressed={cameraFill} onClick={()=>setCameraFill(v=>!v)}>{cameraFill?'Fit video':'Fill video'}</button>}
      <div className="nexus-stage-layout" data-stage-mode={stage.mode}>
        {stage.mode==='screen'&&<div className="nexus-primary-stage" aria-label="Shared screen in main view">
          {stage.main?<ParticipantTile key={`${stage.main.participant?.identity||'participant'}:${stage.main.source}`} trackRef={stage.main}/>:<div className="nexus-stage-empty">Waiting for participants to connect…</div>}
