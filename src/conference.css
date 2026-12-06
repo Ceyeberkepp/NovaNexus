@@ -155,3 +155,6 @@
 .nexus-conference-stage .nexus-camera-grid .lk-participant-metadata{left:10px!important;bottom:10px!important;max-width:calc(100% - 48px);border:1px solid #ffffff24;border-radius:9px!important;background:#101018d9!important;padding:5px 9px!important;font-size:12px!important;font-weight:500!important}
 .nexus-conference-stage .nexus-camera-grid .lk-participant-name{font-weight:600!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 @media(max-width:800px){.nexus-camera-grid{gap:8px}.nexus-conference-stage .nexus-camera-grid .lk-participant-tile{border-radius:14px!important}.nexus-conference-stage .nexus-camera-grid .lk-participant-metadata{left:7px!important;bottom:7px!important;font-size:11px!important;padding:4px 7px!important}}
+
+.nexus-meeting-options{bottom:calc(76px + env(safe-area-inset-bottom,0px));pointer-events:none}.nexus-meeting-options>div{pointer-events:auto;overscroll-behavior:contain}
+@media(max-width:800px){.nexus-float-toolbar{grid-template-columns:repeat(6,minmax(0,1fr))}.nexus-meeting-options{bottom:calc(70px + env(safe-area-inset-bottom,0px))}}
