@@ -30,6 +30,7 @@ export default function ConferenceStage({roomId,onEnd}){
  const [drawer,setDrawer]=useState('');
  const [activeSpeakers,setActiveSpeakers]=useState(()=>room.activeSpeakers||[]);
  const [showDiagnostics,setShowDiagnostics]=useState(false);
+ useEffect(()=>{const open=()=>setShowDiagnostics(true);window.addEventListener('novanexus:call-health',open);return()=>window.removeEventListener('novanexus:call-health',open)},[]);
  useEffect(()=>{
    const onSpeakers=speakers=>setActiveSpeakers([...(speakers||[])]);
    room.on(RoomEvent.ActiveSpeakersChanged,onSpeakers);
