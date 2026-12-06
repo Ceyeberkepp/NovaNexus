@@ -449,9 +449,14 @@ const SchedulePanel = ({ startMeeting }) => {
         return { top: `${top}px`, height: `${height}px`, position: 'absolute', width: '90%', left: '5%', zIndex: 10, className: colorClass };
     };
 
+    const localDateKey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const moveCalendar = step => setViewDate(d => viewMode==='month'?new Date(d.getFullYear(),d.getMonth()+step,1):new Date(d.getFullYear(),d.getMonth(),d.getDate()+step*(viewMode==='day'?1:7)));
+    const monthStart = new Date(viewDate.getFullYear(),viewDate.getMonth(),1);
+    const monthOffset = (monthStart.getDay()+6)%7;
+    const monthDays = Array.from({length:Math.ceil((monthOffset+new Date(viewDate.getFullYear(),viewDate.getMonth()+1,0).getDate())/7)*7},(_,i)=>new Date(viewDate.getFullYear(),viewDate.getMonth(),1-monthOffset+i));
     const getVisibleDays = () => {
         if (viewMode === 'day') {
-            return visibleDates.filter(d => d.dateStr === `${viewDate.getFullYear()}-${String(viewDate.getMonth()+1).padStart(2,'0')}-${String(viewDate.getDate()).padStart(2,'0')}`);
+            return [{day:viewDate.toLocaleDateString(undefined,{weekday:'short'}),date:viewDate.getDate(),dateStr:localDateKey(viewDate)}];
         }
         return visibleDates;
     };
@@ -468,9 +473,9 @@ const SchedulePanel = ({ startMeeting }) => {
                 <div className="flex items-center gap-6">
                     <h1 className="text-2xl font-black text-slate-800 tracking-tight uppercase">Calendar</h1>
                     <div className="flex items-center gap-2 bg-slate-50 p-1 rounded-xl border border-slate-200">
-                        <button onClick={() => setViewDate(d => new Date(d.getFullYear(),d.getMonth(),d.getDate()-(viewMode==='day'?1:7)))} className="p-1 hover:text-indigo-600 transition-colors"><ChevronLeft size={20}/></button>
-                        <span className="text-xs font-bold px-4 text-slate-700">{visibleDates[0].dateStr} – {visibleDates[4].dateStr}</span>
-                        <button onClick={() => setViewDate(d => new Date(d.getFullYear(),d.getMonth(),d.getDate()+(viewMode==='day'?1:7)))} className="p-1 hover:text-indigo-600 transition-colors"><ChevronRight size={20}/></button>
+                        <button onClick={() => moveCalendar(-1)} className="p-1 hover:text-indigo-600 transition-colors"><ChevronLeft size={20}/></button>
+                        <span className="text-xs font-bold px-4 text-slate-700">{viewMode==='month'?viewDate.toLocaleDateString(undefined,{month:'long',year:'numeric'}):viewMode==='day'?localDateKey(viewDate):`${visibleDates[0].dateStr} – ${visibleDates[4].dateStr}`}</span>
+                        <button onClick={() => moveCalendar(1)} className="p-1 hover:text-indigo-600 transition-colors"><ChevronRight size={20}/></button>
                     </div>
                 </div>
                 <div className="flex items-center gap-4">
@@ -519,7 +524,7 @@ const SchedulePanel = ({ startMeeting }) => {
                     </div>
                 </div>
              </div>
-             <div className="flex-1 overflow-y-auto relative flex bg-white">
+             {viewMode==='month'?<div className="flex-1 overflow-auto p-3"><div className="grid grid-cols-7">{["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(day=><div key={day} className="p-2 text-center text-xs font-bold">{day}</div>)}{monthDays.map(d=><div key={localDateKey(d)} className={`min-h-[100px] min-w-0 border border-slate-100 p-2 ${d.getMonth()!==viewDate.getMonth()?'bg-slate-50 text-slate-400':'bg-white'}`}><button type="button" className="font-bold" onClick={()=>{setViewDate(d);setViewMode('day')}}>{d.getDate()}</button>{meetings.filter(m=>m.date===localDateKey(d)).map(m=><button type="button" key={m.id} className="block w-full truncate rounded bg-indigo-50 p-1 text-left text-xs text-indigo-700" onClick={()=>startMeeting(m.link)}>{m.time} {m.title}</button>)}</div>)}</div></div>:<div className="flex-1 overflow-y-auto relative flex bg-white">
                 <div className="w-16 border-r border-slate-100 bg-slate-50/50 pt-12 shrink-0 relative z-10">
                     {Array.from({ length: totalHours }).map((_, i) => (
                         <div key={i} className="h-[80px] text-[10px] font-bold text-slate-400 text-right pr-4 relative -top-2">{startHour + i}:00</div>
@@ -561,6 +566,7 @@ const SchedulePanel = ({ startMeeting }) => {
                     })}
                 </div>
              </div>
+             }
              {showModal && (
                  <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
                     <div className="bg-white w-full max-w-md p-8 rounded-[2.5rem] shadow-2xl animate-in zoom-in duration-200 border border-slate-100">
