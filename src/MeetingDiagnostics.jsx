@@ -64,7 +64,10 @@ export default function MeetingDiagnostics({room,expanded=false,onClose}){
          const implementation=p.isLocal?s.encoderImplementation:s.decoderImplementation;
          const efficient=p.isLocal?s.powerEfficientEncoder:s.powerEfficientDecoder;
          hardware.push({codec:codec?.mimeType||null,implementation:typeof implementation==='string'?implementation.slice(0,120):null,powerEfficient:typeof efficient==='boolean'?efficient:null,limitation:s.qualityLimitationReason||null});
-         const current={id:s.id,timestamp:s.timestamp,bytes:p.isLocal?s.bytesSent:s.bytesReceived,packetsReceived:s.packetsReceived,packetsLost:s.packetsLost,rtt:pair?.currentRoundTripTime,jitter:s.jitter,limitation:s.qualityLimitationReason};
+         // Outbound loss and jitter are reported by the receiver via RTCP.
+         const feedback=p.isLocal?(report.get(s.remoteId)||Array.from(report.values()).find(v=>v.type==='remote-inbound-rtp'&&v.localId===s.id)):s;
+         const received=p.isLocal?(Number.isFinite(feedback?.packetsReceived)?feedback.packetsReceived:undefined):s.packetsReceived;
+         const current={id:s.id,timestamp:s.timestamp,bytes:p.isLocal?s.bytesSent:s.bytesReceived,packetsReceived:received,packetsLost:feedback?.packetsLost,rtt:feedback?.roundTripTime??pair?.currentRoundTripTime,jitter:feedback?.jitter,limitation:s.qualityLimitationReason};
          const interval=mediaInterval(prior[s.id]?.current,current);
          samples[s.id]={current,interval,quality:advanceQuality(prior[s.id]?.quality,interval)};
        });
