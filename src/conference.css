@@ -170,3 +170,21 @@
 }
 .nexus-conference-stage .nexus-camera-grid .lk-participant-metadata{width:max-content!important;right:auto!important;max-width:calc(100% - 24px)}
 .nexus-conference-stage .nexus-meeting-control[data-lk-source="screen_share"][data-lk-enabled="false"]{background:#29292c!important}
+
+/* Keep primary actions in one row; secondary actions live in the mobile menu. */
+.nexus-conference-stage .nexus-float-toolbar .nexus-mobile-more-toggle{display:none!important}
+.nexus-mobile-more-panel{display:none}
+@media(max-width:800px), (pointer:coarse) and (max-height:500px){
+ .nexus-conference-stage .nexus-float-toolbar .nexus-desktop-secondary,
+ .nexus-float-toolbar .nexus-stage-toolbar-label,.nexus-float-toolbar .nexus-control-divider{display:none!important}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-mobile-more-toggle{display:flex!important}
+ .nexus-conference-stage .nexus-float-toolbar{box-sizing:border-box;display:flex;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));width:auto;max-width:480px;margin-inline:auto;transform:none;bottom:max(8px,env(safe-area-inset-bottom));gap:4px;padding:5px;overflow:visible}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control,.nexus-conference-stage .nexus-float-toolbar .nexus-end-call{flex:1 1 0;width:auto!important;min-width:0!important;height:44px!important;padding:0!important}
+ .nexus-float-toolbar .nexus-end-call span{display:none}
+ .nexus-conference-stage .nexus-video-area{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+ .nexus-mobile-more-panel{position:absolute;z-index:90;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;bottom:calc(76px + env(safe-area-inset-bottom,0px));left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));max-width:360px;margin-inline:auto;max-height:45vh;max-height:45dvh;overflow:auto;box-sizing:border-box;padding:12px;background:#1b1b24;border:1px solid #55516c;border-radius:16px}
+ .nexus-mobile-more-panel button{min-height:44px;border:1px solid #55516c;border-radius:10px;background:#292835;color:white;cursor:pointer}
+ .nexus-conference-stage .nexus-mobile-more-panel .nexus-meeting-control{width:100%!important;border-radius:10px!important}
+ .nexus-conference-stage .nexus-mobile-more-panel .nexus-meeting-control span{display:inline!important}
+}
+.nexus-conference-stage .nexus-meeting-control[data-lk-source="screen_share"][data-lk-enabled="true"]{background:#4f46e5!important}
