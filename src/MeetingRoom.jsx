@@ -13,6 +13,11 @@ import '@livekit/components-styles';
 export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=false,initialConnection=null}) {
   const [maxParticipants,setMaxParticipants] = useState(1000);
   const [prefs,setPrefs] = useState(()=>readChatPreferences(user?.id||0));
+  // iPadOS can advertise a desktop user agent; detect touch-capable Apple tablets too.
+  const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const h264Supported=typeof RTCRtpSender!=='undefined'&&RTCRtpSender.getCapabilities?.('video')?.codecs?.some(codec=>codec.mimeType.toLowerCase()==='video/h264');
+  const preferMobileH264=appleMobile&&h264Supported;
+
   const [showSettings,setShowSettings] = useState(false);
   const [activeBreakoutId,setActiveBreakoutId] = useState(0);
   const switchingRef=useRef(false);
@@ -136,7 +141,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
       serverUrl={connection.serverUrl}
       token={connection.token}
       connect={true}
-      options={{publishDefaults:{simulcast:true,videoEncoding:{maxBitrate:({'360p':600000,'720p':1700000,'1080p':3500000,'1440p':6000000,'2160p':10000000,'auto':6000000}[prefs.callQuality]||1700000),maxFramerate:30}}}}
+      options={{publishDefaults:{simulcast:true,...(preferMobileH264?{videoCodec:'h264'}:{}),videoEncoding:{maxBitrate:({'360p':600000,'720p':1700000,'1080p':3500000,'1440p':6000000,'2160p':10000000,'auto':3500000}[prefs.callQuality]||1700000),maxFramerate:30}}}}
       connectOptions={{rtcConfig:{iceTransportPolicy:connection.transportPolicy||'all'}}}
       audio={audioOnly?true:(prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})})}
       video={audioOnly?false:prefs.callCamEnabled===false?false:{resolution:({ '360p':{width:640,height:360}, '720p':{width:1280,height:720}, '1080p':{width:1920,height:1080}, '1440p':{width:2560,height:1440}, 'auto':{width:1920,height:1080}, '2160p':{width:3840,height:2160}}[prefs.callQuality]||{width:1280,height:720}),...(prefs.callVideoDevice?{deviceId:prefs.callVideoDevice}:{})}}
