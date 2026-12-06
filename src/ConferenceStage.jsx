@@ -28,6 +28,8 @@ export default function ConferenceStage({roomId,onEnd}){
  const tracks=useTracks([{source:Track.Source.Camera,withPlaceholder:true},{source:Track.Source.ScreenShare,withPlaceholder:false}]);
  const participants=useParticipants();
  const [drawer,setDrawer]=useState('');
+ const [mobileMore,setMobileMore]=useState(false);
+ const [cameraFit,setCameraFit]=useState('fit');
  const [activeSpeakers,setActiveSpeakers]=useState(()=>room.activeSpeakers||[]);
  const [showDiagnostics,setShowDiagnostics]=useState(false);
  useEffect(()=>{const open=()=>setShowDiagnostics(true);window.addEventListener('novanexus:call-health',open);return()=>window.removeEventListener('novanexus:call-health',open)},[]);
@@ -85,7 +87,7 @@ export default function ConferenceStage({roomId,onEnd}){
  },[room]);
  useEffect(()=>{const open=()=>setShowDiagnostics(true);window.addEventListener('novanexus:call-health',open);return()=>window.removeEventListener('novanexus:call-health',open)},[]);
  const leave=async()=>{try{await room.disconnect()}finally{onEnd?.()}};
- return <div className="nexus-conference-stage" data-lk-theme="default">
+ return <div className="nexus-conference-stage" data-camera-fit={cameraFit} data-lk-theme="default">
    <div ref={stageRef} className={'nexus-video-area '+(drawer?'nexus-with-drawer':'')+(fullscreen?' nexus-fullscreen-share':'')}>
      {stage.mode==='screen'&&<button type="button" className="nexus-share-fullscreen-button" aria-label={fullscreen?'Exit shared screen fullscreen':'View shared screen fullscreen'} onClick={toggleFullscreen}>{fullscreen?<Minimize2 size={17}/>:<Maximize2 size={17}/>}<span>{fullscreen?'Exit fullscreen':'Fullscreen'}</span></button>}
      {fullscreenError&&<p role="alert" className="nexus-fullscreen-error">{fullscreenError}</p>}
@@ -105,16 +107,24 @@ export default function ConferenceStage({roomId,onEnd}){
      {drawer==='chat'?<div className="nexus-real-chat"><Chat/></div>:<div className="nexus-real-roster">{participants.map(p=><div key={p.sid||p.identity} className="nexus-roster-person"><span className="nexus-roster-avatar">{String(p.name||p.identity||'?').split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase()}</span><div><strong>{p.name||p.identity||'Member'}</strong><p>{p.isLocal?'You':'Connected'}</p></div></div>)}</div>}
    </aside>}
    <MeetingDiagnostics room={room} expanded={showDiagnostics} onClose={()=>setShowDiagnostics(false)}/>
+   {mobileMore&&<div className="nexus-mobile-more-panel" role="group" aria-label="Additional meeting controls">
+     <TrackToggle source={Track.Source.ScreenShare} showIcon={true} aria-label="Share screen" className="nexus-meeting-control"/>
+     <button onClick={()=>{setDrawer(d=>d==='chat'?'':'chat');setMobileMore(false)}}>Chat</button>
+     <button onClick={()=>{setDrawer(d=>d==='people'?'':'people');setMobileMore(false)}}>Participants</button>
+     <button onClick={()=>setCameraFit(v=>v==='fit'?'fill':'fit')}>Camera: {cameraFit}</button>
+     <button onClick={()=>{setMobileMore(false);window.dispatchEvent(new Event('novanexus:meeting-more'))}}>Settings</button>
+   </div>}
    <footer className="nexus-float-toolbar" role="toolbar" aria-label="Meeting controls">
      <TrackToggle source={Track.Source.Microphone} showIcon={true} aria-label="Toggle microphone" className="nexus-meeting-control"/>
      <TrackToggle source={Track.Source.Camera} showIcon={true} aria-label="Toggle camera" className="nexus-meeting-control"/>
-     <TrackToggle source={Track.Source.ScreenShare} showIcon={true} aria-label="Share screen" className="nexus-meeting-control"/>
+     <TrackToggle source={Track.Source.ScreenShare} showIcon={true} aria-label="Share screen" className="nexus-meeting-control nexus-desktop-secondary"/>
      <MobileAudioOutput hiddenControl/>
      <span className="nexus-stage-toolbar-label" aria-live="polite">{stage.mode==='screen'?'Presenting screen':'Gallery view'}</span>
      <span className="nexus-control-divider"/>
-     <button aria-label="Meeting chat" aria-pressed={drawer==='chat'} className={'nexus-meeting-control '+(drawer==='chat'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='chat'?'':'chat')}><MessageCircle size={19}/></button>
-     <button aria-label="Participants" aria-pressed={drawer==='people'} className={'nexus-meeting-control '+(drawer==='people'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='people'?'':'people')}><Users size={19}/></button>
-     <button aria-label="More meeting options" className="nexus-meeting-control" onClick={()=>window.dispatchEvent(new Event('novanexus:meeting-more'))}><MoreVertical size={19}/></button>
+     <button aria-label="Meeting chat" aria-pressed={drawer==='chat'} className={'nexus-meeting-control nexus-desktop-secondary '+(drawer==='chat'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='chat'?'':'chat')}><MessageCircle size={19}/></button>
+     <button aria-label="Participants" aria-pressed={drawer==='people'} className={'nexus-meeting-control nexus-desktop-secondary '+(drawer==='people'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='people'?'':'people')}><Users size={19}/></button>
+     <button aria-label="More meeting options" className="nexus-meeting-control nexus-desktop-secondary" onClick={()=>window.dispatchEvent(new Event('novanexus:meeting-more'))}><MoreVertical size={19}/></button>
+     <button aria-label="More mobile meeting controls" aria-expanded={mobileMore} className="nexus-meeting-control nexus-mobile-more-toggle" onClick={()=>setMobileMore(v=>!v)}><MoreVertical size={19}/></button>
      <button aria-label="End meeting" onClick={leave} className="nexus-end-call"><PhoneOff size={16}/><span>End</span></button>
    </footer>
  </div>;
