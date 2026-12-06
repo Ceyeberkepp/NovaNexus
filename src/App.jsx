@@ -1904,6 +1904,7 @@ function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [workspaceName,setWorkspaceName] = useState('NovaNexus Workspace');
   const [siteLogo,setSiteLogo] = useState('/nexus-workspace-logo.svg');
+  const [sidebarIcon,setSidebarIcon] = useState('/nexus-workspace-icon.svg');
   const [visibleSiteLogo,setVisibleSiteLogo] = useState('');
   // Older square logo uploads may contain substantial transparent padding.
   // Trim only transparent edges at display time so existing saved logos fill the navigation header.
@@ -1938,7 +1939,7 @@ function App() {
   },[siteLogo]);
   const [brandingVersion,setBrandingVersion] = useState(0);
   useEffect(()=>{const refresh=()=>setBrandingVersion(v=>v+1);window.addEventListener('novanexus:branding-changed',refresh);return()=>window.removeEventListener('novanexus:branding-changed',refresh);},[]);
-  useEffect(()=>{if(!user||user.must_change_password)return;fetch('/api/branding',{credentials:'same-origin'}).then(r=>r.json()).then(d=>{if(d?.branding){setWorkspaceName(d.branding.workspace_name||'NovaNexus Workspace');setSiteLogo(d.branding.site_logo||'/nexus-workspace-logo.svg');document.title=d.branding.workspace_name||'NovaNexus';if(d.branding.favicon){let link=document.querySelector('link[rel="icon"]');if(!link){link=document.createElement('link');link.rel='icon';document.head.appendChild(link);}link.href=d.branding.favicon;}}}).catch(()=>{});},[user,currentTab,brandingVersion]);
+  useEffect(()=>{if(!user||user.must_change_password)return;fetch('/api/branding',{credentials:'same-origin'}).then(r=>r.json()).then(d=>{if(d?.branding){setWorkspaceName(d.branding.workspace_name||'NovaNexus Workspace');setSiteLogo(d.branding.site_logo||'/nexus-workspace-logo.svg');setSidebarIcon(d.branding.favicon||'/nexus-workspace-icon.svg');document.title=d.branding.workspace_name||'NovaNexus';if(d.branding.favicon){let link=document.querySelector('link[rel="icon"]');if(!link){link=document.createElement('link');link.rel='icon';document.head.appendChild(link);}link.href=d.branding.favicon;}}}).catch(()=>{});},[user,currentTab,brandingVersion]);
   const [showProfile, setShowProfile] = useState(false);
 
   useEffect(() => {
@@ -2052,7 +2053,9 @@ function App() {
             </button>
             <div className="pt-8">
               <div className={`flex items-center min-h-24 px-4 pb-8 overflow-hidden ${sidebarCollapsed?'justify-center':'justify-start'}`}>
-                {siteLogo
+                {sidebarCollapsed
+                  ? <img src={sidebarIcon} onError={e=>{if(e.currentTarget.getAttribute('src')!=='/nexus-workspace-icon.svg')e.currentTarget.src='/nexus-workspace-icon.svg'}} alt={workspaceName} title={workspaceName} className="block h-12 w-12 shrink-0 object-contain"/>
+                  : siteLogo
                   ? <img src={visibleSiteLogo||siteLogo} alt={workspaceName} title={workspaceName} className={`block object-contain object-left ${sidebarCollapsed?'max-h-12 max-w-12':'max-h-24 w-full max-w-[224px]'}`}/>
                   : <span className={`font-black tracking-tight text-slate-900 truncate ${sidebarCollapsed?'text-base':'text-lg'}`} title={workspaceName}>{sidebarCollapsed?(workspaceName||'N').slice(0,2):workspaceName}</span>}
               </div>
