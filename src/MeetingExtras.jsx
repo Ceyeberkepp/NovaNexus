@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {useRoomContext} from '@livekit/components-react';
 import {RoomEvent} from 'livekit-client';
-import {Disc,Square,Users,Cast,Monitor,MoreVertical,Settings,Link2,DoorOpen,Plus,Trash2,ArrowLeft} from 'lucide-react';
+import {Disc,Square,Users,Cast,Monitor,MoreVertical,Settings,Link2,DoorOpen,Plus,Trash2,ArrowLeft,Activity} from 'lucide-react';
 
 export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHost,onOpenSettings,onSwitchBreakout,activeBreakoutId=0}){
  const room=useRoomContext();
@@ -78,7 +78,7 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
   if(isHost){fetch('/api/users',{credentials:'same-origin'}).then(r=>r.json()).then(d=>{if(live)setTeam(d.users||[])}).catch(()=>{});}
   return()=>{live=false};
  },[isHost]);
- useEffect(()=>{refreshBreakouts();const timer=setInterval(refreshBreakouts,5000);return()=>clearInterval(timer)},[roomId,isHost,activeBreakoutId]);
+ useEffect(()=>{if(user?.isGuest)return;refreshBreakouts();const timer=setInterval(refreshBreakouts,5000);return()=>clearInterval(timer)},[roomId,isHost,activeBreakoutId]);
  async function mutate(payload){
   try{
    await breakoutRequest(payload);setRoomName('');setNotice('Saved breakout room changes.');await refreshBreakouts();
@@ -89,13 +89,14 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
   catch{setNotice('Copy this meeting link: '+(shareUrl||window.location.origin+'/'+roomId))}
  }
 
- return <div className="fixed bottom-[96px] left-1/2 z-[90] w-[min(380px,92vw)] -translate-x-1/2 text-white text-xs">
-  {expanded&&<div role="menu" className="mb-3 max-h-[75vh] overflow-y-auto rounded-2xl border border-zinc-600 bg-zinc-900/95 p-5 space-y-4 shadow-2xl backdrop-blur">
-   <h3 className="text-sm font-black text-white">Meeting options</h3>
+ return <div className="nexus-meeting-options fixed left-1/2 z-[100] w-[min(380px,92vw)] -translate-x-1/2 text-white text-xs">
+  {expanded&&<div role="dialog" aria-label="Meeting options" className="mb-3 max-h-[60dvh] overflow-y-auto rounded-2xl border border-zinc-600 bg-zinc-900/95 p-5 space-y-4 shadow-2xl backdrop-blur">
+   <div className="flex items-center justify-between"><h3 className="text-sm font-black text-white">Meeting options</h3><button type="button" aria-label="Close meeting options" onClick={()=>setExpanded(false)} className="p-2">✕</button></div>
    <p className="text-[11px] text-zinc-400">Meeting {roomId} · {participants} of {maxParticipants} participants</p>
    <button onClick={()=>{onOpenSettings?.();setExpanded(false)}} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Settings size={17}/> Video & audio settings</button>
+   <button onClick={()=>{setExpanded(false);window.dispatchEvent(new Event('novanexus:call-health'))}} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Activity size={17}/> Call health</button>
    <button onClick={copyLink} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Link2 size={17}/> Copy meeting link</button>
-   <div className="border-t border-zinc-700 pt-4">
+   {!user?.isGuest&&<><div className="border-t border-zinc-700 pt-4">
     <div className="mb-2 flex gap-2 items-center"><Disc size={16} className="text-red-400"/><span className="font-semibold">Record meeting</span></div>
     <p className="mb-3 text-[11px] text-zinc-400">Record a selected window or tab to a local WebM file. All participants should be informed. Audio capture depends on browser permissions. This is not server-side recording.</p>
     {recording?<button className="w-full rounded-xl bg-rose-600 p-3 font-semibold" onClick={stopRecording}>Stop recording and download</button>:<button className="w-full rounded-xl bg-indigo-600 p-3 font-semibold" onClick={startRecording}>Start screen recording</button>}
@@ -112,6 +113,7 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
     {!isHost&&breakouts.length===0&&<p className="text-zinc-400">The host has not created breakout rooms.</p>}
    </div>}
    <p className="border-t border-zinc-700 pt-3 text-zinc-400 text-[11px]">Broadcasting and remote control require separate services.</p>
+   </>}
    {notice&&<p role="status" className="text-amber-200 break-words">{notice}</p>}
   </div>}
 
