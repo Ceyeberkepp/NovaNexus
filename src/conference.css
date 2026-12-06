@@ -158,3 +158,15 @@
 
 .nexus-meeting-options{bottom:calc(76px + env(safe-area-inset-bottom,0px));pointer-events:none}.nexus-meeting-options>div{pointer-events:auto;overscroll-behavior:contain}
 @media(max-width:800px){.nexus-float-toolbar{grid-template-columns:repeat(6,minmax(0,1fr))}.nexus-meeting-options{bottom:calc(70px + env(safe-area-inset-bottom,0px))}}
+
+/* Seven visible meeting controls, with room reserved for the safe-area toolbar. */
+@media(max-width:800px){
+ .nexus-float-toolbar{grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;padding:5px;box-sizing:border-box}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control,.nexus-float-toolbar .nexus-end-call{height:44px!important;min-width:0!important}
+ .nexus-video-area{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+ .nexus-camera-grid{grid-auto-rows:minmax(0,1fr)}
+ .nexus-camera-grid:has(>.nexus-camera-grid-tile:nth-child(4)){grid-auto-rows:minmax(120px,1fr)}
+ .nexus-camera-grid .lk-participant-placeholder svg{width:clamp(48px,22vw,110px)!important;height:clamp(48px,22vw,110px)!important;max-height:45%}
+}
+.nexus-conference-stage .nexus-camera-grid .lk-participant-metadata{width:max-content!important;right:auto!important;max-width:calc(100% - 24px)}
+.nexus-conference-stage .nexus-meeting-control[data-lk-source="screen_share"][data-lk-enabled="false"]{background:#29292c!important}
