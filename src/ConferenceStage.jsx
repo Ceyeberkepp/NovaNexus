@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ParticipantTile,RoomAudioRenderer,TrackToggle,useTracks,useParticipants,useRoomContext,Chat} from '@livekit/components-react';
 import {Track,RoomEvent,VideoQuality} from 'livekit-client';
 import {Mic,Video,MonitorUp,MessageCircle,Users,MoreVertical,PhoneOff,Disc,X,Grid2X2,Maximize2,Minimize2,Hand} from 'lucide-react';
+import NeuralVideoEnhancement from './NeuralVideoEnhancement';
 import CameraControl from './CameraControl';
 import MeetingDiagnostics from './MeetingDiagnostics';
 import {selectStage} from './meeting-stage.mjs';
@@ -44,7 +45,7 @@ function useMeetingAvatars(participants,user){
  },[ids,local,user?.isGuest]);
  return participant=>participant.isLocal||String(participant.identity)===local?profileImage(user?.avatar):photos[String(participant.identity)]||'';
 }
-export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery',onViewChange,cameraPrefs,initialCameraEnabled,preferredQuality,videoPriority,enhanceVideo=false}){
+export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery',onViewChange,cameraPrefs,initialCameraEnabled,preferredQuality,videoPriority,enhanceVideo=false,aiEnhance=false}){
  const room=useRoomContext();
  const stageRef=useRef(null);
  const [fullscreen,setFullscreen]=useState(false);
@@ -121,6 +122,7 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
   events.forEach(e=>room.on(e,update));room.on(RoomEvent.Reconnected,reconnect);update();
   return()=>{events.forEach(e=>room.off(e,update));room.off(RoomEvent.Reconnected,reconnect);};
  },[room,featured]);
+ const aiTarget=aiEnhance&&stage.mode==='grid'?(stage.filmstrip.find(t=>t.participant.identity===featured&&!t.participant.isLocal&&t.publication&&!t.publication.isMuted)||stage.filmstrip.find(t=>!t.participant.isLocal&&t.publication&&!t.publication.isMuted))?.participant.identity:null;
  const leave=async()=>{try{await room.disconnect()}finally{onEnd?.()}};
  return <div className="nexus-conference-stage" data-lk-theme="default" data-video-enhance={enhanceVideo}>
    {enhanceVideo&&<svg aria-hidden="true" width="0" height="0" style={{position:'absolute',pointerEvents:'none'}}><defs><filter id="nexus-camera-sharpen" colorInterpolationFilters="sRGB"><feConvolveMatrix order="3" kernelMatrix="0 -0.10 0 -0.10 1.40 -0.10 0 -0.10 0" edgeMode="duplicate" preserveAlpha="true"/></filter></defs></svg>}
@@ -134,7 +136,7 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
          <div className="nexus-stage-mode-label">Screen sharing</div>
        </div>}
        {stage.filmstrip.length>0&&<div className={stage.mode==='grid'?'nexus-camera-grid':'nexus-stage-filmstrip'} data-layout={meetingView} aria-label="Participant cameras">
-         {stage.filmstrip.map(track=><div className={stage.mode==='grid'?'nexus-camera-grid-tile':'nexus-stage-thumbnail'} key={`${track.participant?.identity||track.participant?.sid||'participant'}:${track.source}`} data-remote-camera={!track.participant.isLocal} data-camera-placeholder={!track.publication} data-featured={featured===track.participant.identity}><ParticipantTile trackRef={track}/><div className="nexus-camera-portrait"><ProfileAvatar name={track.participant.name||track.participant.identity} src={avatarFor(track.participant)} className="nexus-camera-avatar"/></div>{handRaised(track.participant)&&<span className="nexus-raised-hand" role="status" aria-label="Hand raised"><Hand size={17}/><span>Hand raised</span></span>}</div>)}
+         {stage.filmstrip.map(track=><div className={stage.mode==='grid'?'nexus-camera-grid-tile':'nexus-stage-thumbnail'} key={`${track.participant?.identity||track.participant?.sid||'participant'}:${track.source}`} data-remote-camera={!track.participant.isLocal} data-camera-placeholder={!track.publication} data-featured={featured===track.participant.identity}><ParticipantTile trackRef={track}/>{aiTarget===track.participant.identity&&<NeuralVideoEnhancement enabled={true} muted={!track.publication||track.publication.isMuted}/>}<div className="nexus-camera-portrait"><ProfileAvatar name={track.participant.name||track.participant.identity} src={avatarFor(track.participant)} className="nexus-camera-avatar"/></div>{handRaised(track.participant)&&<span className="nexus-raised-hand" role="status" aria-label="Hand raised"><Hand size={17}/><span>Hand raised</span></span>}</div>)}
        </div>}
      </div>
      <RoomAudioRenderer/>

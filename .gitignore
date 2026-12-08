@@ -6,3 +6,4 @@ dist/
 .DS_Store
 livekit.yaml
 novanexus-local-root-ca.crt
+public/ai-video/
