@@ -15,7 +15,7 @@ import '@livekit/components-styles';
 
 // The built-in conference controls provide microphone, camera, screen sharing,
 // active-speaker layouts, in-room chat and a real leave button.
-export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=false,initialConnection=null}) {
+export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=false,audioOnly=false,initialConnection=null}) {
   const [maxParticipants,setMaxParticipants] = useState(1000);
   const [prefs,setPrefs] = useState(()=>{const saved=readChatPreferences(user?.id||0);return initialConnection?.guest&&autoJoin?{...saved,callCamEnabled:false,callMicEnabled:false}:saved;});
   // iPadOS can advertise a desktop user agent; detect touch-capable Apple tablets too.
@@ -57,8 +57,6 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
   const [ended,setEnded] = useState(false);
   const [copyFeedback,setCopyFeedback] = useState('');
   const [meetingPassword,setMeetingPassword] = useState('');
-  const [hostPassword,setHostPassword] = useState('');
-  const [passwordFeedback,setPasswordFeedback] = useState('');
   const shareUrl=meetingBaseURL+'/'+encodeURIComponent(roomId||'');
   async function copyInvite(){try{await navigator.clipboard.writeText(shareUrl);setCopyFeedback('Invite link copied.');}catch{setCopyFeedback('Select and copy the invite link below.');}}
 
@@ -232,29 +230,32 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
       {connection.waitingRoom&&<HostWaitingRoom roomId={roomId}/>}
       <ConferenceStage roomId={roomId} onEnd={leave} user={user} meetingView={meetingView} onViewChange={setMeetingView}/>
       {appleMobile&&!audioOnly&&<MobileCameraRecovery/>}
-      <MeetingExtras guestDisplayName={guestDisplayName} onGuestNameChange={setGuestDisplayName} shareUrl={shareUrl} roomId={roomId} maxParticipants={connection.maxParticipants} user={user} isHost={connection.isHost} onOpenSettings={()=>setShowSettings(true)} onSwitchBreakout={switchBreakout} activeBreakoutId={activeBreakoutId} meetingView={meetingView} onViewChange={setMeetingView}/>
+      <MeetingExtras guestDisplayName={guestDisplayName} onGuestNameChange={setGuestDisplayName} shareUrl={shareUrl} roomId={roomId} maxParticipants={connection.maxParticipants} user={user} isHost={connection.isHost} hostSecurity={connection.waitingRoom===true} onOpenSettings={()=>setShowSettings(true)} onSwitchBreakout={switchBreakout} activeBreakoutId={activeBreakoutId} meetingView={meetingView} onViewChange={setMeetingView}/>
       {showSettings&&<ConnectedSettings userId={user?.id||0} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
     </LiveKitRoom>
     {error&&<div role="alert" className="fixed bottom-6 left-6 z-50 bg-red-800 text-white p-3 rounded-lg">{error}</div>}
   </div>;
   if(waiting)return <WaitingRoom roomId={roomId} user={user} rejected={waiting.status==='rejected'} error={error} onLeave={leave}/>;
+  // A host-created meeting bypasses the lobby entirely. Other automatic
+  // joins show only connecting status; on an invitation error they can still
+  // use the regular prejoin to correct credentials or device preferences.
+  if(hostStart||(autoJoin&&!error))return <main className="nexus-waiting-page">
+    <section className="nexus-waiting-card">
+      <div className="nexus-waiting-label">NovaNexus Meetings</div>
+      <h1>{error&&!loading&&!reconnecting?'Unable to start meeting':hostStart?'Starting your meeting…':'Joining meeting…'}</h1>
+      <div className="nexus-waiting-number">Meeting {roomId}</div>
+      {error&&<p role="alert">{error}</p>}
+      {(!error||loading||reconnecting)&&<div className="nexus-waiting-dots" role="status" aria-label="Connecting"><i/><i/><i/></div>}
+      {error&&!loading&&!reconnecting&&<button type="button" onClick={()=>join(0,true)}>Retry connection</button>}
+      <button type="button" onClick={leave}>Cancel</button>
+    </section>
+  </main>;
   return <>
     <MeetingPrejoin user={user} roomId={roomId} prefs={audioOnly?{...prefs,callCamEnabled:false,callMicEnabled:true}:prefs} onPrefsChange={setPrefs} loading={loading} reconnecting={reconnecting} audioOnly={audioOnly} previewAllowed={!showSettings&&(!autoJoin||!!error)} onJoin={()=>join()} onBack={leave} onSettings={()=>setShowSettings(true)} shareUrl={shareUrl} onCopy={copyInvite} copyFeedback={copyFeedback} error={error} passwordField={user?.isGuest?(guestPasswordRequired&&<label className="grid gap-2 text-sm">Meeting password
         <input type="password" autoComplete="off" maxLength={128} value={guestPassword} onChange={e=>{guestPasswordRef.current=e.target.value;setGuestPassword(e.target.value)}} className="rounded-lg border border-slate-300 bg-white p-3 text-slate-900"/>
       </label>):<label className="grid gap-2 text-sm">Meeting password (if required)
         <input type="password" autoComplete="off" value={meetingPassword} onChange={e=>setMeetingPassword(e.target.value)} className="rounded-lg border border-slate-300 bg-white p-3 text-slate-900"/>
       </label>}>
-      {!user?.isGuest&&<form className="space-y-2" onSubmit={async e=>{
-        e.preventDefault();setPasswordFeedback('');
-        const r=await fetch('/api/meetings/password',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:roomId,password:hostPassword})});
-        const d=await r.json().catch(()=>({}));setPasswordFeedback(r.ok?'Meeting password updated.':d.error||'Unable to update meeting password');
-      }}>
-        <label className="grid gap-2 text-sm">Host: set or remove meeting password
-          <input type="password" autoComplete="new-password" minLength={6} value={hostPassword} onChange={e=>setHostPassword(e.target.value)} placeholder="6+ characters; leave blank to remove" className="rounded-lg border border-slate-300 bg-white p-3 text-slate-900"/>
-        </label>
-        <button type="submit" className="rounded-lg border border-slate-300 px-4 py-2 text-sm">Update password (host only)</button>
-        {passwordFeedback&&<p role="status">{passwordFeedback}</p>}
-      </form>}
       <label className="grid gap-2 font-medium" htmlFor="meeting-limit">
         Maximum participants (1–{workspaceLimit})
         <input id="meeting-limit" className="w-full rounded-lg border border-slate-300 bg-white p-3 font-semibold text-slate-900"

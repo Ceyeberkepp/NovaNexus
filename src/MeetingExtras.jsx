@@ -1,9 +1,9 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {useRoomContext} from '@livekit/components-react';
 import {RoomEvent} from 'livekit-client';
-import {Disc,Square,Users,Cast,Monitor,MoreVertical,Settings,Link2,DoorOpen,Plus,Trash2,ArrowLeft,Activity,Grid2X2,Pencil} from 'lucide-react';
+import {Disc,Square,Users,Cast,Monitor,MoreVertical,Settings,Link2,DoorOpen,Plus,Trash2,ArrowLeft,Activity,Grid2X2,Pencil,ShieldCheck} from 'lucide-react';
 
-export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHost,onOpenSettings,onSwitchBreakout,activeBreakoutId=0,meetingView='gallery',onViewChange,guestDisplayName,onGuestNameChange}){
+export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHost,hostSecurity=false,onOpenSettings,onSwitchBreakout,activeBreakoutId=0,meetingView='gallery',onViewChange,guestDisplayName,onGuestNameChange}){
  const room=useRoomContext();
  const [participants,setParticipants]=useState(1);
  const [expanded,setExpanded]=useState(false);
@@ -32,6 +32,21 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
  useEffect(()=>{const open=()=>setExpanded(v=>!v);window.addEventListener('novanexus:meeting-more',open);return()=>window.removeEventListener('novanexus:meeting-more',open);},[]);
  const [recording,setRecording]=useState(false);
  const [notice,setNotice]=useState('');
+ const [securityOpen,setSecurityOpen]=useState(false);
+ const [meetingPassword,setMeetingPassword]=useState('');
+ const [passwordBusy,setPasswordBusy]=useState(false);
+ async function updateMeetingPassword(password){
+  if(passwordBusy)return;
+  if(password!==''&&(password.length<6||password.length>128)){setNotice('Use a password of 6–128 characters.');return;}
+  setPasswordBusy(true);setNotice('');
+  try{
+   const response=await fetch('/api/meetings/password',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:roomId,password})});
+   const data=await response.json();
+   if(!response.ok)throw Error(data.error||'Unable to update meeting security');
+   setMeetingPassword('');setNotice(data.passwordProtected?'Meeting password and host approval enabled.':'Password removed. New guests can join without host approval.');
+  }catch(error){setNotice(error.message||'Unable to update meeting security');}
+  finally{setPasswordBusy(false);}
+ }
  const [breakoutOpen,setBreakoutOpen]=useState(false);
  const [breakouts,setBreakouts]=useState([]);
  const [team,setTeam]=useState([]);
@@ -121,6 +136,13 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
    {layoutOpen&&<div className="grid grid-cols-2 gap-2" role="group" aria-label="Meeting layout">{[['gallery','Gallery'],['speaker','Speaker']].map(([value,label])=><button type="button" key={value} aria-pressed={meetingView===value} className={'rounded-lg border p-3 text-sm font-semibold '+(meetingView===value?'border-violet-400 bg-violet-900':'border-zinc-600 bg-zinc-800')} onClick={()=>onViewChange?.(value)}>{label}</button>)}</div>}
    {user?.isGuest&&<><button type="button" aria-expanded={renameOpen} onClick={()=>{setRenameValue(guestDisplayName||room.localParticipant.name||'Guest');setRenameOpen(v=>!v)}} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Pencil size={17}/> Change display name</button>
    {renameOpen&&<form onSubmit={renameGuest} className="space-y-2 rounded-xl border border-zinc-700 p-3"><label className="block">Your display name<input autoFocus value={renameValue} maxLength={80} onChange={event=>setRenameValue(event.target.value)} className="mt-2 w-full rounded-lg bg-zinc-800 p-2 text-white"/></label><button type="submit" disabled={renaming} className="w-full rounded-lg bg-indigo-600 p-2 font-semibold disabled:opacity-50">{renaming?'Saving…':'Save name'}</button></form>}</>}
+   {isHost&&hostSecurity&&<><button type="button" aria-expanded={securityOpen} onClick={()=>setSecurityOpen(v=>!v)} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><ShieldCheck size={17}/> Meeting security</button>
+   {securityOpen&&<form className="space-y-3 rounded-xl border border-zinc-700 p-3" onSubmit={event=>{event.preventDefault();void updateMeetingPassword(meetingPassword)}}>
+    <p className="text-zinc-300">Set a password to require host approval for new participants. Existing participants stay connected.</p>
+    <label className="block font-semibold">New meeting password<input type="password" autoComplete="new-password" minLength={6} maxLength={128} required value={meetingPassword} onChange={event=>setMeetingPassword(event.target.value)} className="mt-2 w-full rounded-lg bg-zinc-800 p-2 text-white" placeholder="6–128 characters"/></label>
+    <button type="submit" disabled={passwordBusy||meetingPassword.length<6} className="w-full rounded-lg bg-indigo-600 p-2 font-semibold disabled:opacity-50">Set password</button>
+    <button type="button" disabled={passwordBusy} onClick={()=>{if(window.confirm('Remove meeting password and host approval for new participants?'))void updateMeetingPassword('')}} className="w-full rounded-lg border border-zinc-600 p-2 font-semibold disabled:opacity-50">Remove password</button>
+   </form>}</>}
    <button onClick={copyLink} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Link2 size={17}/> Copy meeting link</button>
    {!user?.isGuest&&<><div className="border-t border-zinc-700 pt-4">
     <div className="mb-2 flex gap-2 items-center"><Disc size={16} className="text-red-400"/><span className="font-semibold">Record meeting</span></div>

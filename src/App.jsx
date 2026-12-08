@@ -1994,6 +1994,7 @@ function App() {
 
   const startMeeting = async (room, options={}) => {
       let id=String(room||'').trim();
+      let hostStart=false;
       if(!/^[0-9]{8}$/.test(id)){
         if(id && !['unavailable','new'].includes(id) && !/^(Meeting-|Call-|Video-)/.test(id)){
           window.alert('Meeting ID must be exactly 8 digits.');return;
@@ -2003,9 +2004,10 @@ function App() {
           const data=await response.json();
           if(!response.ok)throw new Error(data.error||'Unable to create meeting');
           id=data.room;
+          hostStart=true;
         }catch(error){window.alert(error.message||'Unable to create meeting');return;}
       }
-      setMeetingOptions({autoJoin:!!options.autoJoin,audioOnly:!!options.audioOnly,callId:options.callId||null});
+      setMeetingOptions({autoJoin:hostStart||!!options.autoJoin,hostStart,audioOnly:!!options.audioOnly,callId:options.callId||null});
       setMeetingRoom(id);
       window.history.pushState({},'', '/'+id);
       setView('meeting');
@@ -2052,7 +2054,7 @@ function App() {
   if (view === 'change-password') return <ChangeInitialPassword onComplete={() => {setUser(null);setView('auth');}} />;
   if (user?.terms_required||view === 'terms') return <TermsConsent onAccepted={(updated)=>{setUser(updated);setView('dashboard')}} onSignOut={async()=>{try{await signOut()}finally{setUser(null);setView('auth')}}}/>;
   if (view === 'auth') return <AuthScreen setUser={setUser} setView={setView} prefilledRoom={meetingRoom} inviteRoom={/^\/([0-9]{8})\/?$/.exec(window.location.pathname)?.[1]||new URLSearchParams(window.location.search).get('room')} onGuestJoin={handleGuestJoin} />;
-  if (view === 'meeting') return <MeetingRoom roomId={meetingRoom} user={user} onEnd={handleMeetingEnd} autoJoin={meetingOptions.autoJoin} audioOnly={meetingOptions.audioOnly} initialConnection={guestConnection} />; 
+  if (view === 'meeting') return <MeetingRoom roomId={meetingRoom} user={user} onEnd={handleMeetingEnd} autoJoin={meetingOptions.autoJoin} hostStart={meetingOptions.hostStart===true} audioOnly={meetingOptions.audioOnly} initialConnection={guestConnection} />; 
 
   return (
     // ... existing layout code ...
