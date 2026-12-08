@@ -1,6 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Camera,Mic,Monitor,Sliders,Shield,RefreshCw} from 'lucide-react';
 import {readChatPreferences} from './ChatPreferences';
+import {Track} from 'livekit-client';
+import {cameraOptions,preferHardwareH264} from './camera-options.mjs';
 
 const input='w-full rounded-xl bg-zinc-800 border border-zinc-700 px-3 py-2 text-sm text-white';
 export default function VideoSettings({userId,settings,onSave,onClose,room}){
@@ -9,25 +11,64 @@ export default function VideoSettings({userId,settings,onSave,onClose,room}){
  const [devices,setDevices]=useState([]);
  const [preview,setPreview]=useState(null);
  const [notice,setNotice]=useState('');
+ const [saving,setSaving]=useState(false);
  const videoRef=useRef(null);
  const streamRef=useRef(null);
  useEffect(()=>{let live=true;navigator.mediaDevices?.enumerateDevices?.().then(d=>{if(live)setDevices(d)}).catch(()=>{});return()=>{live=false;streamRef.current?.getTracks().forEach(t=>t.stop())};},[]);
  useEffect(()=>{if(videoRef.current)videoRef.current.srcObject=preview;},[preview]);
  function update(key,value){setForm(p=>({...p,[key]:value}));}
- function save(){
+ async function save(){
+  if(saving)return;setSaving(true);setNotice('');
+  const revised={...readChatPreferences(userId),...form};
   try{
-   const revised={...readChatPreferences(userId),...form};
+   const local=room?.localParticipant;
+   const pub=local?.getTrackPublication(Track.Source.Camera);
+   // An explicit quality change republishes only the camera, not the room,
+   // audio or screen sharing. Keep the existing camera if the change fails.
+   if(room?.state==='connected'&&pub?.track&&pub.isMuted&&revised.callQuality!==settings.callQuality){
+    // Discard only the muted camera publication; do not turn the camera on.
+    // The next explicit camera toggle uses the newly selected capture profile.
+    await local.unpublishTrack(pub.track,true);
+   }else if(room?.state==='connected'&&pub?.track&&!pub.isMuted&&revised.callQuality!==settings.callQuality){
+    const track=pub.track;
+    const next=cameraOptions(revised,preferHardwareH264()),previous=cameraOptions(settings,preferHardwareH264());
+    if(typeof track.restartTrack!=='function')throw Error('Camera resolution cannot be changed on this device while connected.');
+    streamRef.current?.getTracks().forEach(t=>t.stop());streamRef.current=null;setPreview(null);
+    let unpublished=false;
+    try{
+     await local.unpublishTrack(track,false);unpublished=true;
+     await track.restartTrack(next.capture);
+     await local.publishTrack(track,{...next.publish,source:Track.Source.Camera});
+    }catch(error){
+     if(unpublished){
+      try{await track.restartTrack(previous.capture);}catch{}
+      try{await local.publishTrack(track,{...previous.publish,source:Track.Source.Camera});}catch{}
+     }
+     throw Error('Camera quality change failed: '+(error?.message||'please try again'));
+    }
+   }
    localStorage.setItem('novanexus.chat.'+userId,JSON.stringify(revised));
    onSave(revised);onClose();
-  }catch(e){setNotice('Browser storage is unavailable: '+e.message)}
+  }catch(e){setNotice(e.message||'Unable to save video settings');}
+  finally{setSaving(false);}
  }
  async function cameraTest(){
   setNotice('');
   streamRef.current?.getTracks().forEach(t=>t.stop());
   try{
-   const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:({'360p':640,'720p':1280,'1080p':1920,'1440p':2560,'auto':1920,'2160p':3840}[form.callQuality]||1280)},height:{ideal:({'360p':360,'720p':720,'1080p':1080,'1440p':1440,'auto':1080,'2160p':2160}[form.callQuality]||720)},...(form.callVideoDevice?{deviceId:{ideal:form.callVideoDevice}}:{})}});
-   streamRef.current=stream;setPreview(stream);
-   const actual=stream.getVideoTracks()[0]?.getSettings();if(actual?.width&&actual?.height)setNotice(`Actual camera capture: ${actual.width} × ${actual.height}${actual.frameRate?` at ${Math.round(actual.frameRate)} FPS`: ''} (local preview, not received quality).`);
+   // Opening a second camera capture on iOS can interrupt the live camera.
+   const pub=room?.localParticipant.getTrackPublication(Track.Source.Camera);
+   const active=pub&&!pub.isMuted?pub.track?.mediaStreamTrack:null;
+   let stream;
+   if(active?.readyState==='live'){stream=new MediaStream([active]);streamRef.current=null;}
+   else{
+    const capture=cameraOptions(form).capture;
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:capture.resolution.width},height:{ideal:capture.resolution.height},frameRate:{ideal:30},...(form.callVideoDevice?{deviceId:{ideal:form.callVideoDevice}}:{})}});
+    streamRef.current=stream;
+   }
+   setPreview(stream);
+   const actual=stream.getVideoTracks()[0]?.getSettings();
+   if(actual?.width&&actual?.height)setNotice(`Actual camera capture: ${actual.width} × ${actual.height}${actual.frameRate?` at ${Math.round(actual.frameRate)} FPS`: ''} (local capture, not received quality).`);
    const updated=await navigator.mediaDevices.enumerateDevices();setDevices(updated);
   }catch(e){setNotice('Could not start camera preview: '+e.message);}
  }
@@ -51,12 +92,12 @@ export default function VideoSettings({userId,settings,onSave,onClose,room}){
     <div className="flex-1 overflow-y-auto p-6 md:p-9 space-y-5">
      {tab==='devices'&&<><h3 className="font-bold">Camera and audio devices</h3><p className="text-xs text-zinc-400">Select devices before joining or switch active devices while connected. Browser permission may be required.</p>{deviceSelect('videoinput','Camera')}<button onClick={cameraTest} className="rounded-lg border border-indigo-500 px-4 py-2 text-xs font-bold text-indigo-200">Test Camera</button>{preview&&<video ref={videoRef} autoPlay playsInline muted className="mt-3 max-h-48 w-full rounded-xl bg-black object-contain"/>}</>}
      {tab==='audio'&&<>{deviceSelect('audioinput','Microphone')}{deviceSelect('audiooutput','Speakers / Output Device')}{switchable('callMicEnabled','Microphone on when joining','Your personal default; you can mute in the meeting.')}{switchable('callNoiseSuppression','Noise suppression','Browser audio processing; applies to new capture.')}{switchable('callEchoCancellation','Echo cancellation','Browser audio processing; applies to new capture.')}<p className="text-xs text-zinc-400">In-call mute controls remain in the toolbar. On browsers without output selection, use the operating system audio controls.</p></>}
-     {tab==='video'&&<>{switchable('callCamEnabled','Camera on when joining','Your default camera state at the start of a call.')}<label className="block text-sm">Preferred camera resolution<select className={input+' mt-2'} value={form.callQuality||'720p'} onChange={e=>update('callQuality',e.target.value)}><option value="auto">Auto – adaptive HD</option><option value="360p">360p – low bandwidth</option><option value="720p">720p – HD</option><option value="1080p">1080p – Full HD</option><option value="1440p">1440p – QHD</option><option value="2160p">2160p – 4K UHD</option></select></label><p className="text-xs text-zinc-400">Resolution applies to the next camera capture. LiveKit automatically adapts published video quality to network conditions.</p>{switchable('callMirror','Mirror local preview','Affects your own video preview only; remote participants see the normal feed.')}</>}
+     {tab==='video'&&<>{switchable('callCamEnabled','Camera on when joining','Your default camera state at the start of a call.')}<label className="block text-sm">Preferred camera resolution<select className={input+' mt-2'} value={form.callQuality||'720p'} onChange={e=>update('callQuality',e.target.value)}><option value="auto">Auto – adaptive HD</option><option value="360p">360p – low bandwidth</option><option value="720p">720p – HD</option><option value="1080p">1080p – Full HD</option><option value="1440p">1440p – QHD</option><option value="2160p">2160p – 4K UHD</option></select></label><p className="text-xs text-zinc-400">Saving a resolution change updates your active camera without ending the meeting. Actual quality depends on camera capability and network conditions.</p>{switchable('callMirror','Mirror local preview','Affects your own video preview only; remote participants see the normal feed.')}</>}
      {tab==='recording'&&<><h3 className="font-bold">Meeting recording</h3><p className="text-sm text-zinc-300">Server-side recording and transcription require an egress service and retention policy; not enabled yet.</p><p className="text-xs text-zinc-500">You can use your browser or operating system screen recorder independently, but it is not managed by NovaNexus. No fake recording switch is displayed.</p></>}
      {tab==='advanced'&&<><h3 className="font-bold">Advanced conference controls</h3><div className="space-y-4 text-sm">{['Grid and speaker layouts: available in the LiveKit conference controls','In-room chat and participant list: available in the conference toolbar','Screen sharing: available through the conference toolbar','Breakout rooms: requires host orchestration; not enabled','Remote control: requires permission protocol; not enabled','Guest waiting room and approval: not enabled','Background blur and virtual backgrounds: need a media effects processor'].map(x=><div key={x} className="rounded-xl border border-zinc-700 p-4">{x}</div>)}</div></>}
      {notice&&<p role="status" className="rounded-lg bg-amber-900/30 p-3 text-xs text-amber-200">{notice}</p>}
     </div>
-    <footer className="flex justify-end gap-3 border-t border-zinc-700 p-5"><button className="rounded-xl px-5 py-2 text-sm hover:bg-zinc-800" onClick={onClose}>Cancel</button><button onClick={save} className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-bold">Save Settings</button></footer>
+    <footer className="flex justify-end gap-3 border-t border-zinc-700 p-5"><button className="rounded-xl px-5 py-2 text-sm hover:bg-zinc-800" onClick={onClose}>Cancel</button><button onClick={save} disabled={saving} className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-bold disabled:opacity-50">{saving?'Applying…':'Save Settings'}</button></footer>
    </div>
   </div>
  </div>;
