@@ -5,10 +5,44 @@ import {Mic,Video,MonitorUp,MessageCircle,Users,MoreVertical,PhoneOff,Disc,X,Gri
 import MeetingDiagnostics from './MeetingDiagnostics';
 import {selectStage} from './meeting-stage.mjs';
 import MobileAudioOutput from './MobileAudioOutput';
+import {profileImage,avatarInitials,workspaceParticipantIds} from './meeting-avatars.mjs';
 import './conference.css';
 
 // All participant tiles come from authenticated LiveKit tracks, never demo state.
-export default function ConferenceStage({roomId,onEnd}){
+function ProfileAvatar({name,src,className}){
+ const image=profileImage(src);
+ const [failed,setFailed]=useState('');
+ return <span className={className} aria-hidden="true">{image&&failed!==image?<img src={image} alt="" onError={()=>setFailed(image)} draggable={false}/>:<span>{avatarInitials(name)}</span>}</span>;
+}
+function useMeetingAvatars(participants,user){
+ const [photos,setPhotos]=useState({});
+ const ids=workspaceParticipantIds(participants,user?.id).join(',');
+ const local=String(user?.id||'');
+ useEffect(()=>{
+  if(!local||user?.isGuest||!ids){setPhotos({});return;}
+  const controller=new AbortController();
+  const requested=ids.split(',');
+  setPhotos(previous=>Object.fromEntries(Object.entries(previous).filter(([id])=>requested.includes(id))));
+  const fetchPhotos=async()=>{
+   for(let offset=0;offset<requested.length;offset+=50){
+    if(controller.signal.aborted)return;
+    const batch=requested.slice(offset,offset+50);
+    try{
+     const response=await fetch('/api/meetings/avatars',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:batch}),signal:controller.signal});
+     if(!response.ok)continue;
+     const data=await response.json();
+     if(controller.signal.aborted)return;
+     const next=Object.fromEntries(batch.map(id=>[id,profileImage(data.avatars?.[id])]));
+     setPhotos(previous=>({...previous,...next}));
+    }catch{if(controller.signal.aborted)return;}
+   }
+  };
+  void fetchPhotos();
+  return()=>controller.abort();
+ },[ids,local,user?.isGuest]);
+ return participant=>participant.isLocal||String(participant.identity)===local?profileImage(user?.avatar):photos[String(participant.identity)]||'';
+}
+export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery',onViewChange}){
  const room=useRoomContext();
  const stageRef=useRef(null);
  const [fullscreen,setFullscreen]=useState(false);
@@ -27,6 +61,9 @@ export default function ConferenceStage({roomId,onEnd}){
 
  const tracks=useTracks([{source:Track.Source.Camera,withPlaceholder:true},{source:Track.Source.ScreenShare,withPlaceholder:false}]);
  const participants=useParticipants();
+ const avatarFor=useMeetingAvatars(participants,user);
+ const [viewMenu,setViewMenu]=useState(false);
+ useEffect(()=>{if(!viewMenu)return;const close=e=>{if(e.key==='Escape')setViewMenu(false)};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[viewMenu]);
  const [drawer,setDrawer]=useState('');
  const [activeSpeakers,setActiveSpeakers]=useState(()=>room.activeSpeakers||[]);
  const [showDiagnostics,setShowDiagnostics]=useState(false);
@@ -38,6 +75,7 @@ export default function ConferenceStage({roomId,onEnd}){
    return()=>room.off(RoomEvent.ActiveSpeakersChanged,onSpeakers);
  },[room]);
  const stage=selectStage(tracks,activeSpeakers,Track.Source.ScreenShare,Track.Source.Camera);
+ const featured=meetingView==='speaker'?(activeSpeakers.find(p=>stage.filmstrip.some(t=>t.participant.identity===p.identity))?.identity||stage.filmstrip.find(t=>!t.participant.isLocal)?.participant.identity||stage.filmstrip[0]?.participant.identity):null;
  // Mobile receivers start at medium and promote only after sustained healthy delivery.
  useEffect(()=>{
   const mobile=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -94,15 +132,15 @@ export default function ConferenceStage({roomId,onEnd}){
          {stage.main?<ParticipantTile key={`${stage.main.participant?.identity||'participant'}:${stage.main.source}`} trackRef={stage.main}/>:<div className="nexus-stage-empty">Waiting for participants to connect…</div>}
          <div className="nexus-stage-mode-label">Screen sharing</div>
        </div>}
-       {stage.filmstrip.length>0&&<div className={stage.mode==='grid'?'nexus-camera-grid':'nexus-stage-filmstrip'} aria-label="Participant cameras">
-         {stage.filmstrip.map(track=><div className={stage.mode==='grid'?'nexus-camera-grid-tile':'nexus-stage-thumbnail'} key={`${track.participant?.identity||track.participant?.sid||'participant'}:${track.source}`}><ParticipantTile trackRef={track}/></div>)}
+       {stage.filmstrip.length>0&&<div className={stage.mode==='grid'?'nexus-camera-grid':'nexus-stage-filmstrip'} data-layout={meetingView} aria-label="Participant cameras">
+         {stage.filmstrip.map(track=><div className={stage.mode==='grid'?'nexus-camera-grid-tile':'nexus-stage-thumbnail'} key={`${track.participant?.identity||track.participant?.sid||'participant'}:${track.source}`} data-camera-placeholder={!track.publication} data-featured={featured===track.participant.identity}><ParticipantTile trackRef={track}/><div className="nexus-camera-portrait"><ProfileAvatar name={track.participant.name||track.participant.identity} src={avatarFor(track.participant)} className="nexus-camera-avatar"/></div></div>)}
        </div>}
      </div>
      <RoomAudioRenderer/>
    </div>
    {drawer&&<aside className="nexus-meeting-drawer">
      <div className="nexus-drawer-head"><h2>{drawer==='chat'?'Meeting Chat':'Participants'}</h2><button aria-label="Close meeting panel" onClick={()=>setDrawer('')}><X size={18}/></button></div>
-     {drawer==='chat'?<div className="nexus-real-chat"><Chat/></div>:<div className="nexus-real-roster">{participants.map(p=><div key={p.sid||p.identity} className="nexus-roster-person"><span className="nexus-roster-avatar">{String(p.name||p.identity||'?').split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase()}</span><div><strong>{p.name||p.identity||'Member'}</strong><p>{p.isLocal?'You':'Connected'}</p></div></div>)}</div>}
+     {drawer==='chat'?<div className="nexus-real-chat"><Chat/></div>:<div className="nexus-real-roster">{participants.map(p=><div key={p.sid||p.identity} className="nexus-roster-person"><ProfileAvatar name={p.name||p.identity} src={avatarFor(p)} className="nexus-roster-avatar"/><div><strong>{p.name||p.identity||'Member'}</strong><p>{p.isLocal?'You':'Connected'}</p></div></div>)}</div>}
    </aside>}
    <MeetingDiagnostics room={room} expanded={showDiagnostics} onClose={()=>setShowDiagnostics(false)}/>
    <footer className="nexus-float-toolbar" role="toolbar" aria-label="Meeting controls">
@@ -110,7 +148,12 @@ export default function ConferenceStage({roomId,onEnd}){
      <TrackToggle source={Track.Source.Camera} showIcon={true} aria-label="Toggle camera" className="nexus-meeting-control"/>
      <TrackToggle source={Track.Source.ScreenShare} showIcon={true} aria-label="Share screen" className="nexus-meeting-control"/>
      <MobileAudioOutput hiddenControl/>
-     <span className="nexus-stage-toolbar-label" aria-live="polite">{stage.mode==='screen'?'Presenting screen':'Gallery view'}</span>
+     <button type="button" aria-label="Change meeting view" title="Change meeting view" aria-expanded={viewMenu} className={'nexus-meeting-control '+(viewMenu?'nexus-active':'')} onClick={()=>setViewMenu(v=>!v)}><Grid2X2 size={19}/></button>
+     {viewMenu&&<div className="nexus-view-menu" role="group" aria-label="Meeting layout">
+      <strong>Meeting view</strong>
+      {stage.mode==='screen'&&<p>Applies when screen sharing ends.</p>}
+      {[['gallery','Gallery'],['speaker','Speaker']].map(([value,label])=><button key={value} type="button" aria-pressed={meetingView===value} onClick={()=>{onViewChange?.(value);setViewMenu(false)}}>{label}<span>{meetingView===value?'✓':''}</span></button>)}
+     </div>}
      <span className="nexus-control-divider"/>
      <button aria-label="Meeting chat" aria-pressed={drawer==='chat'} className={'nexus-meeting-control '+(drawer==='chat'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='chat'?'':'chat')}><MessageCircle size={19}/></button>
      <button aria-label="Participants" aria-pressed={drawer==='people'} className={'nexus-meeting-control '+(drawer==='people'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='people'?'':'people')}><Users size={19}/></button>

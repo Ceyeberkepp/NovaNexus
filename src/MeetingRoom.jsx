@@ -20,6 +20,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
   const preferMobileH264=appleMobile&&h264Supported;
 
   const [showSettings,setShowSettings] = useState(false);
+  const [meetingView,setMeetingView] = useState('gallery');
   const [activeBreakoutId,setActiveBreakoutId] = useState(0);
   const switchingRef=useRef(false);
   const autostartedRef=useRef(false);
@@ -133,7 +134,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
   }
   useEffect(()=>{if(autoJoin&&!initialConnection&&!autostartedRef.current&&/^[0-9]{8}$/.test(roomId)){autostartedRef.current=true;join(0,true);}},[autoJoin,roomId]);
 
-  if(connection&&!ended)return <div className="h-screen w-screen bg-zinc-950 text-white relative" data-lk-theme="default">
+  if(connection&&!ended)return <div className="nexus-meeting-shell bg-zinc-950 text-white relative" data-lk-theme="default">
     <LiveKitRoom
       // A fresh token must create a fresh Room instance after an ICE failure.
       // The breakout ID alone stays unchanged during recovery and would reuse
@@ -179,9 +180,9 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
           : 'Could not start the call. Trying again: '+raw);
       }}
       style={{height:'100%'}}>
-      <ConferenceStage roomId={roomId} onEnd={leave}/>
+      <ConferenceStage roomId={roomId} onEnd={leave} user={user} meetingView={meetingView} onViewChange={setMeetingView}/>
       {appleMobile&&!audioOnly&&<MobileCameraRecovery/>}
-      <MeetingExtras shareUrl={shareUrl} roomId={roomId} maxParticipants={connection.maxParticipants} user={user} isHost={connection.isHost} onOpenSettings={()=>setShowSettings(true)} onSwitchBreakout={switchBreakout} activeBreakoutId={activeBreakoutId}/>
+      <MeetingExtras shareUrl={shareUrl} roomId={roomId} maxParticipants={connection.maxParticipants} user={user} isHost={connection.isHost} onOpenSettings={()=>setShowSettings(true)} onSwitchBreakout={switchBreakout} activeBreakoutId={activeBreakoutId} meetingView={meetingView} onViewChange={setMeetingView}/>
       {showSettings&&<ConnectedSettings userId={user?.id||0} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
     </LiveKitRoom>
     {error&&<div role="alert" className="fixed bottom-6 left-6 z-50 bg-red-800 text-white p-3 rounded-lg">{error}</div>}

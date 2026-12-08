@@ -1,12 +1,13 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {useRoomContext} from '@livekit/components-react';
 import {RoomEvent} from 'livekit-client';
-import {Disc,Square,Users,Cast,Monitor,MoreVertical,Settings,Link2,DoorOpen,Plus,Trash2,ArrowLeft,Activity} from 'lucide-react';
+import {Disc,Square,Users,Cast,Monitor,MoreVertical,Settings,Link2,DoorOpen,Plus,Trash2,ArrowLeft,Activity,Grid2X2} from 'lucide-react';
 
-export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHost,onOpenSettings,onSwitchBreakout,activeBreakoutId=0}){
+export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHost,onOpenSettings,onSwitchBreakout,activeBreakoutId=0,meetingView='gallery',onViewChange}){
  const room=useRoomContext();
  const [participants,setParticipants]=useState(1);
  const [expanded,setExpanded]=useState(false);
+ const [layoutOpen,setLayoutOpen]=useState(false);
  useEffect(()=>{const open=()=>setExpanded(v=>!v);window.addEventListener('novanexus:meeting-more',open);return()=>window.removeEventListener('novanexus:meeting-more',open);},[]);
  const [recording,setRecording]=useState(false);
  const [notice,setNotice]=useState('');
@@ -95,6 +96,8 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
    <p className="text-[11px] text-zinc-400">Meeting {roomId} · {participants} of {maxParticipants} participants</p>
    <button onClick={()=>{onOpenSettings?.();setExpanded(false)}} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Settings size={17}/> Video & audio settings</button>
    <button onClick={()=>{setExpanded(false);window.dispatchEvent(new Event('novanexus:call-health'))}} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Activity size={17}/> Call health</button>
+   <button type="button" aria-expanded={layoutOpen} onClick={()=>setLayoutOpen(v=>!v)} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Grid2X2 size={17}/> Meeting view</button>
+   {layoutOpen&&<div className="grid grid-cols-2 gap-2" role="group" aria-label="Meeting layout">{[['gallery','Gallery'],['speaker','Speaker']].map(([value,label])=><button type="button" key={value} aria-pressed={meetingView===value} className={'rounded-lg border p-3 text-sm font-semibold '+(meetingView===value?'border-violet-400 bg-violet-900':'border-zinc-600 bg-zinc-800')} onClick={()=>onViewChange?.(value)}>{label}</button>)}</div>}
    <button onClick={copyLink} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Link2 size={17}/> Copy meeting link</button>
    {!user?.isGuest&&<><div className="border-t border-zinc-700 pt-4">
     <div className="mb-2 flex gap-2 items-center"><Disc size={16} className="text-red-400"/><span className="font-semibold">Record meeting</span></div>
