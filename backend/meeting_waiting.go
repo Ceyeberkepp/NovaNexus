@@ -71,7 +71,7 @@ func (s *Server) meetingWaitingAPI(w http.ResponseWriter,r *http.Request) {
  if len(req.ID)!=32||(req.Action!="admit"&&req.Action!="deny"){fail(w,400,"Invalid admission decision");return}
  state:="denied";if req.Action=="admit"{state="admitted"}
  result,err:=s.db.Exec(r.Context(),`UPDATE meeting_waiting_requests w SET state=$1,
- expires_at=CASE WHEN $1='admitted' AND w.user_id IS NOT NULL THEN NOW()+INTERVAL '12 hours' ELSE NOW()+INTERVAL '10 minutes' END
+ expires_at=CASE WHEN $1='admitted' THEN NOW()+INTERVAL '12 hours' ELSE NOW()+INTERVAL '10 minutes' END
  FROM meeting_rooms m WHERE w.room=m.room AND m.owner_id=$2 AND m.closed=FALSE AND w.room=$3 AND w.id=$4 AND w.state='pending' AND w.expires_at>NOW() AND w.password_version=m.guest_password_hash`,state,u.ID,req.Room,req.ID)
  if err!=nil{fail(w,503,"Unable to update admission");return}
  if result.RowsAffected()==0{fail(w,409,"Request is no longer waiting");return}

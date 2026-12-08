@@ -196,6 +196,7 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/meetings/token":s.meetingTokenAPI(w,r)
  case "/api/meetings/avatars":s.meetingAvatarsAPI(w,r)
  case "/api/meetings/guest-token":s.guestMeetingTokenAPI(w,r)
+ case "/api/meetings/guest-info":s.guestMeetingInfoAPI(w,r)
  case "/api/meetings/password":s.meetingPasswordAPI(w,r)
  case "/api/meetings/waiting":s.meetingWaitingAPI(w,r)
  case "/api/meetings/waiting/cancel":s.cancelMeetingWaitingAPI(w,r)

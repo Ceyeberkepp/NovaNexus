@@ -57,7 +57,7 @@ func (s *Server) guestMeetingTokenAPI(w http.ResponseWriter,r *http.Request) {
  var kind,stored string
  err:=s.db.QueryRow(r.Context(),"SELECT kind,guest_password_hash FROM meeting_rooms WHERE room=$1 AND closed=FALSE",req.Room).Scan(&kind,&stored)
  if err!=nil||kind!="normal"{fail(w,404,"Meeting unavailable");return}
- if req.WaitingKey==""&&stored!=""&&!verifyPassword(req.Password,stored){fail(w,403,"Meeting password is incorrect");return}
+ if req.WaitingKey==""&&stored!=""&&!verifyPassword(req.Password,stored){respond(w,403,map[string]any{"error":"Meeting password is required or incorrect","passwordRequired":true});return}
  if req.Preview&&req.WaitingKey==""{w.Header().Set("Cache-Control","no-store");respond(w,200,map[string]any{"guest":true,"name":req.Name,"preview":true});return}
  identity:="guest_"+randomHex(16)
  if stored!=""||req.WaitingKey!="" {
@@ -104,4 +104,16 @@ func (s *Server) meetingPasswordAPI(w http.ResponseWriter,r *http.Request) {
  _,err=s.db.Exec(r.Context(),"UPDATE meeting_rooms SET guest_password_hash=$1 WHERE room=$2 AND owner_id=$3",stored,req.Room,u.ID)
  if err!=nil{fail(w,503,"Unable to update meeting password");return}
  respond(w,200,map[string]any{"ok":true,"passwordProtected":stored!=""})
+}
+
+ // Only disclose whether a normal invitation requires a password. No host,
+ // participant, token, password hash or meeting metadata is returned.
+func (s *Server) guestMeetingInfoAPI(w http.ResponseWriter,r *http.Request) {
+ if r.Method!="GET"{fail(w,405,"Method not allowed");return}
+ room:=strings.TrimSpace(r.URL.Query().Get("room"))
+ if !eightDigitRoom.MatchString(room){fail(w,400,"Invalid meeting ID");return}
+ if s.guestMeetingRateLimited(r,"invite-lookup")||s.guestMeetingRateLimited(r,room){fail(w,429,"Too many join attempts; try again later");return}
+ var kind,stored string
+ if s.db.QueryRow(r.Context(),"SELECT kind,guest_password_hash FROM meeting_rooms WHERE room=$1 AND closed=FALSE",room).Scan(&kind,&stored)!=nil||kind!="normal"{fail(w,404,"Meeting unavailable");return}
+ respond(w,200,map[string]any{"passwordRequired":stored!=""})
 }

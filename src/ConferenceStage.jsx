@@ -4,6 +4,7 @@ import {Track,RoomEvent,VideoQuality} from 'livekit-client';
 import {Mic,Video,MonitorUp,MessageCircle,Users,MoreVertical,PhoneOff,Disc,X,Grid2X2,Maximize2,Minimize2,Hand} from 'lucide-react';
 import MeetingDiagnostics from './MeetingDiagnostics';
 import {selectStage} from './meeting-stage.mjs';
+import {receiverCounters,receiverInterval,receiverQualityStep} from './media-quality.mjs';
 import MobileAudioOutput from './MobileAudioOutput';
 import {profileImage,avatarInitials,workspaceParticipantIds} from './meeting-avatars.mjs';
 import './conference.css';
@@ -71,7 +72,7 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
  const handBusy=useRef(false);
  useEffect(()=>{
   const update=()=>setHandRevision(v=>v+1);
-  const events=[RoomEvent.ParticipantAttributesChanged,RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected,RoomEvent.Reconnected];
+  const events=[RoomEvent.ParticipantAttributesChanged,RoomEvent.ParticipantNameChanged,RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected,RoomEvent.Reconnected];
   events.forEach(event=>room.on(event,update));
   return()=>events.forEach(event=>room.off(event,update));
  },[room]);
@@ -97,52 +98,54 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
  },[room]);
  const stage=selectStage(tracks,activeSpeakers,Track.Source.ScreenShare,Track.Source.Camera);
  const featured=meetingView==='speaker'?(activeSpeakers.find(p=>stage.filmstrip.some(t=>t.participant.identity===p.identity))?.identity||stage.filmstrip.find(t=>!t.participant.isLocal)?.participant.identity||stage.filmstrip[0]?.participant.identity):null;
- // Mobile receivers start at medium and promote only after sustained healthy delivery.
+ // Per-publication adaptive receive quality, including desktop receivers.
+ // Preserve the subscribed track and SFU/ICE session; only select simulcast layers.
  useEffect(()=>{
   const mobile=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const states=new Map();let busy=false,disposed=false;
+  const levels=[VideoQuality.LOW,VideoQuality.MEDIUM,VideoQuality.HIGH];
+  const cap=()=>room.remoteParticipants.size<=3?2:1;
+  const apply=(pub,state,tier)=>{
+   if(disposed||!pub.isSubscribed)return;
+   try{pub.setVideoQuality(levels[tier]);state.tier=tier;state.bad=0;state.good=0;state.prev=null;}catch{}
+  };
   const update=()=>{
-   const small=room.remoteParticipants.size<=3;
    const active=new Set();
    for(const p of room.remoteParticipants.values())for(const pub of p.trackPublications.values()){
     if(pub.source!==Track.Source.Camera||!pub.isSubscribed||typeof pub.setVideoQuality!=='function')continue;
     active.add(pub);
-    if(!mobile){pub.setVideoQuality(small?VideoQuality.HIGH:VideoQuality.MEDIUM);continue;}
-    if(!states.has(pub)){states.set(pub,{tier:VideoQuality.MEDIUM,good:0,bad:0,prev:null});pub.setVideoQuality(VideoQuality.MEDIUM);}
+    const prior=states.get(pub);
+    if(!prior||prior.track!==pub.track){
+     const state={tier:Math.min(cap(),mobile?1:2),good:0,bad:0,prev:null,track:pub.track};
+     states.set(pub,state);apply(pub,state,state.tier);
+    }else if(prior.tier>cap())apply(pub,prior,cap());
    }
    for(const pub of states.keys())if(!active.has(pub))states.delete(pub);
   };
   async function sample(){
-   if(busy||disposed||!mobile)return;
+   if(busy||disposed)return;
    if(room.state!=='connected'||document.visibilityState!=='visible'){for(const s of states.values()){s.prev=null;s.good=0;s.bad=0;}return;}
    busy=true;
    try{
+    update();
     for(const [pub,s] of states){
      const track=pub.track;
      if(!track||pub.isMuted){s.prev=null;s.good=0;s.bad=0;continue;}
-     let report;try{report=await track.getRTCStatsReport?.();}catch{continue;}
-     if(disposed||!states.has(pub)||pub.track!==track||!report)continue;
-     let packets=0,lost=0,frames=0,found=false;
-     report.forEach(v=>{if(v.type==='inbound-rtp'&&(v.kind==='video'||v.mediaType==='video')&&Number.isFinite(v.packetsReceived)&&Number.isFinite(v.framesDecoded)){packets+=v.packetsReceived;lost+=Math.max(0,v.packetsLost||0);frames+=v.framesDecoded;found=true;}});
-     if(!found)continue;
-     const prev=s.prev;s.prev={track,packets,lost,frames};
-     if(!prev||prev.track!==track||packets<prev.packets||frames<prev.frames||lost<prev.lost)continue;
-     const received=packets-prev.packets,missing=lost-prev.lost,decoded=frames-prev.frames;
-     const bad=decoded===0||(received+missing>0&&missing/(received+missing)>.05);
-     s.bad=bad?s.bad+1:0;s.good=bad?0:s.good+1;
-     let next=s.tier;
-     if(s.bad>=2)next=s.tier===VideoQuality.HIGH?VideoQuality.MEDIUM:VideoQuality.LOW;
-     else if(s.good>=8)next=s.tier===VideoQuality.LOW?VideoQuality.MEDIUM:room.remoteParticipants.size<=3?VideoQuality.HIGH:VideoQuality.MEDIUM;
-     if(next!==s.tier){pub.setVideoQuality(next);s.tier=next;s.good=0;s.bad=0;s.prev=null;}
+     let report;try{report=await track.getRTCStatsReport?.();}catch{report=null;}
+     if(disposed||states.get(pub)!==s||pub.track!==track)continue;
+     const current=receiverCounters(report),interval=receiverInterval(s.prev,current);
+     s.prev=current;
+     const next=receiverQualityStep(s,interval,cap());
+     if(next.tier!==s.tier)apply(pub,s,next.tier);
+     else{s.bad=next.bad;s.good=next.good;}
     }
    }finally{busy=false;}
   }
-  const events=[RoomEvent.TrackSubscribed,RoomEvent.TrackUnsubscribed,RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected];
+  const events=[RoomEvent.TrackSubscribed,RoomEvent.TrackUnsubscribed,RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected,RoomEvent.Reconnected];
   events.forEach(e=>room.on(e,update));update();
-  const timer=mobile?setInterval(()=>{sample().catch(()=>{});},4000):null;
-  return()=>{disposed=true;if(timer)clearInterval(timer);events.forEach(e=>room.off(e,update));};
+  const timer=setInterval(()=>{sample().catch(()=>{});},3000);
+  return()=>{disposed=true;clearInterval(timer);events.forEach(e=>room.off(e,update));};
  },[room]);
- useEffect(()=>{const open=()=>setShowDiagnostics(true);window.addEventListener('novanexus:call-health',open);return()=>window.removeEventListener('novanexus:call-health',open)},[]);
  const leave=async()=>{try{await room.disconnect()}finally{onEnd?.()}};
  return <div className="nexus-conference-stage" data-lk-theme="default">
    {stage.mode!=='screen'&&<header className="nexus-meeting-header"><div><span className="nexus-meeting-header-mark"><Video size={17}/></span><strong>Meeting {roomId}</strong></div><button type="button" onClick={()=>setDrawer(d=>d==='people'?'':'people')} aria-label="Show participants"><Users size={17}/><span>{participants.length}</span></button></header>}
