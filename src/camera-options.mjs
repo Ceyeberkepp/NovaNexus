@@ -1,10 +1,10 @@
 import {VideoPreset,supportsDynacast} from 'livekit-client';
-import {cameraProfile} from './media-quality.mjs';
+import {cameraProfile,cameraDegradationPreference} from './media-quality.mjs';
 
 export function cameraOptions(prefs={},preferH264=false){
  const profile=cameraProfile(prefs.callQuality);
  const capture={resolution:{width:profile.width,height:profile.height,frameRate:profile.frameRate},...(prefs.callVideoDevice?{deviceId:prefs.callVideoDevice}:{})};
- const publish={simulcast:true,...(preferH264?{videoCodec:'h264'}:{}),videoEncoding:{maxBitrate:profile.maxBitrate,maxFramerate:profile.frameRate},videoSimulcastLayers:profile.layers.map(args=>new VideoPreset(...args))};
+ const publish={simulcast:true,degradationPreference:cameraDegradationPreference(prefs.callVideoPriority),...(preferH264?{videoCodec:'h264'}:{}),videoEncoding:{maxBitrate:profile.maxBitrate,maxFramerate:profile.frameRate},videoSimulcastLayers:profile.layers.map(args=>new VideoPreset(...args))};
  return {capture,publish,dynacast:typeof supportsDynacast==='function'&&supportsDynacast()};
 }
 export function preferHardwareH264(navigatorLike=globalThis.navigator){

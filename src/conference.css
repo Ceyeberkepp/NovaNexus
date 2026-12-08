@@ -326,3 +326,9 @@
 .nexus-host-waiting-panel h2{font-size:15px;font-weight:700;margin:0 0 5px}.nexus-host-waiting-panel p{color:#c3bdce;font-size:12px;margin:0 0 12px}
 .nexus-host-waiting-person{border-top:1px solid #403d49;padding:12px 0;display:grid;gap:10px}.nexus-host-waiting-person-top{display:flex;gap:10px;align-items:center}.nexus-host-waiting-person-top>span{width:35px;height:35px;display:grid;place-items:center;border-radius:50%;background:#554475;color:white;flex-shrink:0;font-size:12px;font-weight:700}.nexus-host-waiting-person-top div{min-width:0}.nexus-host-waiting-person-top strong,.nexus-host-waiting-person-top small{display:block;overflow-wrap:anywhere}.nexus-host-waiting-person-top small{color:#c3bdce;font-size:11px}
 .nexus-host-waiting-actions{display:flex;gap:8px}.nexus-host-waiting-actions button{flex:1;border-radius:8px;padding:8px;border:1px solid #53505e;color:#f1eaf8;font-weight:650;font-size:12px;cursor:pointer}.nexus-host-waiting-actions button:last-child{background:#644bc4;border-color:#8065df;color:white}.nexus-host-waiting-actions button:disabled{opacity:.5;cursor:wait}
+
+/* Optional local-only enhancement; never filter shared screens, avatars or outgoing tracks. */
+.nexus-conference-stage[data-video-enhance='true'] [data-remote-camera='true'] video{filter:contrast(1.04) saturate(1.03)}
+@media (min-width:801px) and (prefers-reduced-motion:no-preference){
+ .nexus-conference-stage[data-video-enhance='true'] [data-remote-camera='true'] video{filter:url(#nexus-camera-sharpen) contrast(1.04) saturate(1.03)}
+}

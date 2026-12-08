@@ -43,7 +43,7 @@ function useMeetingAvatars(participants,user){
  },[ids,local,user?.isGuest]);
  return participant=>participant.isLocal||String(participant.identity)===local?profileImage(user?.avatar):photos[String(participant.identity)]||'';
 }
-export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery',onViewChange,cameraOptions,preferredQuality}){
+export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery',onViewChange,cameraOptions,preferredQuality,videoPriority,enhanceVideo=false}){
  const room=useRoomContext();
  const stageRef=useRef(null);
  const [fullscreen,setFullscreen]=useState(false);
@@ -105,10 +105,10 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
   const requested=new Map();
   const update=()=>{
    const active=new Set();
-   const tier=desiredReceiveTier(room.remoteParticipants.size);
-   const quality=tier===2?VideoQuality.HIGH:VideoQuality.MEDIUM;
    for(const p of room.remoteParticipants.values())for(const pub of p.trackPublications.values()){
     if(pub.source!==Track.Source.Camera||!pub.isSubscribed||typeof pub.setVideoQuality!=='function')continue;
+    const tier=desiredReceiveTier(room.remoteParticipants.size,featured===p.identity);
+    const quality=tier===2?VideoQuality.HIGH:VideoQuality.MEDIUM;
     active.add(pub);
     if(requested.get(pub)?.track===pub.track&&requested.get(pub)?.quality===quality)continue;
     try{pub.setVideoQuality(quality);requested.set(pub,{track:pub.track,quality});}catch{}
@@ -119,9 +119,10 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
   const events=[RoomEvent.TrackSubscribed,RoomEvent.TrackUnsubscribed,RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected];
   events.forEach(e=>room.on(e,update));room.on(RoomEvent.Reconnected,reconnect);update();
   return()=>{events.forEach(e=>room.off(e,update));room.off(RoomEvent.Reconnected,reconnect);};
- },[room]);
+ },[room,featured]);
  const leave=async()=>{try{await room.disconnect()}finally{onEnd?.()}};
- return <div className="nexus-conference-stage" data-lk-theme="default">
+ return <div className="nexus-conference-stage" data-lk-theme="default" data-video-enhance={enhanceVideo}>
+   {enhanceVideo&&<svg aria-hidden="true" width="0" height="0" style={{position:'absolute',pointerEvents:'none'}}><defs><filter id="nexus-camera-sharpen" colorInterpolationFilters="sRGB"><feConvolveMatrix order="3" kernelMatrix="0 -0.10 0 -0.10 1.40 -0.10 0 -0.10 0" edgeMode="duplicate" preserveAlpha="true"/></filter></defs></svg>}
    {stage.mode!=='screen'&&<header className="nexus-meeting-header"><div><span className="nexus-meeting-header-mark"><Video size={17}/></span><strong>Meeting {roomId}</strong></div><button type="button" onClick={()=>setDrawer(d=>d==='people'?'':'people')} aria-label="Show participants"><Users size={17}/><span>{participants.length}</span></button></header>}
    <div ref={stageRef} className={'nexus-video-area '+(drawer?'nexus-with-drawer':'')+(fullscreen?' nexus-fullscreen-share':'')}>
      {stage.mode==='screen'&&<button type="button" className="nexus-share-fullscreen-button" aria-label={fullscreen?'Exit shared screen fullscreen':'View shared screen fullscreen'} onClick={toggleFullscreen}>{fullscreen?<Minimize2 size={17}/>:<Maximize2 size={17}/>}<span>{fullscreen?'Exit fullscreen':'Fullscreen'}</span></button>}
@@ -132,7 +133,7 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
          <div className="nexus-stage-mode-label">Screen sharing</div>
        </div>}
        {stage.filmstrip.length>0&&<div className={stage.mode==='grid'?'nexus-camera-grid':'nexus-stage-filmstrip'} data-layout={meetingView} aria-label="Participant cameras">
-         {stage.filmstrip.map(track=><div className={stage.mode==='grid'?'nexus-camera-grid-tile':'nexus-stage-thumbnail'} key={`${track.participant?.identity||track.participant?.sid||'participant'}:${track.source}`} data-camera-placeholder={!track.publication} data-featured={featured===track.participant.identity}><ParticipantTile trackRef={track}/><div className="nexus-camera-portrait"><ProfileAvatar name={track.participant.name||track.participant.identity} src={avatarFor(track.participant)} className="nexus-camera-avatar"/></div>{handRaised(track.participant)&&<span className="nexus-raised-hand" role="status" aria-label="Hand raised"><Hand size={17}/><span>Hand raised</span></span>}</div>)}
+         {stage.filmstrip.map(track=><div className={stage.mode==='grid'?'nexus-camera-grid-tile':'nexus-stage-thumbnail'} key={`${track.participant?.identity||track.participant?.sid||'participant'}:${track.source}`} data-remote-camera={!track.participant.isLocal} data-camera-placeholder={!track.publication} data-featured={featured===track.participant.identity}><ParticipantTile trackRef={track}/><div className="nexus-camera-portrait"><ProfileAvatar name={track.participant.name||track.participant.identity} src={avatarFor(track.participant)} className="nexus-camera-avatar"/></div>{handRaised(track.participant)&&<span className="nexus-raised-hand" role="status" aria-label="Hand raised"><Hand size={17}/><span>Hand raised</span></span>}</div>)}
        </div>}
      </div>
      <RoomAudioRenderer/>
@@ -141,7 +142,7 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
      <div className="nexus-drawer-head"><h2>{drawer==='chat'?'Meeting Chat':'Participants'}</h2><button aria-label="Close meeting panel" onClick={()=>setDrawer('')}><X size={18}/></button></div>
      {drawer==='chat'?<div className="nexus-real-chat"><Chat/></div>:<div className="nexus-real-roster">{participants.map(p=><div key={p.sid||p.identity} className="nexus-roster-person"><ProfileAvatar name={p.name||p.identity} src={avatarFor(p)} className="nexus-roster-avatar"/><div><strong>{p.name||p.identity||'Member'}</strong><p>{p.isLocal?'You':'Connected'}{handRaised(p)?' · Hand raised':''}</p></div>{handRaised(p)&&<Hand className="nexus-roster-hand" size={17} aria-label="Hand raised"/>}</div>)}</div>}
    </aside>}
-   <MeetingDiagnostics room={room} preferredQuality={preferredQuality} expanded={showDiagnostics} onClose={()=>setShowDiagnostics(false)}/>
+   <MeetingDiagnostics room={room} preferredQuality={preferredQuality} videoPriority={videoPriority} expanded={showDiagnostics} onClose={()=>setShowDiagnostics(false)}/>
    {raisedCount>0&&<button type="button" className="nexus-hand-summary" onClick={()=>setDrawer(d=>d==='people'?'':'people')}><Hand size={16}/>{raisedCount} {raisedCount===1?'hand':'hands'} raised</button>}
    {handError&&<p className="nexus-hand-error" role="alert">{handError}</p>}
    <footer className="nexus-float-toolbar" role="toolbar" aria-label="Meeting controls">

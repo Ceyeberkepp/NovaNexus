@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Camera,CameraOff,Mic,MicOff,Volume2,Settings,ArrowLeft,Link2,ChevronDown,Video} from 'lucide-react';
+import {cameraProfile} from './media-quality.mjs';
 import {profileImage,avatarInitials} from './meeting-avatars.mjs';
 
 // Local-only camera preview. It is never published and never captures the mic.
@@ -7,6 +8,7 @@ export default function MeetingPrejoin({user,roomId,prefs,onPrefsChange,loading,
  const [devices,setDevices]=useState([]);
  const [notice,setNotice]=useState('');
  const [preview,setPreview]=useState(false);
+ const [captureLabel,setCaptureLabel]=useState('');
  const [imageFailed,setImageFailed]=useState(false);
  const [advanced,setAdvanced]=useState(false);
  const [restart,setRestart]=useState(0);
@@ -30,18 +32,21 @@ export default function MeetingPrejoin({user,roomId,prefs,onPrefsChange,loading,
   return()=>{active=false;navigator.mediaDevices?.removeEventListener?.('devicechange',refresh)};
  },[]);
  useEffect(()=>{
-  release();setPreview(false);setNotice('');
+  release();setPreview(false);setNotice('');setCaptureLabel('');
   if(!enabled)return;
   const current=generation.current;
+  const profile=cameraProfile(prefs.callQuality);
   if(!navigator.mediaDevices?.getUserMedia){setNotice('Camera preview is unavailable in this browser. You can join without video.');return;}
-  navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:960},height:{ideal:540},...(prefs.callVideoDevice?{deviceId:{ideal:prefs.callVideoDevice}}:{})}}).then(stream=>{
+  navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:profile.width},height:{ideal:profile.height},frameRate:{ideal:profile.frameRate},...(prefs.callVideoDevice?{deviceId:{ideal:prefs.callVideoDevice}}:{})}}).then(stream=>{
    if(generation.current!==current){stream.getTracks().forEach(track=>track.stop());return;}
    streamRef.current=stream;if(videoRef.current){videoRef.current.srcObject=stream;videoRef.current.play().catch(()=>{});}
    setPreview(true);
+   const actual=stream.getVideoTracks()[0]?.getSettings?.();
+   if(actual?.width&&actual?.height)setCaptureLabel(`${actual.width} × ${actual.height}${actual.frameRate?` · ${Math.round(actual.frameRate)} FPS`:''}`);
    navigator.mediaDevices.enumerateDevices?.().then(list=>{if(generation.current===current)setDevices(list)}).catch(()=>{});
   }).catch(()=>{if(generation.current===current)setNotice('Camera preview unavailable. Check camera permissions or select another device.');});
   return release;
- },[enabled,prefs.callVideoDevice,restart]);
+ },[enabled,prefs.callVideoDevice,prefs.callQuality,restart]);
  async function join(){release();setPreview(false);const joined=await onJoin();if(!joined&&mounted.current)setRestart(n=>n+1);}
  function back(){release();onBack();}
  function settings(){release();setPreview(false);onSettings();}
@@ -68,7 +73,7 @@ export default function MeetingPrejoin({user,roomId,prefs,onPrefsChange,loading,
    <section className="nexus-prejoin-join">
     <span className="nexus-prejoin-eyebrow">Meeting lobby</span>
     <h1>Ready when you are.</h1><p>Meeting <strong>{roomId}</strong></p>
-    <div className="nexus-prejoin-summary"><span>{prefs.callMicEnabled===false?'Microphone muted':'Microphone on'}</span><span>{prefs.callCamEnabled===false?'Camera off':'Camera on'}</span></div>
+    <div className="nexus-prejoin-summary">{preview&&captureLabel&&<span>Camera: {captureLabel}</span>}<span>{prefs.callMicEnabled===false?'Microphone muted':'Microphone on'}</span><span>{prefs.callCamEnabled===false?'Camera off':'Camera on'}</span></div>
     {reconnecting&&<p role="status" className="nexus-prejoin-alert">Reconnecting to your meeting…</p>}
     {error&&<p role="alert" className="nexus-prejoin-alert">{error}</p>}
     {passwordField}
