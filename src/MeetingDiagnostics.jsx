@@ -2,7 +2,7 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {RoomEvent,Track} from 'livekit-client';
 import {summarizeRoom,explainCameraState,summarizeVideoRtpStats,summarizeICETransport,advanceRemoteVideoHealth,remoteVideoTrackChanged,videoQualityLayers} from './meeting-diagnostics.mjs';
 
-import {mediaInterval,advanceQuality} from './media-quality.mjs';
+import {mediaInterval,advanceQuality,cameraProfile} from './media-quality.mjs';
 const WATCHED=[
  RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected,
  RoomEvent.TrackPublished,RoomEvent.TrackUnpublished,
@@ -11,7 +11,7 @@ const WATCHED=[
  RoomEvent.TrackMuted,RoomEvent.TrackUnmuted,
  RoomEvent.ConnectionStateChanged,RoomEvent.Reconnecting,RoomEvent.Reconnected
 ];
-export default function MeetingDiagnostics({room,expanded=false,onClose}){
+export default function MeetingDiagnostics({room,expanded=false,onClose,preferredQuality}){
  const [snapshot,setSnapshot]=useState(()=>summarizeRoom(room));
  const [errors,setErrors]=useState([]);
  const [videoStats,setVideoStats]=useState({});
@@ -26,7 +26,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose}){
   let sampling=false;
   qualityRef.current={};
   const sample=async()=>{
-   if(sampling)return;
+   if(sampling||document.visibilityState!=='visible')return;
    sampling=true;
    try{
    const participants=[room.localParticipant,...Array.from(room.remoteParticipants.values())].filter(Boolean);
@@ -70,7 +70,9 @@ export default function MeetingDiagnostics({room,expanded=false,onClose}){
        });
        if(live)qualityRef.current[key]=samples;
        const quality=Object.values(samples).map(({interval,quality})=>({interval,quality}));
-       return [key,stats?{...stats,quality,hardware,layers:videoQualityLayers(report,!!p.isLocal),ice:summarizeICETransport(report),deltaFrames:previous===undefined?null:Math.max(0,stats.frames-previous)}:null];
+       const capture=track.mediaStreamTrack?.getSettings?.()||{};
+       const dimensions=Number.isFinite(capture.width)&&Number.isFinite(capture.height)?{width:capture.width,height:capture.height,fps:Number.isFinite(capture.frameRate)?capture.frameRate:null}:null;
+       return [key,stats?{...stats,quality,hardware,capture:p.isLocal?dimensions:null,received:p.isLocal?null:dimensions,publishedDimensions:publication?.dimensions?{width:publication.dimensions.width,height:publication.dimensions.height}:null,layers:videoQualityLayers(report,!!p.isLocal),ice:summarizeICETransport(report),deltaFrames:previous===undefined?null:Math.max(0,stats.frames-previous)}:null];
      }catch{return [key,null];}
    }));
    if(!live)return;
@@ -135,6 +137,10 @@ export default function MeetingDiagnostics({room,expanded=false,onClose}){
            const video=videoStats[p.participantKey];
            if(!video)return <p className="mt-1 text-zinc-500">RTP video statistics are not available yet.</p>;
            return <div className="mt-2 text-zinc-300">
+             {p.isLocal&&<p>Requested camera: {cameraProfile(preferredQuality).width} × {cameraProfile(preferredQuality).height} at 30 FPS</p>}
+             {video.capture&&<p>Actual camera capture: <strong>{video.capture.width} × {video.capture.height}</strong>{video.capture.fps? ' · '+Math.round(video.capture.fps)+' FPS':''}</p>}
+             {!p.isLocal&&video.publishedDimensions?.width>0&&<p>Sender published: {video.publishedDimensions.width} × {video.publishedDimensions.height}</p>}
+             {!p.isLocal&&video.received&&<p>Actual received track: <strong>{video.received.width} × {video.received.height}</strong></p>}
              <p>{p.isLocal?'Outgoing':'Incoming'} packets: {video.packets}; video frames {p.isLocal?'encoded':'decoded'}: {video.frames}</p>
              {video.layers?.map((layer,i)=><p key={i}>RTP layer {i+1}: {layer.width&&layer.height?`${layer.width} × ${layer.height}`:'Resolution unavailable'} · {layer.fps===null?'FPS unavailable':`${Math.round(layer.fps)} FPS`}{layer.limitation?` · limitation: ${layer.limitation}`:''}{layer.packetsLost!==null?` · lost packets: ${layer.packetsLost}`:''}</p>)}
              {video.quality?.map(({interval,quality},i)=><p key={i}>Quality stream {i+1}: {interval?.bitrate!=null?Math.round(interval.bitrate/1000)+' kbps':'Bitrate unavailable'} · {interval?.loss!=null?(interval.loss*100).toFixed(1)+'% loss':'Loss unavailable'} · {interval?.rtt!=null?Math.round(interval.rtt*1000)+' ms RTT':'RTT unavailable'} · {quality.reason} ({quality.tier})</p>)}

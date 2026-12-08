@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cameraPublishBitrate,receiverCounters,receiverInterval,receiverQualityStep} from './media-quality.mjs';
+import {cameraProfile,desiredReceiveTier,cameraPublishBitrate,receiverCounters,receiverInterval,receiverQualityStep} from './media-quality.mjs';
 const report=(id,packets,frames,lost=0,jitter=.02)=>new Map([[id,{id,type:'inbound-rtp',kind:'video',packetsReceived:packets,framesDecoded:frames,packetsLost:lost,jitter}]]);
 test('matching stream counters distinguish stalls and RTP stream replacement',()=>{
  const a=receiverCounters(report('a',100,20)),b=receiverCounters(report('a',200,20));
@@ -21,4 +21,15 @@ test('missing measurements do not promote a video stream',()=>{
  for(let i=0;i<10;i++)s=receiverQualityStep(s,{frames:30,packets:100,loss:null,jitter:null});
  assert.equal(s.tier,1);
  assert.equal(cameraPublishBitrate('1080p'),4500000);
+});
+
+test('auto is full HD with a 720p intermediate layer, not a low-resolution fallback',()=>{
+ const profile=cameraProfile('auto');assert.equal(profile.width,1920);assert.equal(profile.height,1080);
+ assert.deepEqual(profile.layers[1].slice(0,2),[1280,720]);assert.equal(profile.frameRate,30);
+});
+test('fallback layers are below primary resolution and small meetings request high quality',()=>{
+ for(const quality of ['360p','720p','1080p','1440p','2160p','auto','unknown']){
+  const p=cameraProfile(quality);assert.ok(p.layers.every(l=>l[0]<p.width&&l[1]<p.height));
+ }
+ assert.equal(desiredReceiveTier(1),2);assert.equal(desiredReceiveTier(4),1);
 });

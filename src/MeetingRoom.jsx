@@ -1,4 +1,4 @@
-import React, {useEffect,useRef,useState} from 'react';
+import React, {useEffect,useMemo,useRef,useState} from 'react';
 import {LiveKitRoom, useRoomContext} from '@livekit/components-react';
 import {RoomEvent,Track} from 'livekit-client';
 import ConferenceStage from './ConferenceStage';
@@ -10,7 +10,7 @@ import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,recoveryTransportPolicy}
 import VideoSettings from './VideoSettings';
 import MeetingExtras from './MeetingExtras';
 import {readChatPreferences} from './ChatPreferences';
-import {cameraPublishBitrate} from './media-quality.mjs';
+import {cameraOptions,preferHardwareH264} from './camera-options.mjs';
 import '@livekit/components-styles';
 
 // The built-in conference controls provide microphone, camera, screen sharing,
@@ -20,8 +20,8 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
   const [prefs,setPrefs] = useState(()=>{const saved=readChatPreferences(user?.id||0);return initialConnection?.guest&&autoJoin?{...saved,callCamEnabled:false,callMicEnabled:false}:saved;});
   // iPadOS can advertise a desktop user agent; detect touch-capable Apple tablets too.
   const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  const h264Supported=typeof RTCRtpSender!=='undefined'&&RTCRtpSender.getCapabilities?.('video')?.codecs?.some(codec=>codec.mimeType.toLowerCase()==='video/h264');
-  const preferMobileH264=appleMobile&&h264Supported;
+  const preferMobileH264=preferHardwareH264();
+  const camera=useMemo(()=>cameraOptions(prefs,preferMobileH264),[prefs.callQuality,prefs.callVideoDevice,preferMobileH264]);
 
   const [showSettings,setShowSettings] = useState(false);
   const [meetingView,setMeetingView] = useState('gallery');
@@ -52,6 +52,9 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
   const [meetingBaseURL,setMeetingBaseURL]=useState(window.location.origin);
   useEffect(()=>{let active=true;fetch('/api/workspace/settings',{credentials:'same-origin'}).then(r=>r.json()).then(data=>{const max=Number(data?.settings?.default_meeting_limit);if(active&&Number.isInteger(max)&&max>=1&&max<=1000){setMaxParticipants(max);setWorkspaceLimit(max);}const requested=String(data?.settings?.meeting_public_url||'');if(active&&requested.startsWith('https://'))setMeetingBaseURL(requested.replace(/\/$/ ,''));}).catch(()=>{});return ()=>{active=false;};},[]);
   const [connection,setConnection] = useState(()=>initialConnection?.guest?null:initialConnection);
+  // Freeze the room's creation settings for the lifetime of this token. The
+  // active camera toolbar receives current options independently of the room.
+  const initialMedia=useMemo(()=>({options:{dynacast:camera.dynacast,videoCaptureDefaults:camera.capture,publishDefaults:camera.publish},audio:audioOnly?true:prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})},video:audioOnly||prefs.callCamEnabled===false?false:camera.capture}),[connection?.token]);
   const [error,setError] = useState('');
   const [loading,setLoading] = useState(false);
   const [ended,setEnded] = useState(false);
@@ -188,10 +191,10 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       serverUrl={connection.serverUrl}
       token={connection.token}
       connect={true}
-      options={{publishDefaults:{simulcast:true,...(preferMobileH264?{videoCodec:'h264'}:{}),videoEncoding:{maxBitrate:cameraPublishBitrate(prefs.callQuality),maxFramerate:30}}}}
+      options={initialMedia.options}
       connectOptions={{rtcConfig:{iceTransportPolicy:connection.transportPolicy||'all'}}}
-      audio={audioOnly?true:(prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})})}
-      video={audioOnly?false:prefs.callCamEnabled===false?false:{resolution:({ '360p':{width:640,height:360}, '720p':{width:1280,height:720}, '1080p':{width:1920,height:1080}, '1440p':{width:2560,height:1440}, 'auto':{width:1920,height:1080}, '2160p':{width:3840,height:2160}}[prefs.callQuality]||{width:1280,height:720}),...(prefs.callVideoDevice?{deviceId:prefs.callVideoDevice}:{})}}
+      audio={initialMedia.audio}
+      video={initialMedia.video}
       onConnected={()=>{
         if(activeTokenRef.current!==connection.token)return;
         connectedRef.current=true;
@@ -228,7 +231,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       <RememberLocalMedia stateRef={localMediaRef}/>
       <MeetingOutputPreference deviceId={prefs.callSpeakerDevice}/>
       {connection.waitingRoom&&<HostWaitingRoom roomId={roomId}/>}
-      <ConferenceStage roomId={roomId} onEnd={leave} user={user} meetingView={meetingView} onViewChange={setMeetingView}/>
+      <ConferenceStage cameraOptions={camera} preferredQuality={prefs.callQuality} roomId={roomId} onEnd={leave} user={user} meetingView={meetingView} onViewChange={setMeetingView}/>
       {appleMobile&&!audioOnly&&<MobileCameraRecovery/>}
       <MeetingExtras guestDisplayName={guestDisplayName} onGuestNameChange={setGuestDisplayName} shareUrl={shareUrl} roomId={roomId} maxParticipants={connection.maxParticipants} user={user} isHost={connection.isHost} hostSecurity={connection.waitingRoom===true} onOpenSettings={()=>setShowSettings(true)} onSwitchBreakout={switchBreakout} activeBreakoutId={activeBreakoutId} meetingView={meetingView} onViewChange={setMeetingView}/>
       {showSettings&&<ConnectedSettings userId={user?.id||0} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}

@@ -73,3 +73,21 @@ export function receiverQualityStep(state,sample,cap=2){
  const next=badCount>=2?Math.max(0,tier-1):goodCount>=(tier===0?3:5)?Math.min(cap,tier+1):tier;
  return next!==tier?{tier:next,bad:0,good:0}:{tier,bad:Math.min(badCount,2),good:Math.min(goodCount,5)};
 }
+
+
+// The preferred capture is also used when a camera is enabled after joining.
+// Extra layers are strictly below the primary resolution, from low to high.
+export function cameraProfile(preference='auto'){
+ const profiles={
+  '360p':{width:640,height:360,layers:[[320,180,180000,15]]},
+  '720p':{width:1280,height:720,layers:[[320,180,180000,15],[640,360,600000,24]]},
+  '1080p':{width:1920,height:1080,layers:[[640,360,600000,24],[1280,720,2200000,30]]},
+  '1440p':{width:2560,height:1440,layers:[[640,360,600000,24],[1280,720,2200000,30]]},
+  '2160p':{width:3840,height:2160,layers:[[640,360,600000,24],[1920,1080,4500000,30]]}
+ };
+ const quality=preference==='auto'?'1080p':Object.hasOwn(profiles,preference)?preference:'1080p';
+ return {...profiles[quality],quality,maxBitrate:cameraPublishBitrate(quality),frameRate:30};
+}
+// The SFU performs congestion adaptation; this desired ceiling must not be
+// lowered permanently by incomplete (especially Safari) receiver statistics.
+export function desiredReceiveTier(remoteCount){return remoteCount<=3?2:1;}

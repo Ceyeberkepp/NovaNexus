@@ -4,7 +4,7 @@ import {Track,RoomEvent,VideoQuality} from 'livekit-client';
 import {Mic,Video,MonitorUp,MessageCircle,Users,MoreVertical,PhoneOff,Disc,X,Grid2X2,Maximize2,Minimize2,Hand} from 'lucide-react';
 import MeetingDiagnostics from './MeetingDiagnostics';
 import {selectStage} from './meeting-stage.mjs';
-import {receiverCounters,receiverInterval,receiverQualityStep} from './media-quality.mjs';
+import {desiredReceiveTier} from './media-quality.mjs';
 import MobileAudioOutput from './MobileAudioOutput';
 import {profileImage,avatarInitials,workspaceParticipantIds} from './meeting-avatars.mjs';
 import './conference.css';
@@ -43,7 +43,7 @@ function useMeetingAvatars(participants,user){
  },[ids,local,user?.isGuest]);
  return participant=>participant.isLocal||String(participant.identity)===local?profileImage(user?.avatar):photos[String(participant.identity)]||'';
 }
-export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery',onViewChange}){
+export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery',onViewChange,cameraOptions,preferredQuality}){
  const room=useRoomContext();
  const stageRef=useRef(null);
  const [fullscreen,setFullscreen]=useState(false);
@@ -98,53 +98,27 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
  },[room]);
  const stage=selectStage(tracks,activeSpeakers,Track.Source.ScreenShare,Track.Source.Camera);
  const featured=meetingView==='speaker'?(activeSpeakers.find(p=>stage.filmstrip.some(t=>t.participant.identity===p.identity))?.identity||stage.filmstrip.find(t=>!t.participant.isLocal)?.participant.identity||stage.filmstrip[0]?.participant.identity):null;
- // Per-publication adaptive receive quality, including desktop receivers.
- // Preserve the subscribed track and SFU/ICE session; only select simulcast layers.
+ // LiveKit already performs bandwidth adaptation beneath this requested
+ // maximum. A second per-client loss controller can permanently pin Safari
+ // to a tiny layer if the browser omits packet loss statistics.
  useEffect(()=>{
-  const mobile=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  const states=new Map();let busy=false,disposed=false;
-  const levels=[VideoQuality.LOW,VideoQuality.MEDIUM,VideoQuality.HIGH];
-  const cap=()=>room.remoteParticipants.size<=3?2:1;
-  const apply=(pub,state,tier)=>{
-   if(disposed||!pub.isSubscribed)return;
-   try{pub.setVideoQuality(levels[tier]);state.tier=tier;state.bad=0;state.good=0;state.prev=null;}catch{}
-  };
+  const requested=new Map();
   const update=()=>{
    const active=new Set();
+   const tier=desiredReceiveTier(room.remoteParticipants.size);
+   const quality=tier===2?VideoQuality.HIGH:VideoQuality.MEDIUM;
    for(const p of room.remoteParticipants.values())for(const pub of p.trackPublications.values()){
     if(pub.source!==Track.Source.Camera||!pub.isSubscribed||typeof pub.setVideoQuality!=='function')continue;
     active.add(pub);
-    const prior=states.get(pub);
-    if(!prior||prior.track!==pub.track){
-     const state={tier:Math.min(cap(),mobile?1:2),good:0,bad:0,prev:null,track:pub.track};
-     states.set(pub,state);apply(pub,state,state.tier);
-    }else if(prior.tier>cap())apply(pub,prior,cap());
+    if(requested.get(pub)?.track===pub.track&&requested.get(pub)?.quality===quality)continue;
+    try{pub.setVideoQuality(quality);requested.set(pub,{track:pub.track,quality});}catch{}
    }
-   for(const pub of states.keys())if(!active.has(pub))states.delete(pub);
+   for(const pub of requested.keys())if(!active.has(pub))requested.delete(pub);
   };
-  async function sample(){
-   if(busy||disposed)return;
-   if(room.state!=='connected'||document.visibilityState!=='visible'){for(const s of states.values()){s.prev=null;s.good=0;s.bad=0;}return;}
-   busy=true;
-   try{
-    update();
-    for(const [pub,s] of states){
-     const track=pub.track;
-     if(!track||pub.isMuted){s.prev=null;s.good=0;s.bad=0;continue;}
-     let report;try{report=await track.getRTCStatsReport?.();}catch{report=null;}
-     if(disposed||states.get(pub)!==s||pub.track!==track)continue;
-     const current=receiverCounters(report),interval=receiverInterval(s.prev,current);
-     s.prev=current;
-     const next=receiverQualityStep(s,interval,cap());
-     if(next.tier!==s.tier)apply(pub,s,next.tier);
-     else{s.bad=next.bad;s.good=next.good;}
-    }
-   }finally{busy=false;}
-  }
-  const events=[RoomEvent.TrackSubscribed,RoomEvent.TrackUnsubscribed,RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected,RoomEvent.Reconnected];
-  events.forEach(e=>room.on(e,update));update();
-  const timer=setInterval(()=>{sample().catch(()=>{});},3000);
-  return()=>{disposed=true;clearInterval(timer);events.forEach(e=>room.off(e,update));};
+  const reconnect=()=>{requested.clear();update();};
+  const events=[RoomEvent.TrackSubscribed,RoomEvent.TrackUnsubscribed,RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected];
+  events.forEach(e=>room.on(e,update));room.on(RoomEvent.Reconnected,reconnect);update();
+  return()=>{events.forEach(e=>room.off(e,update));room.off(RoomEvent.Reconnected,reconnect);};
  },[room]);
  const leave=async()=>{try{await room.disconnect()}finally{onEnd?.()}};
  return <div className="nexus-conference-stage" data-lk-theme="default">
@@ -167,13 +141,13 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
      <div className="nexus-drawer-head"><h2>{drawer==='chat'?'Meeting Chat':'Participants'}</h2><button aria-label="Close meeting panel" onClick={()=>setDrawer('')}><X size={18}/></button></div>
      {drawer==='chat'?<div className="nexus-real-chat"><Chat/></div>:<div className="nexus-real-roster">{participants.map(p=><div key={p.sid||p.identity} className="nexus-roster-person"><ProfileAvatar name={p.name||p.identity} src={avatarFor(p)} className="nexus-roster-avatar"/><div><strong>{p.name||p.identity||'Member'}</strong><p>{p.isLocal?'You':'Connected'}{handRaised(p)?' · Hand raised':''}</p></div>{handRaised(p)&&<Hand className="nexus-roster-hand" size={17} aria-label="Hand raised"/>}</div>)}</div>}
    </aside>}
-   <MeetingDiagnostics room={room} expanded={showDiagnostics} onClose={()=>setShowDiagnostics(false)}/>
+   <MeetingDiagnostics room={room} preferredQuality={preferredQuality} expanded={showDiagnostics} onClose={()=>setShowDiagnostics(false)}/>
    {raisedCount>0&&<button type="button" className="nexus-hand-summary" onClick={()=>setDrawer(d=>d==='people'?'':'people')}><Hand size={16}/>{raisedCount} {raisedCount===1?'hand':'hands'} raised</button>}
    {handError&&<p className="nexus-hand-error" role="alert">{handError}</p>}
    <footer className="nexus-float-toolbar" role="toolbar" aria-label="Meeting controls">
      <div className="nexus-toolbar-cluster nexus-toolbar-media">
      <TrackToggle source={Track.Source.Microphone} showIcon={true} aria-label="Toggle microphone" className="nexus-meeting-control"/>
-     <TrackToggle source={Track.Source.Camera} showIcon={true} aria-label="Toggle camera" className="nexus-meeting-control"/>
+     <TrackToggle source={Track.Source.Camera} captureOptions={cameraOptions?.capture} publishOptions={cameraOptions?.publish} showIcon={true} aria-label="Toggle camera" className="nexus-meeting-control"/>
      <TrackToggle source={Track.Source.ScreenShare} showIcon={true} aria-label="Share screen" className="nexus-meeting-control"/>
      <MobileAudioOutput hiddenControl/>
      </div><div className="nexus-toolbar-cluster nexus-toolbar-actions">
