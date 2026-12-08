@@ -27,7 +27,7 @@ func meetingToken(secret,key,room string,user User,maxParticipants int)(string,e
   "iss":key, "sub":strconv.FormatInt(user.ID,10),
   "name":user.Name, "iat":now.Unix(), "nbf":now.Add(-5*time.Second).Unix(),
   "exp":now.Add(10*time.Minute).Unix(),
-  "video":map[string]any{"room":room,"roomJoin":true,"roomCreate":true,"canPublish":true,"canSubscribe":true},
+  "video":map[string]any{"room":room,"roomJoin":true,"roomCreate":true,"canPublish":true,"canSubscribe":true,"canUpdateOwnMetadata":true},
   "roomConfig":map[string]any{"maxParticipants":maxParticipants},
  }
  payload,e:=jwtPart(claims);if e!=nil{return "",e}

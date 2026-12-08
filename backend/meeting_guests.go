@@ -70,7 +70,7 @@ func (s *Server) guestMeetingTokenAPI(w http.ResponseWriter,r *http.Request) {
  payload,err:=jwtPart(map[string]any{
   "iss":key,"sub":"guest_"+randomHex(16),"name":req.Name,
   "iat":now.Unix(),"nbf":now.Add(-5*time.Second).Unix(),"exp":now.Add(10*time.Minute).Unix(),
-  "video":map[string]any{"room":req.Room,"roomJoin":true,"roomCreate":true,"canPublish":true,"canSubscribe":true},
+  "video":map[string]any{"room":req.Room,"roomJoin":true,"roomCreate":true,"canPublish":true,"canSubscribe":true,"canUpdateOwnMetadata":true},
  })
  if err!=nil{fail(w,500,"Cannot create guest token");return}
  signed:=header+"."+payload

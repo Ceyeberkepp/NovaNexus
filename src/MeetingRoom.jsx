@@ -1,6 +1,8 @@
 import React, {useEffect,useRef,useState} from 'react';
 import {LiveKitRoom, useRoomContext} from '@livekit/components-react';
+import {RoomEvent} from 'livekit-client';
 import ConferenceStage from './ConferenceStage';
+import MeetingPrejoin from './MeetingPrejoin';
 import MobileCameraRecovery from './MobileCameraRecovery';
 import {liveKitSignalingOrigin} from './meeting-origin.mjs';
 import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,recoveryTransportPolicy} from './meeting-reconnect.mjs';
@@ -32,14 +34,15 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
   const recoveryPendingRef=useRef(false);
   const joinInFlightRef=useRef(false);
   const requestEpochRef=useRef(0);
-  const activeTokenRef=useRef(initialConnection?.token||null);
+  const activeTokenRef=useRef(initialConnection?.guest?null:(initialConnection?.token||null));
+  const guestTokenUsedRef=useRef(false);
   const recoveringRef=useRef(false);
   const [reconnecting,setReconnecting]=useState(false);
   useEffect(()=>{activeRoomRef.current=true;return ()=>{activeRoomRef.current=false;requestEpochRef.current++;if(retryTimerRef.current)clearTimeout(retryTimerRef.current);if(stableTimerRef.current)clearTimeout(stableTimerRef.current)}},[]);
   const [workspaceLimit,setWorkspaceLimit] = useState(1000);
   const [meetingBaseURL,setMeetingBaseURL]=useState(window.location.origin);
   useEffect(()=>{let active=true;fetch('/api/workspace/settings',{credentials:'same-origin'}).then(r=>r.json()).then(data=>{const max=Number(data?.settings?.default_meeting_limit);if(active&&Number.isInteger(max)&&max>=1&&max<=1000){setMaxParticipants(max);setWorkspaceLimit(max);}const requested=String(data?.settings?.meeting_public_url||'');if(active&&requested.startsWith('https://'))setMeetingBaseURL(requested.replace(/\/$/ ,''));}).catch(()=>{});return ()=>{active=false;};},[]);
-  const [connection,setConnection] = useState(initialConnection);
+  const [connection,setConnection] = useState(()=>initialConnection?.guest?null:initialConnection);
   const [error,setError] = useState('');
   const [loading,setLoading] = useState(false);
   const [ended,setEnded] = useState(false);
@@ -54,6 +57,12 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
     // Never issue overlapping room tokens: duplicate identities can displace
     // the active LiveKit publisher and trigger another ICE restart.
     if(!mayStartJoin({active:activeRoomRef.current,inFlight:joinInFlightRef.current}))return false;
+    // Public guests already hold a server-issued, room-scoped token. Let them
+    // preview first instead of immediately opening the camera and joining.
+    if(initialConnection?.guest){
+      if(guestTokenUsedRef.current){setError('Guest session ended. Go back and request a new meeting invitation session.');return false;}
+      guestTokenUsedRef.current=true;activeTokenRef.current=initialConnection.token;setError('');setConnection(initialConnection);return true;
+    }
     if(!/^[0-9]{8}$/.test(roomId||'')) {
       setError('Meeting ID must be exactly 8 digits.');
       return;
@@ -180,6 +189,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
           : 'Could not start the call. Trying again: '+raw);
       }}
       style={{height:'100%'}}>
+      <MeetingOutputPreference deviceId={prefs.callSpeakerDevice}/>
       <ConferenceStage roomId={roomId} onEnd={leave} user={user} meetingView={meetingView} onViewChange={setMeetingView}/>
       {appleMobile&&!audioOnly&&<MobileCameraRecovery/>}
       <MeetingExtras shareUrl={shareUrl} roomId={roomId} maxParticipants={connection.maxParticipants} user={user} isHost={connection.isHost} onOpenSettings={()=>setShowSettings(true)} onSwitchBreakout={switchBreakout} activeBreakoutId={activeBreakoutId} meetingView={meetingView} onViewChange={setMeetingView}/>
@@ -187,15 +197,10 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
     </LiveKitRoom>
     {error&&<div role="alert" className="fixed bottom-6 left-6 z-50 bg-red-800 text-white p-3 rounded-lg">{error}</div>}
   </div>;
-  return <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-5">
-    <div className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-8 space-y-5">
-      <h1 className="text-2xl font-bold">Nexus Workspace Video Meeting</h1>
-      {reconnecting&&<div role="status" className="rounded-lg bg-indigo-900/60 p-3 text-sm font-medium text-indigo-100">Reconnecting to your meeting automatically… attempt {retryAttemptsRef.current} of 2.</div>}
-      <div className="text-slate-300">Room: <strong>{roomId}</strong></div>
-      <div className="text-slate-300">Signed in as {user?.name||'Member'}</div><button className="rounded-lg border border-slate-500 px-4 py-2 text-sm" onClick={()=>setShowSettings(true)}>Video &amp; Audio Settings</button>
-      <label className="grid gap-2 text-sm">Share meeting link<input aria-label="Meeting invitation link" readOnly className="w-full min-w-0 rounded-lg border border-slate-600 bg-white p-3 text-sm font-semibold text-slate-900" value={shareUrl}/></label><button type="button" onClick={copyInvite} className="rounded-lg border border-slate-500 px-4 py-2 text-sm">Copy meeting link</button>{copyFeedback&&<p role="status" className="text-sm text-slate-300">{copyFeedback}</p>}
+  return <>
+    <MeetingPrejoin user={user} roomId={roomId} prefs={audioOnly?{...prefs,callCamEnabled:false,callMicEnabled:true}:prefs} onPrefsChange={setPrefs} loading={loading} reconnecting={reconnecting} audioOnly={audioOnly} previewAllowed={!showSettings&&(!autoJoin||!!error)} onJoin={()=>join()} onBack={onEnd} onSettings={()=>setShowSettings(true)} shareUrl={shareUrl} onCopy={copyInvite} copyFeedback={copyFeedback} error={error}>
       {!user?.isGuest&&<label className="grid gap-2 text-sm">Meeting password (if required)
-        <input type="password" autoComplete="off" value={meetingPassword} onChange={e=>setMeetingPassword(e.target.value)} className="rounded-lg border border-slate-600 bg-white p-3 text-slate-900"/>
+        <input type="password" autoComplete="off" value={meetingPassword} onChange={e=>setMeetingPassword(e.target.value)} className="rounded-lg border border-slate-300 bg-white p-3 text-slate-900"/>
       </label>}
       {!user?.isGuest&&<form className="space-y-2" onSubmit={async e=>{
         e.preventDefault();setPasswordFeedback('');
@@ -203,32 +208,41 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
         const d=await r.json().catch(()=>({}));setPasswordFeedback(r.ok?'Meeting password updated.':d.error||'Unable to update meeting password');
       }}>
         <label className="grid gap-2 text-sm">Host: set or remove meeting password
-          <input type="password" autoComplete="new-password" minLength={6} value={hostPassword} onChange={e=>setHostPassword(e.target.value)} placeholder="6+ characters; leave blank to remove" className="rounded-lg border border-slate-600 bg-white p-3 text-slate-900"/>
+          <input type="password" autoComplete="new-password" minLength={6} value={hostPassword} onChange={e=>setHostPassword(e.target.value)} placeholder="6+ characters; leave blank to remove" className="rounded-lg border border-slate-300 bg-white p-3 text-slate-900"/>
         </label>
-        <button type="submit" className="rounded-lg border border-slate-500 px-4 py-2 text-sm">Update password (host only)</button>
+        <button type="submit" className="rounded-lg border border-slate-300 px-4 py-2 text-sm">Update password (host only)</button>
         {passwordFeedback&&<p role="status">{passwordFeedback}</p>}
       </form>}
       <label className="grid gap-2 font-medium" htmlFor="meeting-limit">
         Maximum participants (1–{workspaceLimit})
-        <input id="meeting-limit" className="w-full rounded-lg border border-slate-600 bg-white p-3 font-semibold text-slate-900"
+        <input id="meeting-limit" className="w-full rounded-lg border border-slate-300 bg-white p-3 font-semibold text-slate-900"
           type="number" min={1} max={workspaceLimit} step={1} value={maxParticipants}
           onChange={e=>setMaxParticipants(Number(e.target.value))} />
       </label>
-      <p className="text-xs text-slate-400">
+      <p className="text-xs text-slate-500">
         Capacity is configurable up to 1000; actual simultaneous audio/video capacity
         depends on server resources, bandwidth and browser conditions.
       </p>
-      {error&&<div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-900/90 p-4 text-sm leading-6 text-white">{error}</div>}
-      {showSettings&&<VideoSettings userId={user?.id||0} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
-      <div className="flex gap-3">
-        <button onClick={()=>join()} disabled={loading} className="flex-1 rounded-lg bg-indigo-600 p-3 font-semibold disabled:opacity-60">{loading?'Connecting...':'Join Meeting'}</button>
-        <button onClick={onEnd} className="rounded-lg border border-slate-600 p-3">Back</button>
-      </div>
-    </div>
-  </div>;
+    </MeetingPrejoin>
+    {showSettings&&<VideoSettings userId={user?.id||0} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
+  </>;
 }
 
 function ConnectedSettings(props){
  const room=useRoomContext();
  return <VideoSettings {...props} room={room}/>;
+}
+
+
+function MeetingOutputPreference({deviceId}){
+ const room=useRoomContext();
+ const [notice,setNotice]=useState('');
+ useEffect(()=>{
+  if(!deviceId){setNotice('');return;}
+  let live=true;
+  const apply=async()=>{try{const ok=await room.switchActiveDevice('audiooutput',deviceId);if(live)setNotice(ok===false?'Selected speaker unavailable; using system audio.':'');}catch{if(live)setNotice('Selected speaker unavailable; using system audio.');}};
+  room.on(RoomEvent.Connected,apply);if(room.state==='connected')void apply();
+  return()=>{live=false;room.off(RoomEvent.Connected,apply)};
+ },[room,deviceId]);
+ return notice?<p className="nexus-output-notice" role="status">{notice}</p>:null;
 }

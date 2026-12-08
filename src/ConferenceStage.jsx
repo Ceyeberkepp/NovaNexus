@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ParticipantTile,RoomAudioRenderer,TrackToggle,useTracks,useParticipants,useRoomContext,Chat} from '@livekit/components-react';
 import {Track,RoomEvent,VideoQuality} from 'livekit-client';
-import {Mic,Video,MonitorUp,MessageCircle,Users,MoreVertical,PhoneOff,Disc,X,Grid2X2,Maximize2,Minimize2} from 'lucide-react';
+import {Mic,Video,MonitorUp,MessageCircle,Users,MoreVertical,PhoneOff,Disc,X,Grid2X2,Maximize2,Minimize2,Hand} from 'lucide-react';
 import MeetingDiagnostics from './MeetingDiagnostics';
 import {selectStage} from './meeting-stage.mjs';
 import MobileAudioOutput from './MobileAudioOutput';
@@ -65,6 +65,27 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
  const [viewMenu,setViewMenu]=useState(false);
  useEffect(()=>{if(!viewMenu)return;const close=e=>{if(e.key==='Escape')setViewMenu(false)};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[viewMenu]);
  const [drawer,setDrawer]=useState('');
+ const [,setHandRevision]=useState(0);
+ const [handPending,setHandPending]=useState(false);
+ const [handError,setHandError]=useState('');
+ const handBusy=useRef(false);
+ useEffect(()=>{
+  const update=()=>setHandRevision(v=>v+1);
+  const events=[RoomEvent.ParticipantAttributesChanged,RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected,RoomEvent.Reconnected];
+  events.forEach(event=>room.on(event,update));
+  return()=>events.forEach(event=>room.off(event,update));
+ },[room]);
+ // Attributes are presentation state only, never a permission or host role.
+ const handRaised=p=>p?.attributes?.['nexus.handRaised']==='true';
+ const localHand=handRaised(room.localParticipant);
+ const raisedCount=participants.filter(handRaised).length;
+ async function toggleHand(){
+  if(handBusy.current)return;
+  handBusy.current=true;setHandPending(true);setHandError('');
+  try{await room.localParticipant.setAttributes({'nexus.handRaised':localHand?'':'true'});setHandRevision(v=>v+1);}
+  catch{setHandError('Could not update your raised hand. Try again.');}
+  finally{handBusy.current=false;setHandPending(false);}
+ }
  const [activeSpeakers,setActiveSpeakers]=useState(()=>room.activeSpeakers||[]);
  const [showDiagnostics,setShowDiagnostics]=useState(false);
  useEffect(()=>{const open=()=>setShowDiagnostics(true);window.addEventListener('novanexus:call-health',open);return()=>window.removeEventListener('novanexus:call-health',open)},[]);
@@ -124,41 +145,47 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
  useEffect(()=>{const open=()=>setShowDiagnostics(true);window.addEventListener('novanexus:call-health',open);return()=>window.removeEventListener('novanexus:call-health',open)},[]);
  const leave=async()=>{try{await room.disconnect()}finally{onEnd?.()}};
  return <div className="nexus-conference-stage" data-lk-theme="default">
+   {stage.mode!=='screen'&&<header className="nexus-meeting-header"><div><span className="nexus-meeting-header-mark"><Video size={17}/></span><strong>Meeting {roomId}</strong></div><button type="button" onClick={()=>setDrawer(d=>d==='people'?'':'people')} aria-label="Show participants"><Users size={17}/><span>{participants.length}</span></button></header>}
    <div ref={stageRef} className={'nexus-video-area '+(drawer?'nexus-with-drawer':'')+(fullscreen?' nexus-fullscreen-share':'')}>
      {stage.mode==='screen'&&<button type="button" className="nexus-share-fullscreen-button" aria-label={fullscreen?'Exit shared screen fullscreen':'View shared screen fullscreen'} onClick={toggleFullscreen}>{fullscreen?<Minimize2 size={17}/>:<Maximize2 size={17}/>}<span>{fullscreen?'Exit fullscreen':'Fullscreen'}</span></button>}
      {fullscreenError&&<p role="alert" className="nexus-fullscreen-error">{fullscreenError}</p>}
-     <div className="nexus-stage-layout" data-stage-mode={stage.mode}>
+     <div className="nexus-stage-layout" data-stage-mode={stage.mode} data-participants={stage.filmstrip.length}>
        {stage.mode==='screen'&&<div className="nexus-primary-stage" aria-label="Shared screen in main view">
          {stage.main?<ParticipantTile key={`${stage.main.participant?.identity||'participant'}:${stage.main.source}`} trackRef={stage.main}/>:<div className="nexus-stage-empty">Waiting for participants to connect…</div>}
          <div className="nexus-stage-mode-label">Screen sharing</div>
        </div>}
        {stage.filmstrip.length>0&&<div className={stage.mode==='grid'?'nexus-camera-grid':'nexus-stage-filmstrip'} data-layout={meetingView} aria-label="Participant cameras">
-         {stage.filmstrip.map(track=><div className={stage.mode==='grid'?'nexus-camera-grid-tile':'nexus-stage-thumbnail'} key={`${track.participant?.identity||track.participant?.sid||'participant'}:${track.source}`} data-camera-placeholder={!track.publication} data-featured={featured===track.participant.identity}><ParticipantTile trackRef={track}/><div className="nexus-camera-portrait"><ProfileAvatar name={track.participant.name||track.participant.identity} src={avatarFor(track.participant)} className="nexus-camera-avatar"/></div></div>)}
+         {stage.filmstrip.map(track=><div className={stage.mode==='grid'?'nexus-camera-grid-tile':'nexus-stage-thumbnail'} key={`${track.participant?.identity||track.participant?.sid||'participant'}:${track.source}`} data-camera-placeholder={!track.publication} data-featured={featured===track.participant.identity}><ParticipantTile trackRef={track}/><div className="nexus-camera-portrait"><ProfileAvatar name={track.participant.name||track.participant.identity} src={avatarFor(track.participant)} className="nexus-camera-avatar"/></div>{handRaised(track.participant)&&<span className="nexus-raised-hand" role="status" aria-label="Hand raised"><Hand size={17}/><span>Hand raised</span></span>}</div>)}
        </div>}
      </div>
      <RoomAudioRenderer/>
    </div>
    {drawer&&<aside className="nexus-meeting-drawer">
      <div className="nexus-drawer-head"><h2>{drawer==='chat'?'Meeting Chat':'Participants'}</h2><button aria-label="Close meeting panel" onClick={()=>setDrawer('')}><X size={18}/></button></div>
-     {drawer==='chat'?<div className="nexus-real-chat"><Chat/></div>:<div className="nexus-real-roster">{participants.map(p=><div key={p.sid||p.identity} className="nexus-roster-person"><ProfileAvatar name={p.name||p.identity} src={avatarFor(p)} className="nexus-roster-avatar"/><div><strong>{p.name||p.identity||'Member'}</strong><p>{p.isLocal?'You':'Connected'}</p></div></div>)}</div>}
+     {drawer==='chat'?<div className="nexus-real-chat"><Chat/></div>:<div className="nexus-real-roster">{participants.map(p=><div key={p.sid||p.identity} className="nexus-roster-person"><ProfileAvatar name={p.name||p.identity} src={avatarFor(p)} className="nexus-roster-avatar"/><div><strong>{p.name||p.identity||'Member'}</strong><p>{p.isLocal?'You':'Connected'}{handRaised(p)?' · Hand raised':''}</p></div>{handRaised(p)&&<Hand className="nexus-roster-hand" size={17} aria-label="Hand raised"/>}</div>)}</div>}
    </aside>}
    <MeetingDiagnostics room={room} expanded={showDiagnostics} onClose={()=>setShowDiagnostics(false)}/>
+   {raisedCount>0&&<button type="button" className="nexus-hand-summary" onClick={()=>setDrawer(d=>d==='people'?'':'people')}><Hand size={16}/>{raisedCount} {raisedCount===1?'hand':'hands'} raised</button>}
+   {handError&&<p className="nexus-hand-error" role="alert">{handError}</p>}
    <footer className="nexus-float-toolbar" role="toolbar" aria-label="Meeting controls">
+     <div className="nexus-toolbar-cluster nexus-toolbar-media">
      <TrackToggle source={Track.Source.Microphone} showIcon={true} aria-label="Toggle microphone" className="nexus-meeting-control"/>
      <TrackToggle source={Track.Source.Camera} showIcon={true} aria-label="Toggle camera" className="nexus-meeting-control"/>
      <TrackToggle source={Track.Source.ScreenShare} showIcon={true} aria-label="Share screen" className="nexus-meeting-control"/>
      <MobileAudioOutput hiddenControl/>
+     </div><div className="nexus-toolbar-cluster nexus-toolbar-actions">
      <button type="button" aria-label="Change meeting view" title="Change meeting view" aria-expanded={viewMenu} className={'nexus-meeting-control '+(viewMenu?'nexus-active':'')} onClick={()=>setViewMenu(v=>!v)}><Grid2X2 size={19}/></button>
      {viewMenu&&<div className="nexus-view-menu" role="group" aria-label="Meeting layout">
       <strong>Meeting view</strong>
       {stage.mode==='screen'&&<p>Applies when screen sharing ends.</p>}
       {[['gallery','Gallery'],['speaker','Speaker']].map(([value,label])=><button key={value} type="button" aria-pressed={meetingView===value} onClick={()=>{onViewChange?.(value);setViewMenu(false)}}>{label}<span>{meetingView===value?'✓':''}</span></button>)}
      </div>}
-     <span className="nexus-control-divider"/>
+     <button type="button" aria-label={localHand?'Lower hand':'Raise hand'} title={localHand?'Lower hand':'Raise hand'} aria-pressed={localHand} disabled={handPending} className={'nexus-meeting-control nexus-hand-control '+(localHand?'nexus-hand-active':'')} onClick={toggleHand}><Hand size={19}/></button>
+     </div><div className="nexus-toolbar-cluster nexus-toolbar-people">
      <button aria-label="Meeting chat" aria-pressed={drawer==='chat'} className={'nexus-meeting-control '+(drawer==='chat'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='chat'?'':'chat')}><MessageCircle size={19}/></button>
      <button aria-label="Participants" aria-pressed={drawer==='people'} className={'nexus-meeting-control '+(drawer==='people'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='people'?'':'people')}><Users size={19}/></button>
      <button aria-label="More meeting options" className="nexus-meeting-control" onClick={()=>window.dispatchEvent(new Event('novanexus:meeting-more'))}><MoreVertical size={19}/></button>
-     <button aria-label="End meeting" onClick={leave} className="nexus-end-call"><PhoneOff size={16}/><span>End</span></button>
+     </div><button aria-label="End meeting" title="End meeting" onClick={leave} className="nexus-end-call"><PhoneOff size={19}/><span>Leave</span></button>
    </footer>
  </div>;
 }
