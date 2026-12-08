@@ -45,7 +45,7 @@ func (s *Server) guestMeetingRateLimited(r *http.Request,room string) bool {
 // Guests do not exist in the workspace users or sessions tables. A token\n// may create ONLY the pre-reserved authorized meeting room if the host is not\n// yet connected. The token never grants access to other rooms.
 func (s *Server) guestMeetingTokenAPI(w http.ResponseWriter,r *http.Request) {
  if r.Method!="POST"{fail(w,405,"Method not allowed");return}
- var req struct{Room string;Name string;Password string}
+ var req struct{Room string;Name string;Password string;WaitingKey string;Preview bool}
  if asJSON(r,&req)!=nil{fail(w,400,"Invalid guest meeting request");return}
  req.Room=strings.TrimSpace(req.Room)
  req.Name=strings.TrimSpace(req.Name)
@@ -53,11 +53,17 @@ func (s *Server) guestMeetingTokenAPI(w http.ResponseWriter,r *http.Request) {
   fail(w,400,"A valid meeting ID and guest name (2–80 characters) are required");return
  }
  // Apply account/IP throttling BEFORE querying a stored password.
- if s.guestMeetingRateLimited(r,req.Room) {fail(w,429,"Too many guest join attempts; try again later");return}
+ if req.WaitingKey==""&&s.guestMeetingRateLimited(r,req.Room) {fail(w,429,"Too many guest join attempts; try again later");return}
  var kind,stored string
  err:=s.db.QueryRow(r.Context(),"SELECT kind,guest_password_hash FROM meeting_rooms WHERE room=$1 AND closed=FALSE",req.Room).Scan(&kind,&stored)
  if err!=nil||kind!="normal"{fail(w,404,"Meeting unavailable");return}
- if stored!=""&&!verifyPassword(req.Password,stored){fail(w,403,"Meeting password is incorrect");return}
+ if req.WaitingKey==""&&stored!=""&&!verifyPassword(req.Password,stored){fail(w,403,"Meeting password is incorrect");return}
+ if req.Preview&&req.WaitingKey==""{w.Header().Set("Cache-Control","no-store");respond(w,200,map[string]any{"guest":true,"name":req.Name,"preview":true});return}
+ identity:="guest_"+randomHex(16)
+ if stored!=""||req.WaitingKey!="" {
+  id,ok:=s.meetingWaitingApproval(w,r,req.Room,req.Name,stored,req.WaitingKey,nil);if !ok{return}
+  identity="guest_"+id
+ }
  key,secret:=os.Getenv("LIVEKIT_API_KEY"),os.Getenv("LIVEKIT_API_SECRET")
  if key==""||len(secret)<32{fail(w,503,"Video service not configured");return}
  var setting string
@@ -68,7 +74,7 @@ func (s *Server) guestMeetingTokenAPI(w http.ResponseWriter,r *http.Request) {
  header,err:=jwtPart(map[string]string{"alg":"HS256","typ":"JWT"})
  if err!=nil{fail(w,500,"Cannot create guest token");return}
  payload,err:=jwtPart(map[string]any{
-  "iss":key,"sub":"guest_"+randomHex(16),"name":req.Name,
+  "iss":key,"sub":identity,"name":req.Name,
   "iat":now.Unix(),"nbf":now.Add(-5*time.Second).Unix(),"exp":now.Add(10*time.Minute).Unix(),
   "video":map[string]any{"room":req.Room,"roomJoin":true,"roomCreate":true,"canPublish":true,"canSubscribe":true,"canUpdateOwnMetadata":true},
  })

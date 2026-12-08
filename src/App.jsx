@@ -109,11 +109,11 @@ const AuthScreen = ({ setUser, setView, prefilledRoom, onGuestJoin }) => {
       try {
         const response=await fetch('/api/meetings/guest-token',{
           method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({room:meetingId,name:guestName.trim(),password:guestPassword})
+          body:JSON.stringify({room:meetingId,name:guestName.trim(),password:guestPassword,preview:true})
         });
         const data=await response.json();
         if(!response.ok)throw new Error(data.error||'Unable to join as guest');
-        onGuestJoin(meetingId,guestName.trim(),data);
+        onGuestJoin(meetingId,guestName.trim(),{...data,password:guestPassword});
       }catch(error){setAuthError(error.message||'Unable to join as guest');}
       finally{setLoading(false);}
       return;
@@ -1694,19 +1694,19 @@ const AdminPanel = ({ users, setUsers }) => {
                              </div>
                          </div>
                      </div>
-                     <div className="bg-zinc-900 p-8 rounded-[3rem] shadow-2xl flex flex-col items-center justify-center text-center relative overflow-hidden min-h-[400px]">
-                         <div className="absolute inset-0 opacity-20 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-indigo-900 via-zinc-900 to-zinc-950"></div>
-                         <div className="relative z-10 p-8 bg-white/10 backdrop-blur-xl rounded-3xl border border-white/10 max-w-xs w-full shadow-2xl">
+                     <div className="bg-white border border-slate-200 p-8 rounded-[3rem] shadow-sm flex flex-col items-center justify-center text-center relative overflow-hidden min-h-[400px]">
+                         
+                         <div className="relative z-10 p-8 bg-white rounded-3xl border border-slate-200 max-w-xs w-full shadow-sm">
                              <div className="w-12 h-12 bg-gradient-to-br from-indigo-600 to-violet-600 rounded-xl mx-auto mb-4 flex items-center justify-center text-white shadow-lg"><Video size={20}/></div>
-                             <h4 className="text-white font-black text-lg mb-2 tracking-tight">{branding.name || 'Nexus'}</h4>
+                             <h4 className="text-slate-900 font-black text-lg mb-2 tracking-tight">{branding.name || 'Nexus'}</h4>
                              {waitingRoomEnabled ? (
                                  <div className="animate-in fade-in zoom-in duration-300">
-                                    <div className="text-xs font-bold text-indigo-200 mb-6 uppercase tracking-widest">Waiting for host</div>
-                                    <p className="text-[11px] text-zinc-300 leading-relaxed font-medium">{waitingRoomMsg}</p>
+                                    <div className="text-xs font-bold text-indigo-700 mb-6 uppercase tracking-widest">Waiting for host</div>
+                                    <p className="text-[11px] text-slate-600 leading-relaxed font-medium">{waitingRoomMsg}</p>
                                     <div className="mt-6 flex justify-center gap-1">
-                                        <div className="w-1.5 h-1.5 bg-white rounded-full animate-bounce"></div>
-                                        <div className="w-1.5 h-1.5 bg-white rounded-full animate-bounce delay-75"></div>
-                                        <div className="w-1.5 h-1.5 bg-white rounded-full animate-bounce delay-150"></div>
+                                        <div className="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-bounce"></div>
+                                        <div className="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-bounce delay-75"></div>
+                                        <div className="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-bounce delay-150"></div>
                                     </div>
                                  </div>
                              ) : (

@@ -3,7 +3,7 @@ import {Camera,CameraOff,Mic,MicOff,Volume2,Settings,ArrowLeft,Link2,ChevronDown
 import {profileImage,avatarInitials} from './meeting-avatars.mjs';
 
 // Local-only camera preview. It is never published and never captures the mic.
-export default function MeetingPrejoin({user,roomId,prefs,onPrefsChange,loading,reconnecting,previewAllowed,audioOnly,onJoin,onBack,onSettings,shareUrl,onCopy,copyFeedback,error,children}){
+export default function MeetingPrejoin({user,roomId,prefs,onPrefsChange,loading,reconnecting,previewAllowed,audioOnly,onJoin,onBack,onSettings,shareUrl,onCopy,copyFeedback,error,passwordField,children}){
  const [devices,setDevices]=useState([]);
  const [notice,setNotice]=useState('');
  const [preview,setPreview]=useState(false);
@@ -71,6 +71,7 @@ export default function MeetingPrejoin({user,roomId,prefs,onPrefsChange,loading,
     <div className="nexus-prejoin-summary"><span>{prefs.callMicEnabled===false?'Microphone muted':'Microphone on'}</span><span>{prefs.callCamEnabled===false?'Camera off':'Camera on'}</span></div>
     {reconnecting&&<p role="status" className="nexus-prejoin-alert">Reconnecting to your meeting…</p>}
     {error&&<p role="alert" className="nexus-prejoin-alert">{error}</p>}
+    {passwordField}
     <button type="button" onClick={join} disabled={loading||reconnecting} className="nexus-prejoin-primary">{loading?'Connecting…':'Join meeting'}</button>
     <button type="button" onClick={onCopy} className="nexus-prejoin-secondary" title={shareUrl}><Link2 size={17}/> Copy invitation link</button>
     {copyFeedback&&<p role="status" className="nexus-prejoin-note">{copyFeedback}</p>}
