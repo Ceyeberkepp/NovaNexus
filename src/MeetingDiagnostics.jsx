@@ -2,7 +2,7 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {RoomEvent,Track} from 'livekit-client';
 import {summarizeRoom,explainCameraState,summarizeVideoRtpStats,summarizeICETransport,advanceRemoteVideoHealth,remoteVideoTrackChanged,videoQualityLayers} from './meeting-diagnostics.mjs';
 
-import {mediaInterval,advanceQuality,cameraProfile,cameraDegradationPreference} from './media-quality.mjs';
+import {mediaInterval,advanceQuality,cameraProfile,cameraDegradationPreference,actualCameraProfile} from './media-quality.mjs';
 const WATCHED=[
  RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected,
  RoomEvent.TrackPublished,RoomEvent.TrackUnpublished,
@@ -56,23 +56,27 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
        const prior=qualityRef.current[key]||{};
        const samples={};
        const hardware=[];
+       const source=[];
        let pair=null;
-       report?.forEach?.(s=>{if(s.type==='transport'&&s.selectedCandidatePairId)pair=report.get(s.selectedCandidatePairId);});
+       report?.forEach?.(s=>{if(s.type==='transport'&&s.selectedCandidatePairId)pair=report.get(s.selectedCandidatePairId);if(s.type==='media-source'&&(s.kind==='video'||s.mediaType==='video'))source.push({width:s.width??null,height:s.height??null,fps:s.framesPerSecond??null});});
+       if(!pair)report?.forEach?.(s=>{if(s.type==='candidate-pair'&&s.state==='succeeded'&&(s.selected||s.nominated))pair=s;});
        report?.forEach?.(s=>{
          if(s.type!==(p.isLocal?'outbound-rtp':'inbound-rtp')||(s.kind||s.mediaType)!=='video'||s.isRemote)return;
          const codec=report.get(s.codecId);
          const implementation=p.isLocal?s.encoderImplementation:s.decoderImplementation;
          const efficient=p.isLocal?s.powerEfficientEncoder:s.powerEfficientDecoder;
          hardware.push({codec:codec?.mimeType||null,implementation:typeof implementation==='string'?implementation.slice(0,120):null,powerEfficient:typeof efficient==='boolean'?efficient:null,limitation:s.qualityLimitationReason||null});
-         const current={id:s.id,timestamp:s.timestamp,bytes:p.isLocal?s.bytesSent:s.bytesReceived,packetsReceived:s.packetsReceived,packetsLost:s.packetsLost,rtt:pair?.currentRoundTripTime,jitter:s.jitter,limitation:s.qualityLimitationReason};
+         const peer=p.isLocal&&s.remoteId?report.get(s.remoteId):null;
+         const current={id:s.id,timestamp:s.timestamp,bytes:p.isLocal?s.bytesSent:s.bytesReceived,packetsReceived:p.isLocal?undefined:s.packetsReceived,packetsLost:s.packetsLost,rtt:peer?.roundTripTime??pair?.currentRoundTripTime,jitter:peer?.jitter??s.jitter,limitation:s.qualityLimitationReason};
          const interval=mediaInterval(prior[s.id]?.current,current);
+         if(interval&&Number.isFinite(peer?.fractionLost)&&peer.fractionLost>=0&&peer.fractionLost<=1)interval.loss=peer.fractionLost;
          samples[s.id]={current,interval,quality:advanceQuality(prior[s.id]?.quality,interval)};
        });
        if(live)qualityRef.current[key]=samples;
        const quality=Object.values(samples).map(({interval,quality})=>({interval,quality}));
        const capture=track.mediaStreamTrack?.getSettings?.()||{};
        const dimensions=Number.isFinite(capture.width)&&Number.isFinite(capture.height)?{width:capture.width,height:capture.height,fps:Number.isFinite(capture.frameRate)?capture.frameRate:null}:null;
-       return [key,stats?{...stats,quality,hardware,capture:p.isLocal?dimensions:null,received:p.isLocal?null:dimensions,availableOutgoingBitrate:Number.isFinite(pair?.availableOutgoingBitrate)?pair.availableOutgoingBitrate:null,publishedDimensions:publication?.dimensions?{width:publication.dimensions.width,height:publication.dimensions.height}:null,layers:videoQualityLayers(report,!!p.isLocal),ice:summarizeICETransport(report),deltaFrames:previous===undefined?null:Math.max(0,stats.frames-previous)}:null];
+       return [key,stats?{...stats,quality,hardware,source,capture:p.isLocal?dimensions:null,received:p.isLocal?null:dimensions,availableOutgoingBitrate:Number.isFinite(pair?.availableOutgoingBitrate)?pair.availableOutgoingBitrate:null,publishedDimensions:publication?.dimensions?{width:publication.dimensions.width,height:publication.dimensions.height}:null,layers:videoQualityLayers(report,!!p.isLocal),ice:summarizeICETransport(report),deltaFrames:previous===undefined?null:Math.max(0,stats.frames-previous)}:null];
      }catch{return [key,null];}
    }));
    if(!live)return;
@@ -137,8 +141,10 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
            const video=videoStats[p.participantKey];
            if(!video)return <p className="mt-1 text-zinc-500">RTP video statistics are not available yet.</p>;
            return <div className="mt-2 text-zinc-300">
-             {p.isLocal&&<p>Requested camera: {cameraProfile(preferredQuality).width} × {cameraProfile(preferredQuality).height} at 30 FPS · encoder ceiling {(cameraProfile(preferredQuality).maxBitrate/1000000).toFixed(1)} Mbps · {cameraDegradationPreference(videoPriority)}</p>}
+             {p.isLocal&&<p>Requested camera: {cameraProfile(preferredQuality).width} × {cameraProfile(preferredQuality).height} at 30 FPS · requested encoder ceiling {(cameraProfile(preferredQuality).maxBitrate/1000000).toFixed(1)} Mbps · {cameraDegradationPreference(videoPriority)}</p>}
              {p.isLocal&&video.capture&&Math.min(video.capture.width,video.capture.height)<cameraProfile(preferredQuality).height&&<p className="text-amber-300">Camera/browser delivered a smaller capture than requested; higher send resolution cannot restore detail absent from the source.</p>}
+             {p.isLocal&&video.capture&&<p>Capture-matched bitrate ceiling: {(actualCameraProfile(preferredQuality,video.capture).maxBitrate/1000000).toFixed(1)} Mbps</p>}
+             {video.source?.map((s,i)=><p key={i}>Capture source {i+1}: {s.width&&s.height?`${s.width} × ${s.height}`:'Dimensions unavailable'} · {s.fps==null?'FPS unavailable':Math.round(s.fps)+' FPS'}</p>)}
              {video.capture&&<p>Actual camera capture: <strong>{video.capture.width} × {video.capture.height}</strong>{video.capture.fps? ' · '+Math.round(video.capture.fps)+' FPS':''}</p>}
              {!p.isLocal&&video.publishedDimensions?.width>0&&<p>Sender published: {video.publishedDimensions.width} × {video.publishedDimensions.height}</p>}
              {!p.isLocal&&video.received&&<p>Actual received track: <strong>{video.received.width} × {video.received.height}</strong></p>}

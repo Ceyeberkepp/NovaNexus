@@ -332,3 +332,6 @@
 @media (min-width:801px) and (prefers-reduced-motion:no-preference){
  .nexus-conference-stage[data-video-enhance='true'] [data-remote-camera='true'] video{filter:url(#nexus-camera-sharpen) contrast(1.04) saturate(1.03)}
 }
+
+.nexus-camera-error{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(340px,85vw);padding:10px 12px;border-radius:10px;background:#5a2434;color:#fff;font-size:12px;z-index:12;text-align:center}
+.nexus-meeting-control:disabled{opacity:.55!important;cursor:wait!important}

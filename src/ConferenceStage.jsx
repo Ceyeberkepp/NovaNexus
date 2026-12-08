@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ParticipantTile,RoomAudioRenderer,TrackToggle,useTracks,useParticipants,useRoomContext,Chat} from '@livekit/components-react';
 import {Track,RoomEvent,VideoQuality} from 'livekit-client';
 import {Mic,Video,MonitorUp,MessageCircle,Users,MoreVertical,PhoneOff,Disc,X,Grid2X2,Maximize2,Minimize2,Hand} from 'lucide-react';
+import CameraControl from './CameraControl';
 import MeetingDiagnostics from './MeetingDiagnostics';
 import {selectStage} from './meeting-stage.mjs';
 import {desiredReceiveTier} from './media-quality.mjs';
@@ -43,7 +44,7 @@ function useMeetingAvatars(participants,user){
  },[ids,local,user?.isGuest]);
  return participant=>participant.isLocal||String(participant.identity)===local?profileImage(user?.avatar):photos[String(participant.identity)]||'';
 }
-export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery',onViewChange,cameraOptions,preferredQuality,videoPriority,enhanceVideo=false}){
+export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery',onViewChange,cameraPrefs,initialCameraEnabled,preferredQuality,videoPriority,enhanceVideo=false}){
  const room=useRoomContext();
  const stageRef=useRef(null);
  const [fullscreen,setFullscreen]=useState(false);
@@ -148,7 +149,7 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
    <footer className="nexus-float-toolbar" role="toolbar" aria-label="Meeting controls">
      <div className="nexus-toolbar-cluster nexus-toolbar-media">
      <TrackToggle source={Track.Source.Microphone} showIcon={true} aria-label="Toggle microphone" className="nexus-meeting-control"/>
-     <TrackToggle source={Track.Source.Camera} captureOptions={cameraOptions?.capture} publishOptions={cameraOptions?.publish} showIcon={true} aria-label="Toggle camera" className="nexus-meeting-control"/>
+     <CameraControl prefs={cameraPrefs} initialEnabled={initialCameraEnabled}/>
      <TrackToggle source={Track.Source.ScreenShare} showIcon={true} aria-label="Share screen" className="nexus-meeting-control"/>
      <MobileAudioOutput hiddenControl/>
      </div><div className="nexus-toolbar-cluster nexus-toolbar-actions">

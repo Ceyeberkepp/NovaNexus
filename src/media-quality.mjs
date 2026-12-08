@@ -97,3 +97,23 @@ export function cameraDegradationPreference(priority){
  return priority==='detail'?'maintain-resolution':priority==='motion'?'maintain-framerate':'balanced';
 }
 
+
+
+// Match bitrate and layer count to the camera's *actual* captured short edge.
+// Requested 4K may resolve to 720p; do not encode duplicate 720p layers or
+// spend an 18 Mbps budget on a source that cannot provide 4K detail.
+export function actualCameraProfile(preference,settings={},mobile=false){
+ const requested=cameraProfile(preference);
+ const short=Math.min(settings.width||0,settings.height||0);
+ const sizes=[360,720,1080,1440,2160];
+ const actual=short>0?sizes.find(h=>short<=h*1.05)||2160:requested.height;
+ const ceiling=Math.min(requested.height,actual);
+ const base=cameraProfile(ceiling+'p');
+ const edge=short>0?Math.min(short,requested.height):requested.height;
+ const layers=base.layers.filter(layer=>layer[1]<edge*.85);
+ // Two encodes rather than three on mobile (especially H264 Safari). Use
+ // the best intermediate layer for graceful recovery rather than a tiny one.
+ const selected=mobile?layers.slice(-1):layers;
+ const fps=Number.isFinite(settings.frameRate)&&settings.frameRate>0?Math.min(30,settings.frameRate):30;
+ return {...base,width:settings.width||base.width,height:settings.height||base.height,frameRate:fps,layers:selected};
+}

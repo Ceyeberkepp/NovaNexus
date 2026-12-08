@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Camera,Mic,Monitor,Sliders,Shield,RefreshCw} from 'lucide-react';
 import {readChatPreferences} from './ChatPreferences';
 import {Track} from 'livekit-client';
-import {cameraOptions,preferHardwareH264} from './camera-options.mjs';
+import {cameraOptions,preferHardwareH264,actualPublishOptions,cameraOperationPending,runCameraOperation} from './camera-options.mjs';
 
 const input='w-full rounded-xl bg-zinc-800 border border-zinc-700 px-3 py-2 text-sm text-white';
 export default function VideoSettings({userId,settings,onSave,onClose,room}){
@@ -22,6 +22,7 @@ export default function VideoSettings({userId,settings,onSave,onClose,room}){
   const revised={...readChatPreferences(userId),...form};
   try{
    const local=room?.localParticipant;
+   if(cameraOperationPending(local))throw Error('Camera is starting. Wait a moment and try again.');
    const pub=local?.getTrackPublication(Track.Source.Camera);
    const qualityChanged=revised.callQuality!==settings.callQuality||revised.callVideoPriority!==settings.callVideoPriority;
    // An explicit quality change republishes only the camera, not the room,
@@ -29,24 +30,26 @@ export default function VideoSettings({userId,settings,onSave,onClose,room}){
    if(room?.state==='connected'&&pub?.track&&pub.isMuted&&qualityChanged){
     // Discard only the muted camera publication; do not turn the camera on.
     // The next explicit camera toggle uses the newly selected capture profile.
-    await local.unpublishTrack(pub.track,true);
+    await runCameraOperation(local,()=>local.unpublishTrack(pub.track,true));
    }else if(room?.state==='connected'&&pub?.track&&!pub.isMuted&&qualityChanged){
     const track=pub.track;
     const next=cameraOptions(revised,preferHardwareH264()),previous=cameraOptions(settings,preferHardwareH264());
     if(typeof track.restartTrack!=='function')throw Error('Camera resolution cannot be changed on this device while connected.');
     streamRef.current?.getTracks().forEach(t=>t.stop());streamRef.current=null;setPreview(null);
+    await runCameraOperation(local,async()=>{
     let unpublished=false;
     try{
      await local.unpublishTrack(track,false);unpublished=true;
      await track.restartTrack(next.capture);
-     await local.publishTrack(track,{...next.publish,source:Track.Source.Camera});
+     await local.publishTrack(track,actualPublishOptions(revised,track));
     }catch(error){
      if(unpublished){
       try{await track.restartTrack(previous.capture);}catch{}
-      try{await local.publishTrack(track,{...previous.publish,source:Track.Source.Camera});}catch{}
+      try{await local.publishTrack(track,actualPublishOptions(settings,track));}catch{}
      }
      throw Error('Camera quality change failed: '+(error?.message||'please try again'));
     }
+    });
    }
    localStorage.setItem('novanexus.chat.'+userId,JSON.stringify(revised));
    onSave(revised);onClose();
@@ -58,6 +61,7 @@ export default function VideoSettings({userId,settings,onSave,onClose,room}){
   streamRef.current?.getTracks().forEach(t=>t.stop());
   try{
    // Opening a second camera capture on iOS can interrupt the live camera.
+   if(cameraOperationPending(room?.localParticipant))throw Error('Camera is starting. Wait a moment and try again.');
    const pub=room?.localParticipant.getTrackPublication(Track.Source.Camera);
    const active=pub&&!pub.isMuted?pub.track?.mediaStreamTrack:null;
    let stream;
@@ -76,7 +80,7 @@ export default function VideoSettings({userId,settings,onSave,onClose,room}){
  async function selectDevice(kind,value){
   const field={audioinput:'callAudioDevice',videoinput:'callVideoDevice',audiooutput:'callSpeakerDevice'}[kind];
   update(field,value);
-  if(room)try{const changed=await room.switchActiveDevice(kind,value||'default');if(changed===false)throw Error('Device selection not supported');setNotice('Active '+kind+' changed.');}
+  if(room)try{if(kind==='videoinput'&&cameraOperationPending(room.localParticipant))throw Error('Camera is already changing. Try again.');const changed=kind==='videoinput'?await runCameraOperation(room.localParticipant,()=>room.switchActiveDevice(kind,value||'default')):await room.switchActiveDevice(kind,value||'default');if(changed===false)throw Error('Device selection not supported');setNotice('Active '+kind+' changed.');}
   catch(e){setNotice('Device change failed: '+e.message);}
  }
  function switchable(key,title,detail){return <label className="flex items-center justify-between gap-4 border-b border-white/10 py-5 text-sm"><span><strong className="block">{title}</strong><small className="block mt-1 text-zinc-400">{detail}</small></span><input type="checkbox" className="h-5 w-5 accent-indigo-600" checked={form[key]!==false} onChange={e=>update(key,e.target.checked)}/></label>}
