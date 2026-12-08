@@ -30,9 +30,9 @@ export function advanceQuality(previous,sample) {
 
 
 // A ceiling, not a guaranteed bitrate: WebRTC congestion control still owns
-// the actual encoder rate. Keep existing codec, simulcast and 30 FPS behavior.
+// the actual encoder rate. Keep congestion control enabled and allow more headroom for movement.
 export function cameraPublishBitrate(preference) {
- return ({'360p':600000,'720p':2200000,'1080p':4500000,'1440p':7500000,'2160p':12000000,auto:4500000})[preference]??2200000;
+ return ({'360p':600000,'720p':3500000,'1080p':6000000,'1440p':10000000,'2160p':18000000,auto:6000000})[preference]??2200000;
 }
 
 // Compare only matching RTP stream IDs; stream replacement or counter reset
@@ -81,13 +81,19 @@ export function cameraProfile(preference='auto'){
  const profiles={
   '360p':{width:640,height:360,layers:[[320,180,180000,15]]},
   '720p':{width:1280,height:720,layers:[[320,180,180000,15],[640,360,600000,24]]},
-  '1080p':{width:1920,height:1080,layers:[[640,360,600000,24],[1280,720,2200000,30]]},
-  '1440p':{width:2560,height:1440,layers:[[640,360,600000,24],[1280,720,2200000,30]]},
-  '2160p':{width:3840,height:2160,layers:[[640,360,600000,24],[1920,1080,4500000,30]]}
+  '1080p':{width:1920,height:1080,layers:[[640,360,600000,24],[1280,720,3500000,30]]},
+  '1440p':{width:2560,height:1440,layers:[[640,360,600000,24],[1280,720,3500000,30]]},
+  '2160p':{width:3840,height:2160,layers:[[640,360,600000,24],[1920,1080,6000000,30]]}
  };
  const quality=preference==='auto'?'1080p':Object.hasOwn(profiles,preference)?preference:'1080p';
  return {...profiles[quality],quality,maxBitrate:cameraPublishBitrate(quality),frameRate:30};
 }
 // The SFU performs congestion adaptation; this desired ceiling must not be
 // lowered permanently by incomplete (especially Safari) receiver statistics.
-export function desiredReceiveTier(remoteCount){return remoteCount<=3?2:1;}
+export function desiredReceiveTier(remoteCount,featured=false){return featured||remoteCount<=3?2:1;}
+
+// Avoid the SDK's default resolution-first sacrifice for camera motion.
+export function cameraDegradationPreference(priority){
+ return priority==='detail'?'maintain-resolution':priority==='motion'?'maintain-framerate':'balanced';
+}
+
