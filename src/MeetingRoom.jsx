@@ -1,25 +1,30 @@
 import React, {useEffect,useRef,useState} from 'react';
 import {LiveKitRoom, useRoomContext} from '@livekit/components-react';
+import {RoomEvent,Track} from 'livekit-client';
 import ConferenceStage from './ConferenceStage';
+import MeetingPrejoin from './MeetingPrejoin';
+import {WaitingRoom,HostWaitingRoom} from './MeetingWaitingRoom';
 import MobileCameraRecovery from './MobileCameraRecovery';
 import {liveKitSignalingOrigin} from './meeting-origin.mjs';
 import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,recoveryTransportPolicy} from './meeting-reconnect.mjs';
 import VideoSettings from './VideoSettings';
 import MeetingExtras from './MeetingExtras';
 import {readChatPreferences} from './ChatPreferences';
+import {cameraPublishBitrate} from './media-quality.mjs';
 import '@livekit/components-styles';
 
 // The built-in conference controls provide microphone, camera, screen sharing,
 // active-speaker layouts, in-room chat and a real leave button.
 export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=false,initialConnection=null}) {
   const [maxParticipants,setMaxParticipants] = useState(1000);
-  const [prefs,setPrefs] = useState(()=>readChatPreferences(user?.id||0));
+  const [prefs,setPrefs] = useState(()=>{const saved=readChatPreferences(user?.id||0);return initialConnection?.guest&&autoJoin?{...saved,callCamEnabled:false,callMicEnabled:false}:saved;});
   // iPadOS can advertise a desktop user agent; detect touch-capable Apple tablets too.
   const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const h264Supported=typeof RTCRtpSender!=='undefined'&&RTCRtpSender.getCapabilities?.('video')?.codecs?.some(codec=>codec.mimeType.toLowerCase()==='video/h264');
   const preferMobileH264=appleMobile&&h264Supported;
 
   const [showSettings,setShowSettings] = useState(false);
+  const [meetingView,setMeetingView] = useState('gallery');
   const [activeBreakoutId,setActiveBreakoutId] = useState(0);
   const switchingRef=useRef(false);
   const autostartedRef=useRef(false);
@@ -28,17 +33,25 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
   const retryAttemptsRef=useRef(0);
   const activeRoomRef=useRef(true);
   const connectedRef=useRef(false);
+  const localMediaRef=useRef(null);
   const recoveryPendingRef=useRef(false);
   const joinInFlightRef=useRef(false);
   const requestEpochRef=useRef(0);
-  const activeTokenRef=useRef(initialConnection?.token||null);
+  const activeTokenRef=useRef(initialConnection?.guest?null:(initialConnection?.token||null));
+  const waitingKeyRef=useRef('');
+  const guestPasswordRef=useRef(initialConnection?.password||'');
+  const [guestPassword,setGuestPassword]=useState(initialConnection?.password||'');
+  const [guestPasswordRequired,setGuestPasswordRequired]=useState(initialConnection?.passwordRequired===true);
+  const [guestDisplayName,setGuestDisplayName]=useState(user?.name||'Guest');
+  const guestJoinNameRef=useRef(user?.name||'Guest');
+  const [waiting,setWaiting]=useState(null);
   const recoveringRef=useRef(false);
   const [reconnecting,setReconnecting]=useState(false);
   useEffect(()=>{activeRoomRef.current=true;return ()=>{activeRoomRef.current=false;requestEpochRef.current++;if(retryTimerRef.current)clearTimeout(retryTimerRef.current);if(stableTimerRef.current)clearTimeout(stableTimerRef.current)}},[]);
   const [workspaceLimit,setWorkspaceLimit] = useState(1000);
   const [meetingBaseURL,setMeetingBaseURL]=useState(window.location.origin);
   useEffect(()=>{let active=true;fetch('/api/workspace/settings',{credentials:'same-origin'}).then(r=>r.json()).then(data=>{const max=Number(data?.settings?.default_meeting_limit);if(active&&Number.isInteger(max)&&max>=1&&max<=1000){setMaxParticipants(max);setWorkspaceLimit(max);}const requested=String(data?.settings?.meeting_public_url||'');if(active&&requested.startsWith('https://'))setMeetingBaseURL(requested.replace(/\/$/ ,''));}).catch(()=>{});return ()=>{active=false;};},[]);
-  const [connection,setConnection] = useState(initialConnection);
+  const [connection,setConnection] = useState(()=>initialConnection?.guest?null:initialConnection);
   const [error,setError] = useState('');
   const [loading,setLoading] = useState(false);
   const [ended,setEnded] = useState(false);
@@ -49,31 +62,50 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
   const shareUrl=meetingBaseURL+'/'+encodeURIComponent(roomId||'');
   async function copyInvite(){try{await navigator.clipboard.writeText(shareUrl);setCopyFeedback('Invite link copied.');}catch{setCopyFeedback('Select and copy the invite link below.');}}
 
-  async function join(breakoutID=0,useServerCapacity=false,recoveryAttempt=0) {
+  async function join(breakoutID=0,useServerCapacity=false,recoveryAttempt=0,polling=false) {
     // Never issue overlapping room tokens: duplicate identities can displace
     // the active LiveKit publisher and trigger another ICE restart.
     if(!mayStartJoin({active:activeRoomRef.current,inFlight:joinInFlightRef.current}))return false;
+    // Guests complete prejoin before requesting a token; a protected room
+    // returns only a waiting credential until the host admits them.
+    const guest=!!initialConnection?.guest;
     if(!/^[0-9]{8}$/.test(roomId||'')) {
       setError('Meeting ID must be exactly 8 digits.');
       return;
     }
-    if(!useServerCapacity&&(!Number.isInteger(maxParticipants)||maxParticipants<1||maxParticipants>workspaceLimit)){
+    if(!guest&&!useServerCapacity&&(!Number.isInteger(maxParticipants)||maxParticipants<1||maxParticipants>workspaceLimit)){
       setError("Meeting capacity must be between 1 and the administrator's configured limit.");
       return;
     }
     joinInFlightRef.current=true;
     const epoch=++requestEpochRef.current;
-    setLoading(true);setError('');
+    if(!polling){setLoading(true);setError('');}
     try {
-      const response=await fetch('/api/meetings/token',{
+      const response=await fetch(guest?'/api/meetings/guest-token':'/api/meetings/token',{
         method:'POST',
         credentials:'same-origin',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({room:roomId,password:meetingPassword,maxParticipants:useServerCapacity?0:maxParticipants,breakoutID})
+        body:JSON.stringify(guest?{room:roomId,name:guestJoinNameRef.current,password:guestPasswordRef.current,waitingKey:waitingKeyRef.current}:{room:roomId,password:meetingPassword,waitingKey:waitingKeyRef.current,maxParticipants:useServerCapacity?0:maxParticipants,breakoutID})
       });
       const data=await response.json();
-      if(!response.ok)throw new Error(data.error||'Unable to join meeting');
-      if(!acceptJoinResponse({active:activeRoomRef.current,requestEpoch:epoch,currentEpoch:requestEpochRef.current}))return false;
+      if(!acceptJoinResponse({active:activeRoomRef.current,requestEpoch:epoch,currentEpoch:requestEpochRef.current})){
+        if(data.waitingKey)void cancelWaiting(data.waitingKey);
+        return false;
+      }
+      if(response.status===202&&data.waiting&&data.waitingKey){
+        waitingKeyRef.current=data.waitingKey;guestPasswordRef.current='';setGuestPassword('');setError('');
+        setWaiting(previous=>previous?.status==='pending'?previous:{status:'pending',breakoutID,useServerCapacity,recoveryAttempt});
+        return true;
+      }
+      if(!response.ok){
+        if(guest&&data.passwordRequired){setGuestPasswordRequired(true);guestPasswordRef.current='';setGuestPassword('');}
+        if(guest&&response.status===410&&!polling){waitingKeyRef.current='';setGuestPasswordRequired(true);}
+        if(polling&&response.status>=400&&response.status<500){setWaiting({status:'rejected'});waitingKeyRef.current='';}
+        throw new Error(data.error||'Unable to join meeting');
+      }
+      if(!data.token)throw new Error('No meeting connection was issued');
+      if(guest){guestPasswordRef.current='';setGuestPassword('');}
+      setWaiting(null);setError('');
       setActiveBreakoutId(breakoutID);
       // Use the hostname visible to the participant's browser. The
       // Cloudflare Tunnel overrides upstream Host to the appliance IP,
@@ -85,7 +117,22 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
     }catch(err){if(activeRoomRef.current&&epoch===requestEpochRef.current)setError(err.message||'Video connection unavailable');return false;}
     finally{joinInFlightRef.current=false;if(activeRoomRef.current)setLoading(false);}
   }
+  async function cancelWaiting(key=waitingKeyRef.current){
+    if(!key)return;
+    try{await fetch('/api/meetings/waiting/cancel',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:roomId,waitingKey:key}),keepalive:true});}catch{}
+  }
+  useEffect(()=>{
+    if(waiting?.status!=='pending')return;
+    let active=true,timer;
+    const poll=async()=>{
+      await join(waiting.breakoutID,waiting.useServerCapacity,waiting.recoveryAttempt,true);
+      if(active)timer=setTimeout(poll,3000);
+    };
+    timer=setTimeout(poll,1500);
+    return()=>{active=false;clearTimeout(timer)};
+  },[waiting,roomId]);
   const leave=()=>{
+    void cancelWaiting();waitingKeyRef.current='';
     activeRoomRef.current=false;
     requestEpochRef.current++;
     activeTokenRef.current=null;
@@ -99,6 +146,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
     if(recoveryPendingRef.current || recoveringRef.current || retryTimerRef.current)return;
     recoveryPendingRef.current=true;
     if(stableTimerRef.current){clearTimeout(stableTimerRef.current);stableTimerRef.current=null;}
+    if(connectedRef.current&&localMediaRef.current){const media=localMediaRef.current;setPrefs(previous=>({...previous,callCamEnabled:media.camera,callMicEnabled:media.microphone}));}
     connectedRef.current=false;
     // Reject delayed callbacks from the retiring room before unmounting it.
     activeTokenRef.current=null;
@@ -131,9 +179,9 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
     recoveryPendingRef.current=false;
     try{await join(id,true);}finally{switchingRef.current=false;}
   }
-  useEffect(()=>{if(autoJoin&&!initialConnection&&!autostartedRef.current&&/^[0-9]{8}$/.test(roomId)){autostartedRef.current=true;join(0,true);}},[autoJoin,roomId]);
+  useEffect(()=>{if(!autoJoin||autostartedRef.current||!/^[0-9]{8}$/.test(roomId))return;const timer=setTimeout(()=>{if(!activeRoomRef.current)return;autostartedRef.current=true;void join(0,true)},0);return()=>clearTimeout(timer);},[autoJoin,roomId]);
 
-  if(connection&&!ended)return <div className="h-screen w-screen bg-zinc-950 text-white relative" data-lk-theme="default">
+  if(connection&&!ended)return <div className="nexus-meeting-shell bg-zinc-950 text-white relative" data-lk-theme="default">
     <LiveKitRoom
       // A fresh token must create a fresh Room instance after an ICE failure.
       // The breakout ID alone stays unchanged during recovery and would reuse
@@ -142,7 +190,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
       serverUrl={connection.serverUrl}
       token={connection.token}
       connect={true}
-      options={{publishDefaults:{simulcast:true,...(preferMobileH264?{videoCodec:'h264'}:{}),videoEncoding:{maxBitrate:({'360p':600000,'720p':1700000,'1080p':3500000,'1440p':6000000,'2160p':10000000,'auto':3500000}[prefs.callQuality]||1700000),maxFramerate:30}}}}
+      options={{publishDefaults:{simulcast:true,...(preferMobileH264?{videoCodec:'h264'}:{}),videoEncoding:{maxBitrate:cameraPublishBitrate(prefs.callQuality),maxFramerate:30}}}}
       connectOptions={{rtcConfig:{iceTransportPolicy:connection.transportPolicy||'all'}}}
       audio={audioOnly?true:(prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})})}
       video={audioOnly?false:prefs.callCamEnabled===false?false:{resolution:({ '360p':{width:640,height:360}, '720p':{width:1280,height:720}, '1080p':{width:1920,height:1080}, '1440p':{width:2560,height:1440}, 'auto':{width:1920,height:1080}, '2160p':{width:3840,height:2160}}[prefs.callQuality]||{width:1280,height:720}),...(prefs.callVideoDevice?{deviceId:prefs.callVideoDevice}:{})}}
@@ -179,55 +227,80 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,audioOnly=
           : 'Could not start the call. Trying again: '+raw);
       }}
       style={{height:'100%'}}>
-      <ConferenceStage roomId={roomId} onEnd={leave}/>
+      <RememberLocalMedia stateRef={localMediaRef}/>
+      <MeetingOutputPreference deviceId={prefs.callSpeakerDevice}/>
+      {connection.waitingRoom&&<HostWaitingRoom roomId={roomId}/>}
+      <ConferenceStage roomId={roomId} onEnd={leave} user={user} meetingView={meetingView} onViewChange={setMeetingView}/>
       {appleMobile&&!audioOnly&&<MobileCameraRecovery/>}
-      <MeetingExtras shareUrl={shareUrl} roomId={roomId} maxParticipants={connection.maxParticipants} user={user} isHost={connection.isHost} onOpenSettings={()=>setShowSettings(true)} onSwitchBreakout={switchBreakout} activeBreakoutId={activeBreakoutId}/>
+      <MeetingExtras guestDisplayName={guestDisplayName} onGuestNameChange={setGuestDisplayName} shareUrl={shareUrl} roomId={roomId} maxParticipants={connection.maxParticipants} user={user} isHost={connection.isHost} onOpenSettings={()=>setShowSettings(true)} onSwitchBreakout={switchBreakout} activeBreakoutId={activeBreakoutId} meetingView={meetingView} onViewChange={setMeetingView}/>
       {showSettings&&<ConnectedSettings userId={user?.id||0} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
     </LiveKitRoom>
     {error&&<div role="alert" className="fixed bottom-6 left-6 z-50 bg-red-800 text-white p-3 rounded-lg">{error}</div>}
   </div>;
-  return <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-5">
-    <div className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-8 space-y-5">
-      <h1 className="text-2xl font-bold">Nexus Workspace Video Meeting</h1>
-      {reconnecting&&<div role="status" className="rounded-lg bg-indigo-900/60 p-3 text-sm font-medium text-indigo-100">Reconnecting to your meeting automatically… attempt {retryAttemptsRef.current} of 2.</div>}
-      <div className="text-slate-300">Room: <strong>{roomId}</strong></div>
-      <div className="text-slate-300">Signed in as {user?.name||'Member'}</div><button className="rounded-lg border border-slate-500 px-4 py-2 text-sm" onClick={()=>setShowSettings(true)}>Video &amp; Audio Settings</button>
-      <label className="grid gap-2 text-sm">Share meeting link<input aria-label="Meeting invitation link" readOnly className="w-full min-w-0 rounded-lg border border-slate-600 bg-white p-3 text-sm font-semibold text-slate-900" value={shareUrl}/></label><button type="button" onClick={copyInvite} className="rounded-lg border border-slate-500 px-4 py-2 text-sm">Copy meeting link</button>{copyFeedback&&<p role="status" className="text-sm text-slate-300">{copyFeedback}</p>}
-      {!user?.isGuest&&<label className="grid gap-2 text-sm">Meeting password (if required)
-        <input type="password" autoComplete="off" value={meetingPassword} onChange={e=>setMeetingPassword(e.target.value)} className="rounded-lg border border-slate-600 bg-white p-3 text-slate-900"/>
-      </label>}
+  if(waiting)return <WaitingRoom roomId={roomId} user={user} rejected={waiting.status==='rejected'} error={error} onLeave={leave}/>;
+  return <>
+    <MeetingPrejoin user={user} roomId={roomId} prefs={audioOnly?{...prefs,callCamEnabled:false,callMicEnabled:true}:prefs} onPrefsChange={setPrefs} loading={loading} reconnecting={reconnecting} audioOnly={audioOnly} previewAllowed={!showSettings&&(!autoJoin||!!error)} onJoin={()=>join()} onBack={leave} onSettings={()=>setShowSettings(true)} shareUrl={shareUrl} onCopy={copyInvite} copyFeedback={copyFeedback} error={error} passwordField={user?.isGuest?(guestPasswordRequired&&<label className="grid gap-2 text-sm">Meeting password
+        <input type="password" autoComplete="off" maxLength={128} value={guestPassword} onChange={e=>{guestPasswordRef.current=e.target.value;setGuestPassword(e.target.value)}} className="rounded-lg border border-slate-300 bg-white p-3 text-slate-900"/>
+      </label>):<label className="grid gap-2 text-sm">Meeting password (if required)
+        <input type="password" autoComplete="off" value={meetingPassword} onChange={e=>setMeetingPassword(e.target.value)} className="rounded-lg border border-slate-300 bg-white p-3 text-slate-900"/>
+      </label>}>
       {!user?.isGuest&&<form className="space-y-2" onSubmit={async e=>{
         e.preventDefault();setPasswordFeedback('');
         const r=await fetch('/api/meetings/password',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:roomId,password:hostPassword})});
         const d=await r.json().catch(()=>({}));setPasswordFeedback(r.ok?'Meeting password updated.':d.error||'Unable to update meeting password');
       }}>
         <label className="grid gap-2 text-sm">Host: set or remove meeting password
-          <input type="password" autoComplete="new-password" minLength={6} value={hostPassword} onChange={e=>setHostPassword(e.target.value)} placeholder="6+ characters; leave blank to remove" className="rounded-lg border border-slate-600 bg-white p-3 text-slate-900"/>
+          <input type="password" autoComplete="new-password" minLength={6} value={hostPassword} onChange={e=>setHostPassword(e.target.value)} placeholder="6+ characters; leave blank to remove" className="rounded-lg border border-slate-300 bg-white p-3 text-slate-900"/>
         </label>
-        <button type="submit" className="rounded-lg border border-slate-500 px-4 py-2 text-sm">Update password (host only)</button>
+        <button type="submit" className="rounded-lg border border-slate-300 px-4 py-2 text-sm">Update password (host only)</button>
         {passwordFeedback&&<p role="status">{passwordFeedback}</p>}
       </form>}
       <label className="grid gap-2 font-medium" htmlFor="meeting-limit">
         Maximum participants (1–{workspaceLimit})
-        <input id="meeting-limit" className="w-full rounded-lg border border-slate-600 bg-white p-3 font-semibold text-slate-900"
+        <input id="meeting-limit" className="w-full rounded-lg border border-slate-300 bg-white p-3 font-semibold text-slate-900"
           type="number" min={1} max={workspaceLimit} step={1} value={maxParticipants}
           onChange={e=>setMaxParticipants(Number(e.target.value))} />
       </label>
-      <p className="text-xs text-slate-400">
+      <p className="text-xs text-slate-500">
         Capacity is configurable up to 1000; actual simultaneous audio/video capacity
         depends on server resources, bandwidth and browser conditions.
       </p>
-      {error&&<div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-900/90 p-4 text-sm leading-6 text-white">{error}</div>}
-      {showSettings&&<VideoSettings userId={user?.id||0} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
-      <div className="flex gap-3">
-        <button onClick={()=>join()} disabled={loading} className="flex-1 rounded-lg bg-indigo-600 p-3 font-semibold disabled:opacity-60">{loading?'Connecting...':'Join Meeting'}</button>
-        <button onClick={onEnd} className="rounded-lg border border-slate-600 p-3">Back</button>
-      </div>
-    </div>
-  </div>;
+    </MeetingPrejoin>
+    {showSettings&&<VideoSettings userId={user?.id||0} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
+  </>;
 }
 
 function ConnectedSettings(props){
  const room=useRoomContext();
  return <VideoSettings {...props} room={room}/>;
+}
+
+
+function MeetingOutputPreference({deviceId}){
+ const room=useRoomContext();
+ const [notice,setNotice]=useState('');
+ useEffect(()=>{
+  if(!deviceId){setNotice('');return;}
+  let live=true;
+  const apply=async()=>{try{const ok=await room.switchActiveDevice('audiooutput',deviceId);if(live)setNotice(ok===false?'Selected speaker unavailable; using system audio.':'');}catch{if(live)setNotice('Selected speaker unavailable; using system audio.');}};
+  room.on(RoomEvent.Connected,apply);if(room.state==='connected')void apply();
+  return()=>{live=false;room.off(RoomEvent.Connected,apply)};
+ },[room,deviceId]);
+ return notice?<p className="nexus-output-notice" role="status">{notice}</p>:null;
+}
+
+function RememberLocalMedia({stateRef}){
+ const room=useRoomContext();
+ useEffect(()=>{
+  const update=()=>{
+   if(room.state!=='connected')return;
+   const local=room.localParticipant;
+   const enabled=source=>{const publication=local.getTrackPublication(source);return !!publication?.track&&!publication.isMuted;};
+   stateRef.current={camera:enabled(Track.Source.Camera),microphone:enabled(Track.Source.Microphone)};
+  };
+  const events=[RoomEvent.Connected,RoomEvent.LocalTrackPublished,RoomEvent.LocalTrackUnpublished,RoomEvent.TrackMuted,RoomEvent.TrackUnmuted];
+  events.forEach(event=>room.on(event,update));update();
+  return()=>events.forEach(event=>room.off(event,update));
+ },[room,stateRef]);
+ return null;
 }

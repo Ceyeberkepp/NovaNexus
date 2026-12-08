@@ -27,3 +27,49 @@ export function advanceQuality(previous,sample) {
  const tier=badCount>=3?'constrained':goodCount>=6?'normal':state.tier;
  return {tier,bad:badCount,good:goodCount,reason:sample.limitation||(bad?'network':good?'healthy':'unknown')};
 }
+
+
+// A ceiling, not a guaranteed bitrate: WebRTC congestion control still owns
+// the actual encoder rate. Keep existing codec, simulcast and 30 FPS behavior.
+export function cameraPublishBitrate(preference) {
+ return ({'360p':600000,'720p':2200000,'1080p':4500000,'1440p':7500000,'2160p':12000000,auto:4500000})[preference]??2200000;
+}
+
+// Compare only matching RTP stream IDs; stream replacement or counter reset
+// must not be mistaken for a frozen camera.
+export function receiverCounters(report) {
+ const streams={};
+ report?.forEach?.(s=>{
+  if(s.type!=='inbound-rtp'||(s.kind||s.mediaType)!=='video'||s.isRemote||!s.id)return;
+  if(!Number.isFinite(s.packetsReceived)||!Number.isFinite(s.framesDecoded))return;
+  streams[s.id]={packets:s.packetsReceived,lost:Number.isFinite(s.packetsLost)?Math.max(0,s.packetsLost):null,frames:s.framesDecoded,jitter:Number.isFinite(s.jitter)?s.jitter:null};
+ });
+ return streams;
+}
+export function receiverInterval(previous,current){
+ if(!previous||!current)return null;
+ let packets=0,lost=0,frames=0,valid=0,lossKnown=true,jitter=null;
+ const ids=Object.keys(current);
+ if(!ids.length||ids.length!==Object.keys(previous).length||ids.some(id=>!previous[id]))return null;
+ for(const id of ids){
+  const a=previous[id],b=current[id];
+  if(b.packets<a.packets||b.frames<a.frames)return null;
+  packets+=b.packets-a.packets;frames+=b.frames-a.frames;valid++;
+  if(a.lost===null||b.lost===null||b.lost<a.lost)lossKnown=false;else lost+=b.lost-a.lost;
+  if(b.jitter!==null)jitter=Math.max(jitter??0,b.jitter);
+ }
+ if(!valid)return null;
+ return {packets,frames,loss:lossKnown&&packets+lost>0?lost/(packets+lost):null,jitter};
+}
+// Layer levels: 0 low, 1 medium, 2 high. Downshift quickly, upgrade only
+// after sustained healthy delivery. Never interpret missing stats as healthy.
+export function receiverQualityStep(state,sample,cap=2){
+ const old=state||{tier:cap,bad:0,good:0};
+ const tier=Math.min(old.tier,cap);
+ if(tier!==old.tier||!sample)return {tier,bad:0,good:0};
+ const bad=sample.frames===0||(sample.loss!==null&&sample.loss>=.05)||(sample.jitter!==null&&sample.jitter>=.08);
+ const good=sample.frames>0&&sample.packets>0&&sample.loss!==null&&sample.loss<.02&&(sample.jitter===null||sample.jitter<.04);
+ const badCount=bad?old.bad+1:0,goodCount=good?old.good+1:0;
+ const next=badCount>=2?Math.max(0,tier-1):goodCount>=(tier===0?3:5)?Math.min(cap,tier+1):tier;
+ return next!==tier?{tier:next,bad:0,good:0}:{tier,bad:Math.min(badCount,2),good:Math.min(goodCount,5)};
+}

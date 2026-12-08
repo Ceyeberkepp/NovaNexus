@@ -77,18 +77,24 @@ const NavItem = ({ icon, label, active, onClick, collapsed }) => (
 );
 
 // --- AUTH SCREEN ---
-const AuthScreen = ({ setUser, setView, prefilledRoom, onGuestJoin }) => {
+const AuthScreen = ({ setUser, setView, prefilledRoom, inviteRoom, onGuestJoin }) => {
   const [email, setEmail] = useState(''); 
   const [password, setPassword] = useState('');
   const [mfaPending,setMfaPending]=useState(false);
   const [mfaCode,setMfaCode]=useState('');
   const [branding,setBranding] = useState({workspace_name:'Nexus Workspace'});
   useEffect(()=>{let live=true;fetch('/api/branding').then(r=>r.json()).then(d=>{if(live&&d.branding){setBranding(d.branding);document.title=d.branding.workspace_name||'NovaNexus';if(d.branding.favicon){let link=document.querySelector('link[rel="icon"]');if(!link){link=document.createElement('link');link.rel='icon';document.head.appendChild(link);}link.href=d.branding.favicon;}}}).catch(()=>{});return()=>{live=false;};},[]);
-  const [activeTab, setActiveTab] = useState('login'); 
+  const [activeTab, setActiveTab] = useState(prefilledRoom?'join':'login'); 
   const [guestName, setGuestName] = useState('');
   const [guestPassword,setGuestPassword] = useState('');
   const [meetingId, setMeetingId] = useState(prefilledRoom || '');
   const [loading, setLoading] = useState(false);
+  const [guestInfo,setGuestInfo]=useState(null);
+  const [checkingMeeting,setCheckingMeeting]=useState(false);
+  const [lookupRetry,setLookupRetry]=useState(0);
+  const autoInvite=useRef('');
+  const generatedGuest=useRef('Guest '+String(1000+(crypto.getRandomValues(new Uint32Array(1))[0]%9000)));
+  const directInvite=!!inviteRoom&&meetingId===inviteRoom;
 
   // Update state when props change (for deep linking)
   useEffect(() => {
@@ -99,23 +105,37 @@ const AuthScreen = ({ setUser, setView, prefilledRoom, onGuestJoin }) => {
   }, [prefilledRoom]);
 
   const [authError, setAuthError] = useState('');
+  useEffect(()=>{
+    setGuestInfo(null);setGuestPassword('');setCheckingMeeting(false);
+    if(activeTab!=='join'||!/^[0-9]{8}$/.test(meetingId))return;
+    let live=true;const controller=new AbortController();
+    setCheckingMeeting(true);setAuthError('');
+    const timer=setTimeout(async()=>{
+      try{
+        const response=await fetch('/api/meetings/guest-info?room='+encodeURIComponent(meetingId),{cache:'no-store',signal:controller.signal});
+        const data=await response.json();
+        if(!response.ok)throw new Error(data.error||'Meeting unavailable');
+        if(!live)return;
+        setGuestInfo({room:meetingId,passwordRequired:data.passwordRequired===true});
+        if(directInvite&&data.passwordRequired===false&&autoInvite.current!==meetingId){
+          autoInvite.current=meetingId;
+          onGuestJoin(meetingId,generatedGuest.current,{guest:true,autoJoin:true});
+        }
+      }catch(e){if(live&&e.name!=='AbortError')setAuthError(e.message||'Unable to check meeting');}
+      finally{if(live)setCheckingMeeting(false);}
+    },directInvite?0:300);
+    return()=>{live=false;clearTimeout(timer);controller.abort();};
+  },[meetingId,activeTab,directInvite,lookupRetry]);
   const handleLogin = async (e) => {
     e.preventDefault();
     setAuthError('');
     if (activeTab === 'join') {
       if(!/^[0-9]{8}$/.test(meetingId)){setAuthError('Enter an 8-digit meeting number.');return;}
-      if(guestName.trim().length<2){setAuthError('Enter your name to join as a guest.');return;}
-      setLoading(true);
-      try {
-        const response=await fetch('/api/meetings/guest-token',{
-          method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({room:meetingId,name:guestName.trim(),password:guestPassword})
-        });
-        const data=await response.json();
-        if(!response.ok)throw new Error(data.error||'Unable to join as guest');
-        onGuestJoin(meetingId,guestName.trim(),data);
-      }catch(error){setAuthError(error.message||'Unable to join as guest');}
-      finally{setLoading(false);}
+      if(!guestInfo||guestInfo.room!==meetingId){setAuthError('Meeting information is not available. Recheck the meeting ID.');return;}
+      if(guestInfo.passwordRequired&&!guestPassword){setAuthError('Enter the meeting password.');return;}
+      const name=guestName.trim()||generatedGuest.current;
+      if([...name].length<2||[...name].length>80){setAuthError('Enter a display name from 2 to 80 characters.');return;}
+      onGuestJoin(meetingId,name,{guest:true,autoJoin:directInvite,password:guestInfo.passwordRequired?guestPassword:'',passwordRequired:guestInfo.passwordRequired});
       return;
     }
     setLoading(true);
@@ -153,7 +173,7 @@ const AuthScreen = ({ setUser, setView, prefilledRoom, onGuestJoin }) => {
             <button onClick={() => setActiveTab('login')} className={`flex-1 py-4 text-sm font-bold transition-all border-b-2 ${activeTab === 'login' ? 'text-indigo-600 border-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}>Member Login</button>
         </div>
 
-        {prefilledRoom && <div className="mx-7 mt-4 rounded-xl bg-indigo-50 p-3 text-xs text-indigo-800">Join meeting <strong>{prefilledRoom}</strong> as a guest using your name; no account required.</div>}
+        {prefilledRoom && <div className="mx-7 mt-4 rounded-xl bg-indigo-50 p-3 text-xs text-indigo-800">Invitation to meeting <strong>{prefilledRoom}</strong>. No account required.</div>}
         {authError && <p role="alert" className="mx-8 mt-4 text-sm text-red-700">{authError}</p>}
               {/* Form Section */}
         <div className="p-8 pt-8">
@@ -161,20 +181,21 @@ const AuthScreen = ({ setUser, setView, prefilledRoom, onGuestJoin }) => {
             {activeTab === 'join' ? (
                 <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
                     <div>
-                        <div className="text-xs text-slate-500 mb-2">Join by meeting ID or direct link. Enter your name and the meeting password if one is set. No account needed.</div>
+                        <div className="text-xs text-slate-500 mb-2">{directInvite?'Your invitation is ready. You can change your display name once inside the meeting.':'Enter the meeting ID. You can use a temporary guest name and change it in the meeting.'}</div>
 
                     </div>
                     <div>
                         <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Meeting ID</label>
                         <input type="text" placeholder="123-456-789" value={meetingId} className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-sm text-slate-700 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-200 transition-all placeholder:text-slate-300" onChange={e => setMeetingId(e.target.value)} />
                     </div>
-                    <label className="block text-xs font-bold text-slate-600">Your name
-                      <input type="text" maxLength={80} required value={guestName} onChange={e=>setGuestName(e.target.value)} placeholder="Guest display name" className="mt-2 w-full rounded-xl border border-slate-200 p-3"/>
-                    </label>
-                    <label className="block text-xs font-bold text-slate-600">Meeting password (if required)
-                      <input type="password" autoComplete="off" value={guestPassword} onChange={e=>setGuestPassword(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 p-3"/>
-                    </label>
-                    <button type="submit" disabled={loading} className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition-all text-sm flex items-center justify-center mt-2">{loading?'Joining...':'Join as Guest'}</button>
+                    {!directInvite&&<label className="block text-xs font-bold text-slate-600">Display name (optional)
+                      <input type="text" maxLength={80} value={guestName} onChange={e=>setGuestName(e.target.value)} placeholder={generatedGuest.current} className="mt-2 w-full rounded-xl border border-slate-200 p-3"/>
+                    </label>}
+                    {guestInfo?.room===meetingId&&guestInfo.passwordRequired&&<label className="block text-xs font-bold text-slate-600">Meeting password
+                      <input type="password" autoComplete="off" maxLength={128} required value={guestPassword} onChange={e=>setGuestPassword(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 p-3"/>
+                    </label>}
+                    {!checkingMeeting&&!guestInfo&&/^[0-9]{8}$/.test(meetingId)&&<button type="button" onClick={()=>setLookupRetry(v=>v+1)} className="text-xs font-semibold text-indigo-700">Check meeting again</button>}
+                    <button type="submit" disabled={loading||checkingMeeting||guestInfo?.room!==meetingId} className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition-all text-sm flex items-center justify-center mt-2 disabled:opacity-50">{checkingMeeting?'Checking invitation…':loading?'Joining…':'Join as guest'}</button>
                 </div>
             ) : (
                 <div className="space-y-6 animate-in slide-in-from-left-4 duration-300">
@@ -1694,19 +1715,19 @@ const AdminPanel = ({ users, setUsers }) => {
                              </div>
                          </div>
                      </div>
-                     <div className="bg-zinc-900 p-8 rounded-[3rem] shadow-2xl flex flex-col items-center justify-center text-center relative overflow-hidden min-h-[400px]">
-                         <div className="absolute inset-0 opacity-20 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-indigo-900 via-zinc-900 to-zinc-950"></div>
-                         <div className="relative z-10 p-8 bg-white/10 backdrop-blur-xl rounded-3xl border border-white/10 max-w-xs w-full shadow-2xl">
+                     <div className="bg-white border border-slate-200 p-8 rounded-[3rem] shadow-sm flex flex-col items-center justify-center text-center relative overflow-hidden min-h-[400px]">
+                         
+                         <div className="relative z-10 p-8 bg-white rounded-3xl border border-slate-200 max-w-xs w-full shadow-sm">
                              <div className="w-12 h-12 bg-gradient-to-br from-indigo-600 to-violet-600 rounded-xl mx-auto mb-4 flex items-center justify-center text-white shadow-lg"><Video size={20}/></div>
-                             <h4 className="text-white font-black text-lg mb-2 tracking-tight">{branding.name || 'Nexus'}</h4>
+                             <h4 className="text-slate-900 font-black text-lg mb-2 tracking-tight">{branding.name || 'Nexus'}</h4>
                              {waitingRoomEnabled ? (
                                  <div className="animate-in fade-in zoom-in duration-300">
-                                    <div className="text-xs font-bold text-indigo-200 mb-6 uppercase tracking-widest">Waiting for host</div>
-                                    <p className="text-[11px] text-zinc-300 leading-relaxed font-medium">{waitingRoomMsg}</p>
+                                    <div className="text-xs font-bold text-indigo-700 mb-6 uppercase tracking-widest">Waiting for host</div>
+                                    <p className="text-[11px] text-slate-600 leading-relaxed font-medium">{waitingRoomMsg}</p>
                                     <div className="mt-6 flex justify-center gap-1">
-                                        <div className="w-1.5 h-1.5 bg-white rounded-full animate-bounce"></div>
-                                        <div className="w-1.5 h-1.5 bg-white rounded-full animate-bounce delay-75"></div>
-                                        <div className="w-1.5 h-1.5 bg-white rounded-full animate-bounce delay-150"></div>
+                                        <div className="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-bounce"></div>
+                                        <div className="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-bounce delay-75"></div>
+                                        <div className="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-bounce delay-150"></div>
                                     </div>
                                  </div>
                              ) : (
@@ -1965,7 +1986,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user||user.isGuest) return;
     fetchUsers()
       .then(data => setUsers(data.users))
       .catch(error => console.error(error));
@@ -1997,7 +2018,7 @@ function App() {
     setUser({id:null,name,isGuest:true});
     setMeetingRoom(room);
     window.history.pushState({},'','/'+room);
-    setMeetingOptions({autoJoin:false,audioOnly:false,callId:null});
+    setMeetingOptions({autoJoin:!!data.autoJoin,audioOnly:false,callId:null});
     setView('meeting');
   };
 
@@ -2019,6 +2040,7 @@ function App() {
       setMeetingOptions({autoJoin:false,audioOnly:false,callId:null});
       if (user?.isGuest) {
           setGuestConnection(null);
+          setMeetingRoom('');
           setUser(null);
           setView('auth');
       } else {
@@ -2029,7 +2051,7 @@ function App() {
   if (authLoading) return <div className="min-h-screen flex items-center justify-center" role="status">Checking your session...</div>;
   if (view === 'change-password') return <ChangeInitialPassword onComplete={() => {setUser(null);setView('auth');}} />;
   if (user?.terms_required||view === 'terms') return <TermsConsent onAccepted={(updated)=>{setUser(updated);setView('dashboard')}} onSignOut={async()=>{try{await signOut()}finally{setUser(null);setView('auth')}}}/>;
-  if (view === 'auth') return <AuthScreen setUser={setUser} setView={setView} prefilledRoom={meetingRoom} onGuestJoin={handleGuestJoin} />;
+  if (view === 'auth') return <AuthScreen setUser={setUser} setView={setView} prefilledRoom={meetingRoom} inviteRoom={/^\/([0-9]{8})\/?$/.exec(window.location.pathname)?.[1]||new URLSearchParams(window.location.search).get('room')} onGuestJoin={handleGuestJoin} />;
   if (view === 'meeting') return <MeetingRoom roomId={meetingRoom} user={user} onEnd={handleMeetingEnd} autoJoin={meetingOptions.autoJoin} audioOnly={meetingOptions.audioOnly} initialConnection={guestConnection} />; 
 
   return (

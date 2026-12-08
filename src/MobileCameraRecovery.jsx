@@ -18,12 +18,13 @@ export default function MobileCameraRecovery(){
    try{
     const report=await track.getRTCStatsReport?.();
     if(disposed||!report)return;
-    let frames=0,found=false;
-    report.forEach(s=>{if(s.type==='outbound-rtp'&&(s.kind==='video'||s.mediaType==='video')&&Number.isFinite(s.framesEncoded)&&s.active!==false){frames+=s.framesEncoded;found=true;}});
-    if(!found){reset();return;}
-    if(lastTrack!==track||lastFrames===null||frames<lastFrames){lastTrack=track;lastFrames=frames;stalls=0;return;}
-    stalls=frames===lastFrames?stalls+1:0;
-    lastFrames=frames;
+    const streams={};let bandwidthLimited=false;
+    report.forEach(s=>{if(s.type==='outbound-rtp'&&(s.kind==='video'||s.mediaType==='video')&&Number.isFinite(s.framesEncoded)&&s.active!==false){streams[s.id]=s.framesEncoded;if(s.qualityLimitationReason==='bandwidth')bandwidthLimited=true;}});
+    const ids=Object.keys(streams);
+    if(!ids.length||bandwidthLimited){reset();return;}
+    if(lastTrack!==track||lastFrames===null||ids.length!==Object.keys(lastFrames).length||ids.some(id=>lastFrames[id]===undefined||streams[id]<lastFrames[id])){lastTrack=track;lastFrames=streams;stalls=0;return;}
+    stalls=ids.every(id=>streams[id]===lastFrames[id])?stalls+1:0;
+    lastFrames=streams;
     if(stalls<3||Date.now()-lastRecovery<120000)return;
     if(disposed||document.visibilityState!=='visible'||room.state!=='connected'||publication.isMuted||track.isMuted||room.localParticipant.getTrackPublication(Track.Source.Camera)?.track!==track)return;
     lastRecovery=Date.now();reset();

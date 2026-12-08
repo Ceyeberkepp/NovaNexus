@@ -170,3 +170,159 @@
 }
 .nexus-conference-stage .nexus-camera-grid .lk-participant-metadata{width:max-content!important;right:auto!important;max-width:calc(100% - 24px)}
 .nexus-conference-stage .nexus-meeting-control[data-lk-source="screen_share"][data-lk-enabled="false"]{background:#29292c!important}
+
+
+/* Meeting shell: use the visible viewport, so the control bar never clips. */
+.nexus-meeting-shell{position:fixed!important;inset:0;width:100%;height:100vh;height:100dvh;overflow:hidden}
+.nexus-camera-grid-tile{position:relative;container-type:size}
+.nexus-conference-stage .nexus-camera-grid .lk-participant-tile{border-radius:12px!important;border-color:#34343e!important;box-shadow:none!important}
+.nexus-conference-stage .nexus-camera-grid .lk-participant-placeholder{background:#292930!important}
+.nexus-camera-portrait{position:absolute;inset:0;display:none;place-items:center;pointer-events:none;z-index:1}
+.nexus-camera-grid-tile[data-camera-placeholder="true"]>.nexus-camera-portrait,
+.nexus-camera-grid-tile:has(>.lk-participant-tile[data-lk-video-muted="true"])>.nexus-camera-portrait{display:grid}
+.nexus-camera-grid-tile[data-camera-placeholder="true"] .lk-participant-placeholder svg,
+.nexus-camera-grid-tile:has(>.lk-participant-tile[data-lk-video-muted="true"]) .lk-participant-placeholder svg{visibility:hidden!important}
+.nexus-camera-avatar{display:grid;place-items:center;overflow:hidden;width:clamp(52px,28cqh,132px);aspect-ratio:1;max-width:45%;max-height:65%;border-radius:50%;background:#51456d;border:2px solid #ffffff18;color:#fff;font-size:clamp(20px,9cqh,48px);font-weight:700;line-height:1;box-shadow:0 3px 10px #0002}
+.nexus-camera-avatar img,.nexus-roster-avatar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.nexus-roster-avatar{overflow:hidden;flex-shrink:0}
+.nexus-conference-stage .nexus-camera-grid .lk-participant-metadata{z-index:3!important;border:0!important;background:#131318b8!important;padding:5px 8px!important;left:10px!important;bottom:10px!important}
+.nexus-conference-stage .nexus-camera-grid .lk-participant-metadata-item{min-width:0}
+.nexus-conference-stage .nexus-camera-grid .lk-participant-name{background:none!important;padding:0!important}
+.nexus-camera-grid[data-layout="speaker"]:has(>.nexus-camera-grid-tile:nth-child(2)){grid-auto-rows:minmax(110px,1fr)}
+.nexus-camera-grid[data-layout="speaker"]>.nexus-camera-grid-tile[data-featured="true"]{grid-column:1/-1;grid-row:span 2;order:-1}
+.nexus-view-menu{position:absolute;z-index:90;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);width:min(230px,calc(100vw - 32px));padding:10px;background:#1d1d24;border:1px solid #494951;border-radius:14px;box-shadow:0 10px 30px #0006;color:white;display:grid;gap:5px}
+.nexus-view-menu strong{font-size:13px;padding:6px 9px}
+.nexus-view-menu p{font-size:11px;color:#b6b6c1;padding:0 9px 4px}
+.nexus-view-menu button{display:flex;justify-content:space-between;align-items:center;min-height:40px;border:none;border-radius:8px;background:#2b2b33;color:#fff;padding:8px 10px;text-align:left;font-size:13px;font-weight:600;cursor:pointer}
+.nexus-view-menu button[aria-pressed="true"]{background:#45366b;color:#f1eaff}
+.nexus-view-menu button:focus-visible{outline:2px solid #c4b5fd;outline-offset:2px}
+@media(min-width:801px){
+ .nexus-video-area{padding:12px 12px 82px}
+ .nexus-float-toolbar{bottom:max(12px,env(safe-area-inset-bottom));gap:6px;padding:7px 10px}
+ .nexus-camera-grid{gap:10px}
+}
+@media(max-width:800px){
+ .nexus-float-toolbar{grid-template-columns:repeat(8,minmax(0,1fr))}
+ .nexus-camera-grid-tile .nexus-camera-avatar{width:clamp(48px,30cqh,106px)}
+ .nexus-camera-grid[data-layout="speaker"]>.nexus-camera-grid-tile[data-featured="true"]{grid-row:span 2}
+}
+@media(max-width:420px) and (orientation:portrait){
+ .nexus-float-toolbar{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:4px;width:min(290px,calc(100% - 20px));left:50%;right:auto;transform:translateX(-50%)}
+ .nexus-video-area{padding-bottom:calc(117px + env(safe-area-inset-bottom,0px))}
+ .nexus-meeting-options{bottom:calc(117px + env(safe-area-inset-bottom,0px))}
+}
+
+
+/* NovaNexus lobby: local preview, device selectors and independent join card. */
+.nexus-prejoin{min-height:100vh;min-height:100dvh;background:#f5f5fa;color:#25243a;font-family:Inter,ui-sans-serif,system-ui,sans-serif;display:flex;flex-direction:column}
+.nexus-prejoin-header{display:flex;justify-content:space-between;align-items:center;padding:20px clamp(18px,5vw,64px);border-bottom:1px solid #e4e2ed;background:#fff}
+.nexus-prejoin-back{display:flex;align-items:center;gap:8px;padding:9px 11px;border:0;border-radius:10px;background:transparent;color:#565168;font-weight:600;font-size:13px;cursor:pointer}
+.nexus-prejoin-back:hover{background:#eeedf5}
+.nexus-prejoin-brand{display:flex;align-items:center;gap:9px;font-size:19px;font-weight:800;letter-spacing:-.04em}
+.nexus-prejoin-brand>span{display:grid;place-items:center;background:#6244c8;border-radius:10px;color:white;width:34px;height:34px}
+.nexus-prejoin-brand small{font-size:12px;font-weight:500;color:#817c93;letter-spacing:0}
+.nexus-prejoin-grid{flex:1;width:min(1160px,100%);margin:auto;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,.9fr);align-items:center;gap:clamp(24px,5vw,70px);padding:clamp(24px,5vw,64px);box-sizing:border-box}
+.nexus-prejoin-media{min-width:0}
+.nexus-prejoin-preview{position:relative;isolation:isolate;display:grid;place-items:center;overflow:hidden;aspect-ratio:16/10;border-radius:20px;background:#252533;border:1px solid #333345;box-shadow:0 10px 34px #1d16351a}
+.nexus-prejoin-preview video{position:absolute;width:100%;height:100%;object-fit:contain;visibility:hidden;background:#252533}
+.nexus-prejoin-preview video.nexus-preview-visible{visibility:visible}
+.nexus-prejoin-avatar{width:clamp(72px,13vw,128px);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:#655487;border:2px solid #a495ca;overflow:hidden;color:#fff;font-size:clamp(24px,5vw,42px);font-weight:700}
+.nexus-prejoin-avatar img{width:100%;height:100%;object-fit:cover}
+.nexus-preview-label{position:absolute;top:14px;left:16px;display:flex;flex-direction:column;gap:2px;padding:6px 10px;border-radius:8px;background:#171726b8;color:white;font-size:13px;font-weight:650}
+.nexus-preview-label small{font-size:10px;color:#dedde9;font-weight:400}
+.nexus-preview-controls{position:absolute;bottom:17px;display:flex;gap:10px;padding:6px;border-radius:40px;background:#17172680}
+.nexus-preview-controls button{display:grid;place-items:center;width:46px;height:46px;border:1px solid #ffffff26;border-radius:50%;background:#f0edf9;color:#29223f;cursor:pointer}
+.nexus-preview-controls button[aria-pressed="false"]{background:#b92d4d;color:white}
+.nexus-preview-controls button:disabled{opacity:.65;cursor:not-allowed}
+.nexus-prejoin-devices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:13px}
+.nexus-prejoin-device{min-width:0;display:flex;align-items:center;gap:6px;border:1px solid #ddd9e8;border-radius:10px;background:white;padding:9px;color:#615879}
+.nexus-prejoin-device select{min-width:0;flex:1;width:100%;appearance:none;border:0;background:transparent;font:inherit;font-size:12px;color:#3e3854;text-overflow:ellipsis;cursor:pointer}
+.nexus-prejoin-device svg{flex-shrink:0}
+.nexus-prejoin-device select:disabled{opacity:.6;cursor:default}
+.nexus-prejoin-note{font-size:12px;color:#78728b;margin-top:12px;line-height:1.5}
+.nexus-prejoin-join{min-width:0;background:white;border:1px solid #e2dfed;border-radius:22px;padding:clamp(22px,3vw,38px);box-shadow:0 8px 24px #20143c08;display:flex;flex-direction:column;gap:14px}
+.nexus-prejoin-eyebrow{color:#6750a5;font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.13em}
+.nexus-prejoin-join h1{margin:0;font-size:clamp(27px,3vw,38px);line-height:1.12;letter-spacing:-.04em;font-weight:750}
+.nexus-prejoin-join>p{color:#716984;font-size:14px}
+.nexus-prejoin-summary{display:flex;gap:7px;flex-wrap:wrap}
+.nexus-prejoin-summary span{background:#f1eef8;color:#635487;padding:6px 9px;border-radius:7px;font-size:11px;font-weight:600}
+.nexus-prejoin-primary,.nexus-prejoin-secondary,.nexus-prejoin-advanced{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;border-radius:12px;padding:13px;cursor:pointer;font-size:14px;font-weight:650}
+.nexus-prejoin-primary{border:1px solid #6244c8;background:#6244c8;color:white;min-height:48px}
+.nexus-prejoin-primary:hover{background:#5136ad}
+.nexus-prejoin-primary:disabled{opacity:.6;cursor:wait}
+.nexus-prejoin-secondary{border:1px solid #dfdbe9;background:white;color:#504466}
+.nexus-prejoin-advanced{justify-content:space-between;background:transparent;border:0;color:#6b6180;padding:9px 0}
+.nexus-prejoin-details{display:grid;gap:13px;border-top:1px solid #e7e3ef;padding-top:14px}
+.nexus-prejoin-alert{background:#fff0ed;border:1px solid #efc9c0;border-radius:9px;padding:10px;color:#9b362b!important;font-size:12px!important;overflow-wrap:anywhere}
+.nexus-output-notice{position:absolute;z-index:88;top:52px;left:12px;max-width:85%;padding:8px 11px;border-radius:8px;color:white;background:#6b4818;font-size:12px}
+@media(max-width:800px){.nexus-prejoin-grid{grid-template-columns:minmax(0,1fr);max-width:620px;gap:22px;padding:22px 18px 30px}.nexus-prejoin-header{padding:12px 14px}.nexus-prejoin-preview{aspect-ratio:16/10;border-radius:15px}.nexus-prejoin-join{padding:22px}.nexus-prejoin-brand small{display:none}}
+@media(max-width:420px){.nexus-prejoin-devices{grid-template-columns:1fr;gap:5px}.nexus-prejoin-device{padding:7px 10px}.nexus-preview-controls button{width:42px;height:42px}}
+
+/* Distinct, low-profile meeting header and centered single-camera layout. */
+.nexus-meeting-header{position:absolute;z-index:15;top:0;left:0;right:0;height:52px;padding:0 20px;display:flex;justify-content:space-between;align-items:center;color:#e9e7f1}
+.nexus-meeting-header>div{display:flex;align-items:center;gap:9px;font-size:13px}
+.nexus-meeting-header-mark{display:grid;place-items:center;width:27px;height:27px;border-radius:8px;background:#40365c;color:#e0d5ff}
+.nexus-meeting-header button{display:flex;align-items:center;gap:7px;background:#26262e;color:#e9e7f1;border:1px solid #393943;border-radius:10px;padding:7px 10px;font-size:12px;cursor:pointer}
+.nexus-video-area:has(.nexus-stage-layout[data-stage-mode="grid"]){padding-top:53px}
+.nexus-stage-layout[data-stage-mode="grid"][data-participants="1"] .nexus-camera-grid{display:flex;align-items:center;justify-content:center;overflow:hidden}
+.nexus-stage-layout[data-stage-mode="grid"][data-participants="1"] .nexus-camera-grid-tile{width:min(100%,calc((100dvh - 164px) * 1.7778),1320px);aspect-ratio:16/9;max-height:100%;height:auto;flex:none;min-height:0;container-type:inline-size}
+.nexus-stage-layout[data-stage-mode="grid"][data-participants="1"] .nexus-camera-grid-tile .nexus-camera-avatar{width:clamp(58px,13cqw,148px);font-size:clamp(24px,5cqw,50px)}
+.nexus-raised-hand{position:absolute;z-index:4;top:10px;right:10px;display:flex;align-items:center;gap:6px;background:#f8d580;border:1px solid #e9b95b;color:#3e2b0d;padding:6px 9px;border-radius:8px;font-size:11px;font-weight:750}
+.nexus-hand-summary{position:absolute;z-index:18;top:8px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:7px 10px;background:#624a24;color:#ffe5ab;border:1px solid #a37b3d;border-radius:9px;font-weight:650;font-size:12px;cursor:pointer}
+.nexus-hand-error{position:absolute;bottom:90px;left:50%;transform:translateX(-50%);z-index:92;padding:8px 12px;border-radius:9px;color:#fff;background:#79383c;font-size:12px}
+.nexus-roster-hand{margin-left:auto;color:#f5cf77;flex-shrink:0}
+.nexus-float-toolbar{display:flex;align-items:center;justify-content:center;gap:8px;padding:0;border:0;background:transparent;box-shadow:none;backdrop-filter:none;bottom:max(12px,env(safe-area-inset-bottom));width:max-content;max-width:calc(100% - 24px)}
+.nexus-toolbar-cluster{display:flex;align-items:center;gap:5px;padding:5px;background:#202027;border:1px solid #37373f;border-radius:16px}
+.nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control{width:42px!important;height:42px!important;min-width:42px!important;border-radius:12px!important;background:#303039!important}
+.nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control:hover,.nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control.nexus-active{background:#51406c!important}
+.nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control[data-lk-enabled="false"]:not([data-lk-source="screen_share"]){background:#a72b47!important;color:#fff!important}
+.nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control[data-lk-source="screen_share"][data-lk-enabled="true"]{background:#51406c!important}
+.nexus-conference-stage .nexus-float-toolbar .nexus-hand-control.nexus-hand-active{background:#f8d580!important;color:#332510!important}
+.nexus-float-toolbar .nexus-end-call{height:52px;border-radius:15px;min-width:90px;padding:0 14px;font-size:13px;gap:7px}
+@media(max-width:800px){
+ .nexus-meeting-header{height:44px;padding:0 11px}
+ .nexus-meeting-header>div{font-size:12px}
+ .nexus-video-area:has(.nexus-stage-layout[data-stage-mode="grid"]){padding-top:46px;padding-bottom:calc(85px + env(safe-area-inset-bottom,0px))}
+ .nexus-float-toolbar{display:flex;flex-wrap:wrap;width:calc(100% - 12px);max-width:none;left:50%;right:auto;transform:translateX(-50%);gap:4px;bottom:max(7px,env(safe-area-inset-bottom));border-radius:0}
+ .nexus-toolbar-cluster{gap:3px;padding:3px;border-radius:12px}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control{width:36px!important;height:40px!important;min-width:36px!important;border-radius:10px!important}
+ .nexus-float-toolbar .nexus-end-call{width:44px!important;min-width:44px!important;height:46px!important;padding:0!important;border-radius:12px}
+ .nexus-float-toolbar .nexus-end-call span{display:none}
+ .nexus-stage-layout[data-stage-mode="grid"][data-participants="1"] .nexus-camera-grid-tile{width:min(100%,calc((100dvh - 150px) * 1.7778));aspect-ratio:4/3}
+ .nexus-raised-hand span{display:none}.nexus-raised-hand{padding:6px;top:7px;right:7px}
+ .nexus-hand-summary{top:48px;font-size:10px;padding:5px 7px}
+}
+@media(max-width:460px) and (orientation:portrait){
+ .nexus-video-area:has(.nexus-stage-layout[data-stage-mode="grid"]){padding-bottom:calc(125px + env(safe-area-inset-bottom,0px))}
+ .nexus-meeting-options{bottom:calc(125px + env(safe-area-inset-bottom,0px))}
+ .nexus-float-toolbar .nexus-toolbar-cluster{flex:0 0 auto}
+ .nexus-float-toolbar{max-width:320px}
+}
+@media(max-width:800px) and (orientation:landscape){
+ .nexus-video-area:has(.nexus-stage-layout[data-stage-mode="grid"]){padding-top:40px;padding-bottom:58px}
+ .nexus-float-toolbar{flex-wrap:nowrap;bottom:4px}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control{height:32px!important;min-width:34px!important;width:34px!important}
+ .nexus-float-toolbar .nexus-end-call{height:38px!important}
+}
+
+/* Protected meeting waiting room: white, private, and separate from LiveKit. */
+.nexus-waiting-page{min-height:100vh;min-height:100dvh;background:#fff;color:#26233b;display:flex;flex-direction:column;font-family:Inter,ui-sans-serif,system-ui,sans-serif}
+.nexus-waiting-header{border-bottom:1px solid #eeecf3;padding:18px clamp(18px,5vw,60px);display:flex;align-items:center;gap:10px}
+.nexus-waiting-header>span{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:#6244c8;color:white}
+.nexus-waiting-header strong{font-size:19px;letter-spacing:-.04em}.nexus-waiting-header small{color:#827b94;font-size:12px}
+.nexus-waiting-card{margin:auto;padding:40px 24px 65px;text-align:center;max-width:520px;display:flex;flex-direction:column;align-items:center;gap:16px}
+.nexus-waiting-avatar{width:88px;height:88px;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:#eee9fa;color:#6244c8;font-size:28px;font-weight:750}.nexus-waiting-avatar img{width:100%;height:100%;object-fit:cover}
+.nexus-waiting-label,.nexus-waiting-privacy{display:flex;align-items:center;gap:7px;font-size:13px;color:#66538d}
+.nexus-waiting-card h1{font-size:clamp(27px,6vw,39px);line-height:1.1;letter-spacing:-.04em;margin:0;font-weight:750}
+.nexus-waiting-card p{margin:0;color:#777187;line-height:1.6}
+.nexus-waiting-number{font-size:13px;color:#645d78;background:#f4f1fa;border-radius:9px;padding:7px 13px}
+.nexus-waiting-dots{display:flex;gap:7px;margin:10px 0}.nexus-waiting-dots i{background:#7858d7;border-radius:50%;height:8px;width:8px;animation:nexus-wait-pulse 1.4s infinite}.nexus-waiting-dots i:nth-child(2){animation-delay:.2s}.nexus-waiting-dots i:nth-child(3){animation-delay:.4s}
+@keyframes nexus-wait-pulse{0%,80%,100%{opacity:.35;transform:translateY(0)}40%{opacity:1;transform:translateY(-5px)}}@media(prefers-reduced-motion:reduce){.nexus-waiting-dots i{animation:none}}
+.nexus-waiting-card button{border:1px solid #dfdbe9;background:#fff;border-radius:12px;color:#6244c8;font-weight:650;padding:12px 24px;margin-top:12px;cursor:pointer}
+.nexus-waiting-card button:hover{background:#f6f3fd}
+.nexus-host-waiting{position:absolute;right:16px;top:56px;z-index:35;width:min(320px,calc(100% - 32px));display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.nexus-host-waiting-toggle{display:flex;align-items:center;gap:8px;padding:10px 13px;background:#d9f8e7;color:#174c33;border:1px solid #8cdbaf;border-radius:12px;font-size:13px;font-weight:700;cursor:pointer}
+.nexus-host-waiting-panel{width:100%;padding:15px;background:#25242e;border:1px solid #433f51;color:white;border-radius:15px;box-shadow:0 14px 32px #0005;max-height:min(55vh,420px);overflow:auto}
+.nexus-host-waiting-panel h2{font-size:15px;font-weight:700;margin:0 0 5px}.nexus-host-waiting-panel p{color:#c3bdce;font-size:12px;margin:0 0 12px}
+.nexus-host-waiting-person{border-top:1px solid #403d49;padding:12px 0;display:grid;gap:10px}.nexus-host-waiting-person-top{display:flex;gap:10px;align-items:center}.nexus-host-waiting-person-top>span{width:35px;height:35px;display:grid;place-items:center;border-radius:50%;background:#554475;color:white;flex-shrink:0;font-size:12px;font-weight:700}.nexus-host-waiting-person-top div{min-width:0}.nexus-host-waiting-person-top strong,.nexus-host-waiting-person-top small{display:block;overflow-wrap:anywhere}.nexus-host-waiting-person-top small{color:#c3bdce;font-size:11px}
+.nexus-host-waiting-actions{display:flex;gap:8px}.nexus-host-waiting-actions button{flex:1;border-radius:8px;padding:8px;border:1px solid #53505e;color:#f1eaf8;font-weight:650;font-size:12px;cursor:pointer}.nexus-host-waiting-actions button:last-child{background:#644bc4;border-color:#8065df;color:white}.nexus-host-waiting-actions button:disabled{opacity:.5;cursor:wait}
