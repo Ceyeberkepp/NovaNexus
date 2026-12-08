@@ -10,7 +10,7 @@ import AccountSecurity from './AccountSecurity';
 import TermsConsent from './TermsConsent';
 import WorkspaceAssistant from './WorkspaceAssistant';
 import ChatPreferences,{readChatPreferences,chatThemes,chatBackgrounds} from './ChatPreferences';
-import { signIn, getSession, rotateInitialPassword, fetchUsers, provisionUser, signOut, getMessages, postMessage, getCalendarEvents, postCalendarEvent } from './auth-client';
+import { signIn, getSession, rotateInitialPassword, fetchUsers, provisionUser, signOut, getMessages, postMessage, getCalendarEvents, postCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from './auth-client';
 import { 
   Sparkles, ShieldCheck, Video, Users, Calendar, LogOut, Shield, Activity, LayoutGrid, Plus, 
   Link as LinkIcon, Monitor, Lock, AlertTriangle, Mic, MicOff, Camera, 
@@ -424,32 +424,53 @@ const SchedulePanel = ({ startMeeting }) => {
     const [showModal, setShowModal] = useState(false);
     const [showNewMenu, setShowNewMenu] = useState(false); 
     const [showMeetingDetails, setShowMeetingDetails] = useState(false); // State for Channel Meeting Modal
-    const [newMeeting, setNewMeeting] = useState({ title: '', date: '', time: '', description: '' });
+    const [newMeeting, setNewMeeting] = useState({ title: '', date: '', time: '', duration: 60 });
+    const [editingEvent, setEditingEvent] = useState(null);
+    const [calendarBusy, setCalendarBusy] = useState(false);
     const [viewDate, setViewDate] = useState(() => new Date()); 
     const [viewMode, setViewMode] = useState('week'); 
 
-    const startHour = 8; 
-    const endHour = 18; 
+    const startHour = 0;
+    const endHour = 24; 
     const totalHours = endHour - startHour;
     const hourHeight = 80;
     const weekStart = new Date(viewDate.getFullYear(), viewDate.getMonth(), viewDate.getDate());
     weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
-    const visibleDates = Array.from({length: 5}, (_, i) => {
+    const visibleDates = Array.from({length: 7}, (_, i) => {
       const date = new Date(weekStart); date.setDate(weekStart.getDate() + i);
       return { day: date.toLocaleDateString(undefined, {weekday:'short'}), date:date.getDate(), dateStr:`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`, index:i };
     }); 
 
+    const openEvent = (event = null) => {
+        setEditingEvent(event);
+        setCalendarError("");
+        setNewMeeting(event ? {title:event.title,date:event.date,time:event.time.slice(0,5),duration:event.duration} : {title:"",date:localDateKey(viewDate),time:"09:00",duration:60});
+        setShowModal(true);
+    };
     const handleSchedule = async (e) => {
         e.preventDefault();
+        if(calendarBusy) return;
+        setCalendarBusy(true);
         setCalendarError("");
         try {
-          const saved = await postCalendarEvent({title:newMeeting.title,date:newMeeting.date,time:newMeeting.time,duration:60});
-          setMeetings(previous => [...previous, saved.event]);
+          const payload={...newMeeting,duration:Number(newMeeting.duration)};
+          const saved = editingEvent ? await updateCalendarEvent(editingEvent.id,payload) : await postCalendarEvent(payload);
+          setMeetings(previous => editingEvent ? previous.map(event=>event.id===saved.event.id?saved.event:event) : [...previous, saved.event]);
           const [year,month,day] = saved.event.date.split("-").map(Number);
           setViewDate(new Date(year,month-1,day));
           setShowModal(false);
-          setNewMeeting({title:"",date:"",time:"",description:""});
         } catch(err) {setCalendarError(err.message || "Could not save event");}
+        finally{setCalendarBusy(false);}
+    };
+    const handleDeleteEvent=async()=>{
+        if(!editingEvent||calendarBusy||!window.confirm("Delete this calendar event?"))return;
+        setCalendarBusy(true);setCalendarError("");
+        try{
+          await deleteCalendarEvent(editingEvent.id);
+          setMeetings(previous=>previous.filter(event=>event.id!==editingEvent.id));
+          setShowModal(false);
+        }catch(err){setCalendarError(err.message||"Could not delete event");}
+        finally{setCalendarBusy(false);}
     };
     
     const handleChannelMeetingSave = () => {
@@ -495,7 +516,7 @@ const SchedulePanel = ({ startMeeting }) => {
                     <h1 className="text-2xl font-black text-slate-800 tracking-tight uppercase">Calendar</h1>
                     <div className="flex items-center gap-2 bg-slate-50 p-1 rounded-xl border border-slate-200">
                         <button onClick={() => moveCalendar(-1)} className="p-1 hover:text-indigo-600 transition-colors"><ChevronLeft size={20}/></button>
-                        <span className="text-xs font-bold px-4 text-slate-700">{viewMode==='month'?viewDate.toLocaleDateString(undefined,{month:'long',year:'numeric'}):viewMode==='day'?localDateKey(viewDate):`${visibleDates[0].dateStr} – ${visibleDates[4].dateStr}`}</span>
+                        <span className="text-xs font-bold px-4 text-slate-700">{viewMode==='month'?viewDate.toLocaleDateString(undefined,{month:'long',year:'numeric'}):viewMode==='day'?localDateKey(viewDate):`${visibleDates[0].dateStr} – ${visibleDates[6].dateStr}`}</span>
                         <button onClick={() => moveCalendar(1)} className="p-1 hover:text-indigo-600 transition-colors"><ChevronRight size={20}/></button>
                     </div>
                 </div>
@@ -517,7 +538,7 @@ const SchedulePanel = ({ startMeeting }) => {
                         {showNewMenu && (
                             <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-100 z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
                                 <div className="py-1">
-                                    <button onClick={() => { setShowModal(true); setShowNewMenu(false); }} className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
+                                    <button onClick={() => { openEvent(); setShowNewMenu(false); }} className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
                                         <Calendar size={14}/> Event
                                     </button>
                                     <button onClick={() => { setShowMeetingDetails(true); setShowNewMenu(false); }} className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
@@ -545,7 +566,7 @@ const SchedulePanel = ({ startMeeting }) => {
                     </div>
                 </div>
              </div>
-             {viewMode==='month'?<div className="flex-1 overflow-auto p-3"><div className="grid grid-cols-7">{["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(day=><div key={day} className="p-2 text-center text-xs font-bold">{day}</div>)}{monthDays.map(d=><div key={localDateKey(d)} className={`min-h-[100px] min-w-0 border border-slate-100 p-2 ${d.getMonth()!==viewDate.getMonth()?'bg-slate-50 text-slate-400':'bg-white'}`}><button type="button" className="font-bold" onClick={()=>{setViewDate(d);setViewMode('day')}}>{d.getDate()}</button>{meetings.filter(m=>m.date===localDateKey(d)).map(m=><button type="button" key={m.id} className="block w-full truncate rounded bg-indigo-50 p-1 text-left text-xs text-indigo-700" onClick={()=>startMeeting(m.link)}>{m.time} {m.title}</button>)}</div>)}</div></div>:<div className="flex-1 overflow-y-auto relative flex bg-white">
+             {viewMode==='month'?<div className="flex-1 overflow-auto p-3"><div className="grid grid-cols-7">{["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(day=><div key={day} className="p-2 text-center text-xs font-bold">{day}</div>)}{monthDays.map(d=><div key={localDateKey(d)} className={`min-h-[100px] min-w-0 border border-slate-100 p-2 ${d.getMonth()!==viewDate.getMonth()?'bg-slate-50 text-slate-400':'bg-white'}`}><button type="button" className="font-bold" onClick={()=>{setViewDate(d);setViewMode('day')}}>{d.getDate()}</button>{meetings.filter(m=>m.date===localDateKey(d)).map(m=><button type="button" key={m.id} className="block w-full truncate rounded bg-indigo-50 p-1 text-left text-xs text-indigo-700" onClick={()=>openEvent(m)}>{m.time.slice(0,5)} {m.title}</button>)}</div>)}</div></div>:<div className="flex-1 overflow-y-auto relative flex bg-white">
                 <div className="w-16 border-r border-slate-100 bg-slate-50/50 pt-12 shrink-0 relative z-10">
                     {Array.from({ length: totalHours }).map((_, i) => (
                         <div key={i} className="h-[80px] text-[10px] font-bold text-slate-400 text-right pr-4 relative -top-2">{startHour + i}:00</div>
@@ -568,17 +589,17 @@ const SchedulePanel = ({ startMeeting }) => {
                                         <div key={i} className="absolute w-full border-t border-slate-50" style={{ top: `${i * hourHeight}px` }}></div>
                                     ))}
                                     {isToday && (
-                                        <div className="absolute w-full border-t-2 border-red-500 z-20" style={{ top: `${(10 - startHour) * hourHeight + 40}px` }}>
+                                        <div className="absolute w-full border-t-2 border-red-500 z-20" style={{ top: `${(now.getHours() - startHour + now.getMinutes()/60) * hourHeight}px` }}>
                                             <div className="absolute -left-1 -top-1.5 w-3 h-3 bg-red-500 rounded-full"></div>
                                         </div>
                                     )}
                                     {dayEvents.map(m => {
                                         const style = getEventStyle(m);
                                         return (
-                                            <div key={m.id} style={{ top: style.top, height: style.height, left: style.left, width: style.width, zIndex: style.zIndex }} className={`absolute rounded-xl border-l-4 p-3 shadow-sm cursor-pointer hover:shadow-md transition-all overflow-hidden ${style.className}`} onClick={() => startMeeting(m.link)}>
+                                            <button type="button" key={m.id} style={{ top: style.top, height: style.height, left: style.left, width: style.width, zIndex: style.zIndex }} className={`absolute text-left rounded-xl border-l-4 p-3 shadow-sm cursor-pointer hover:shadow-md transition-all overflow-hidden ${style.className}`} onClick={() => openEvent(m)}>
                                                 <div className="text-[11px] font-bold truncate">{m.title}</div>
-                                                <div className="text-[9px] opacity-70 truncate flex items-center gap-1 mt-0.5"><Clock size={10}/> {m.time}</div>
-                                            </div>
+                                                <div className="text-[9px] opacity-70 truncate flex items-center gap-1 mt-0.5"><Clock size={10}/> {m.time.slice(0,5)}</div>
+                                            </button>
                                         );
                                     })}
                                 </div>
@@ -591,14 +612,17 @@ const SchedulePanel = ({ startMeeting }) => {
              {showModal && (
                  <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
                     <div className="bg-white w-full max-w-md p-8 rounded-[2.5rem] shadow-2xl animate-in zoom-in duration-200 border border-slate-100">
-                        <div className="flex justify-between items-center mb-6"><h3 className="font-black text-lg text-slate-800">Schedule Meeting</h3><button onClick={() => setShowModal(false)}><X size={20} className="text-slate-400 hover:text-red-500"/></button></div>
+                        <div className="flex justify-between items-center mb-6"><h3 className="font-black text-lg text-slate-800">{editingEvent?"Edit calendar event":"New calendar event"}</h3><button disabled={calendarBusy} onClick={() => setShowModal(false)}><X size={20} className="text-slate-400 hover:text-red-500"/></button></div>
                         <form onSubmit={handleSchedule} className="space-y-4">
+                            {calendarError && <div role="alert" className="text-sm text-red-700">{calendarError}</div>}
                             <div><label className="text-[9px] font-bold text-slate-400 uppercase ml-2 mb-1 block">Title</label><input required className="w-full bg-slate-50 p-4 rounded-xl text-xs font-bold outline-none border border-transparent focus:border-indigo-100 focus:bg-white transition-all text-slate-700" placeholder="e.g. Weekly Sync" value={newMeeting.title} onChange={e => setNewMeeting({...newMeeting, title: e.target.value})} /></div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div><label className="text-[9px] font-bold text-slate-400 uppercase ml-2 mb-1 block">Date</label><input required type="date" className="w-full bg-slate-50 p-4 rounded-xl text-xs font-bold outline-none border border-transparent focus:border-indigo-100 focus:bg-white text-slate-700" value={newMeeting.date} onChange={e => setNewMeeting({...newMeeting, date: e.target.value})} /></div>
                                 <div><label className="text-[9px] font-bold text-slate-400 uppercase ml-2 mb-1 block">Time</label><input required type="time" className="w-full bg-slate-50 p-4 rounded-xl text-xs font-bold outline-none border border-transparent focus:border-indigo-100 focus:bg-white text-slate-700" value={newMeeting.time} onChange={e => setNewMeeting({...newMeeting, time: e.target.value})} /></div>
                             </div>
-                            <button type="submit" className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold text-[10px] uppercase tracking-widest hover:bg-indigo-700 shadow-lg shadow-indigo-100 mt-2">Confirm Schedule</button>
+                            <label className="block text-xs font-bold">Duration (minutes)<input required type="number" min="15" max="1440" value={newMeeting.duration} onChange={e=>setNewMeeting({...newMeeting,duration:e.target.value})} className="block w-full bg-slate-50 p-3 rounded-xl mt-1"/></label>
+                            <button disabled={calendarBusy} type="submit" className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold text-[10px] uppercase tracking-widest hover:bg-indigo-700 shadow-lg shadow-indigo-100 mt-2">{calendarBusy?"Saving…":editingEvent?"Save changes":"Create event"}</button>
+                            {editingEvent&&<button disabled={calendarBusy} type="button" onClick={handleDeleteEvent} className="w-full rounded-xl border border-red-200 py-3 text-red-700 font-bold text-xs">Delete event</button>}
                         </form>
                     </div>
                  </div>
