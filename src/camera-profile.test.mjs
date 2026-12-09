@@ -15,3 +15,11 @@ test('actual capture cannot inflate the requested bitrate ceiling',()=>{
 test('unknown camera stats keep safe selected preference',()=>{
  assert.equal(actualCameraProfile('auto',{},true).maxBitrate,6000000);
 });
+
+test('60 fps is opt-in and budgets actual delivered capture',()=>{
+ assert.equal(actualCameraProfile('1080p',{width:1920,height:1080,frameRate:60},true,'60').frameRate,60);
+ assert.equal(actualCameraProfile('1080p',{width:1920,height:1080,frameRate:60},true,'60').maxBitrate,9000000);
+ assert.equal(actualCameraProfile('1080p',{width:1920,height:1080,frameRate:30},true,'60').maxBitrate,6000000);
+ assert.equal(actualCameraProfile('1080p',{},true,'60').frameRate,30);
+ assert.equal(actualCameraProfile('1080p',{frameRate:60}).frameRate,30);
+});

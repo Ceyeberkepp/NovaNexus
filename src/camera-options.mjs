@@ -2,7 +2,7 @@ import {VideoPreset,supportsDynacast,createLocalVideoTrack,Track} from 'livekit-
 import {cameraProfile,cameraDegradationPreference,actualCameraProfile} from './media-quality.mjs';
 
 export function cameraOptions(prefs={},preferH264=false){
- const profile=cameraProfile(prefs.callQuality);
+ const profile=cameraProfile(prefs.callQuality,prefs.callFrameRate);
  const capture={resolution:{width:profile.width,height:profile.height,frameRate:profile.frameRate},...(prefs.callVideoDevice?{deviceId:prefs.callVideoDevice}:{})};
  const publish={simulcast:!singleStreamCamera(prefs),degradationPreference:cameraDegradationPreference(prefs.callVideoPriority),...(preferH264?{videoCodec:'h264'}:{}),videoEncoding:{maxBitrate:profile.maxBitrate,maxFramerate:profile.frameRate},videoSimulcastLayers:profile.layers.map(args=>new VideoPreset(...args))};
  return {capture,publish,dynacast:typeof supportsDynacast==='function'&&supportsDynacast()};
@@ -24,7 +24,7 @@ export function isMobileCamera(n=globalThis.navigator){
 }
 export function actualPublishOptions(prefs,track){
  const requested=cameraOptions(prefs,preferHardwareH264());
- const profile=actualCameraProfile(prefs.callQuality,track.mediaStreamTrack?.getSettings?.()||{},isMobileCamera());
+ const profile=actualCameraProfile(prefs.callQuality,track.mediaStreamTrack?.getSettings?.()||{},isMobileCamera(),prefs.callFrameRate);
  const native=track.mediaStreamTrack;
  if(native&&'contentHint' in native)try{native.contentHint=prefs.callVideoPriority==='detail'?'detail':prefs.callVideoPriority==='motion'?'motion':'';}catch{}
  return {...requested.publish,videoEncoding:{maxBitrate:profile.maxBitrate,maxFramerate:profile.frameRate},videoSimulcastLayers:(singleStreamCamera(prefs)?[]:profile.layers.slice(-1)).map(args=>new VideoPreset(...args)),source:Track.Source.Camera};

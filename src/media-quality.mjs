@@ -77,7 +77,8 @@ export function receiverQualityStep(state,sample,cap=2){
 
 // The preferred capture is also used when a camera is enabled after joining.
 // Extra layers are strictly below the primary resolution, from low to high.
-export function cameraProfile(preference='auto'){
+export function cameraFrameRate(preference){return String(preference)==='60'?60:30;}
+export function cameraProfile(preference='auto',fpsPreference='auto'){
  const profiles={
   '360p':{width:640,height:360,layers:[[320,180,180000,15]]},
   '720p':{width:1280,height:720,layers:[[320,180,180000,15],[640,360,600000,24]]},
@@ -86,7 +87,8 @@ export function cameraProfile(preference='auto'){
   '2160p':{width:3840,height:2160,layers:[[640,360,600000,24],[1920,1080,6000000,30]]}
  };
  const quality=preference==='auto'?'1080p':Object.hasOwn(profiles,preference)?preference:'1080p';
- return {...profiles[quality],quality,maxBitrate:cameraPublishBitrate(quality),frameRate:30};
+ const frameRate=cameraFrameRate(fpsPreference);
+ return {...profiles[quality],quality,maxBitrate:Math.round(cameraPublishBitrate(quality)*(frameRate===60?1.5:1)),frameRate};
 }
 // The SFU performs congestion adaptation; this desired ceiling must not be
 // lowered permanently by incomplete (especially Safari) receiver statistics.
@@ -102,8 +104,8 @@ export function cameraDegradationPreference(priority){
 // Match bitrate and layer count to the camera's *actual* captured short edge.
 // Requested 4K may resolve to 720p; do not encode duplicate 720p layers or
 // spend an 18 Mbps budget on a source that cannot provide 4K detail.
-export function actualCameraProfile(preference,settings={},mobile=false){
- const requested=cameraProfile(preference);
+export function actualCameraProfile(preference,settings={},mobile=false,fpsPreference='auto'){
+ const requested=cameraProfile(preference,fpsPreference);
  const short=Math.min(settings.width||0,settings.height||0);
  const sizes=[360,720,1080,1440,2160];
  const actual=short>0?sizes.find(h=>short<=h*1.05)||2160:requested.height;
@@ -114,6 +116,6 @@ export function actualCameraProfile(preference,settings={},mobile=false){
  // Two encodes rather than three on mobile (especially H264 Safari). Use
  // the best intermediate layer for graceful recovery rather than a tiny one.
  const selected=mobile?layers.slice(-1):layers;
- const fps=Number.isFinite(settings.frameRate)&&settings.frameRate>0?Math.min(30,settings.frameRate):30;
- return {...base,width:settings.width||base.width,height:settings.height||base.height,frameRate:fps,layers:selected};
+ const fps=Number.isFinite(settings.frameRate)&&settings.frameRate>0?Math.min(requested.frameRate,settings.frameRate):30;
+ return {...base,maxBitrate:Math.round(base.maxBitrate*(fps>30?1.5:1)),width:settings.width||base.width,height:settings.height||base.height,frameRate:fps,layers:selected};
 }
