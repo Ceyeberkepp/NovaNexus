@@ -11,7 +11,7 @@ const WATCHED=[
  RoomEvent.TrackMuted,RoomEvent.TrackUnmuted,
  RoomEvent.ConnectionStateChanged,RoomEvent.Reconnecting,RoomEvent.Reconnected
 ];
-export default function MeetingDiagnostics({room,expanded=false,onClose,preferredQuality,videoPriority}){
+export default function MeetingDiagnostics({room,expanded=false,onClose,preferredQuality,preferredFps,videoPriority}){
  const [snapshot,setSnapshot]=useState(()=>summarizeRoom(room));
  const [errors,setErrors]=useState([]);
  const [videoStats,setVideoStats]=useState({});
@@ -141,9 +141,9 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
            const video=videoStats[p.participantKey];
            if(!video)return <p className="mt-1 text-zinc-500">RTP video statistics are not available yet.</p>;
            return <div className="mt-2 text-zinc-300">
-             {p.isLocal&&<p>Requested camera: {cameraProfile(preferredQuality).width} × {cameraProfile(preferredQuality).height} at 30 FPS · requested encoder ceiling {(cameraProfile(preferredQuality).maxBitrate/1000000).toFixed(1)} Mbps · {cameraDegradationPreference(videoPriority)}</p>}
-             {p.isLocal&&video.capture&&Math.min(video.capture.width,video.capture.height)<cameraProfile(preferredQuality).height&&<p className="text-amber-300">Camera/browser delivered a smaller capture than requested; higher send resolution cannot restore detail absent from the source.</p>}
-             {p.isLocal&&video.capture&&<p>Capture-matched bitrate ceiling: {(actualCameraProfile(preferredQuality,video.capture).maxBitrate/1000000).toFixed(1)} Mbps</p>}
+             {p.isLocal&&<p>Requested camera: {cameraProfile(preferredQuality,preferredFps).width} × {cameraProfile(preferredQuality,preferredFps).height} at {cameraProfile(preferredQuality,preferredFps).frameRate} FPS · requested encoder ceiling {(cameraProfile(preferredQuality,preferredFps).maxBitrate/1000000).toFixed(1)} Mbps · {cameraDegradationPreference(videoPriority)}</p>}
+             {p.isLocal&&video.capture&&Math.min(video.capture.width,video.capture.height)<cameraProfile(preferredQuality,preferredFps).height&&<p className="text-amber-300">Camera/browser delivered a smaller capture than requested; higher send resolution cannot restore detail absent from the source.</p>}
+             {p.isLocal&&video.capture&&<p>Capture-matched bitrate ceiling: {(actualCameraProfile(preferredQuality,video.capture,false,preferredFps).maxBitrate/1000000).toFixed(1)} Mbps</p>}
              {video.source?.map((s,i)=><p key={i}>Capture source {i+1}: {s.width&&s.height?`${s.width} × ${s.height}`:'Dimensions unavailable'} · {s.fps==null?'FPS unavailable':Math.round(s.fps)+' FPS'}</p>)}
              {video.capture&&<p>Actual camera capture: <strong>{video.capture.width} × {video.capture.height}</strong>{video.capture.fps? ' · '+Math.round(video.capture.fps)+' FPS':''}</p>}
              {!p.isLocal&&video.publishedDimensions?.width>0&&<p>Sender published: {video.publishedDimensions.width} × {video.publishedDimensions.height}</p>}

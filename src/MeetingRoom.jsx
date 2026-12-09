@@ -21,7 +21,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
   // iPadOS can advertise a desktop user agent; detect touch-capable Apple tablets too.
   const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const preferMobileH264=preferHardwareH264();
-  const camera=useMemo(()=>cameraOptions(prefs,preferMobileH264),[prefs.callQuality,prefs.callVideoDevice,prefs.callVideoPriority,prefs.callSingleStream,preferMobileH264]);
+  const camera=useMemo(()=>cameraOptions(prefs,preferMobileH264),[prefs.callQuality,prefs.callVideoDevice,prefs.callVideoPriority,prefs.callSingleStream,prefs.callFrameRate,preferMobileH264]);
 
   const [showSettings,setShowSettings] = useState(false);
   const [meetingView,setMeetingView] = useState('gallery');
