@@ -4,13 +4,15 @@ import {cameraProfile,cameraDegradationPreference,actualCameraProfile} from './m
 export function cameraOptions(prefs={},preferH264=false){
  const profile=cameraProfile(prefs.callQuality);
  const capture={resolution:{width:profile.width,height:profile.height,frameRate:profile.frameRate},...(prefs.callVideoDevice?{deviceId:prefs.callVideoDevice}:{})};
- const publish={simulcast:true,degradationPreference:cameraDegradationPreference(prefs.callVideoPriority),...(preferH264?{videoCodec:'h264'}:{}),videoEncoding:{maxBitrate:profile.maxBitrate,maxFramerate:profile.frameRate},videoSimulcastLayers:profile.layers.map(args=>new VideoPreset(...args))};
+ const publish={simulcast:prefs.callSingleStream!==true,degradationPreference:cameraDegradationPreference(prefs.callVideoPriority),...(preferH264?{videoCodec:'h264'}:{}),videoEncoding:{maxBitrate:profile.maxBitrate,maxFramerate:profile.frameRate},videoSimulcastLayers:profile.layers.map(args=>new VideoPreset(...args))};
  return {capture,publish,dynacast:typeof supportsDynacast==='function'&&supportsDynacast()};
 }
 export function preferHardwareH264(navigatorLike=globalThis.navigator){
  const apple=/iPhone|iPad|iPod/i.test(navigatorLike?.userAgent||'')||(navigatorLike?.platform==='MacIntel'&&navigatorLike?.maxTouchPoints>1);
  const supported=typeof RTCRtpSender!=='undefined'&&RTCRtpSender.getCapabilities?.('video')?.codecs?.some(c=>c.mimeType.toLowerCase()==='video/h264');
- return !!(apple&&supported);
+ // H.264 is also supported by many desktop hardware encoders. Capability
+ // advertisement is not proof of hardware acceleration; inspect RTC stats.
+ return !!supported;
 }
 
 export function isMobileCamera(n=globalThis.navigator){
@@ -21,7 +23,7 @@ export function actualPublishOptions(prefs,track){
  const profile=actualCameraProfile(prefs.callQuality,track.mediaStreamTrack?.getSettings?.()||{},isMobileCamera());
  const native=track.mediaStreamTrack;
  if(native&&'contentHint' in native)try{native.contentHint=prefs.callVideoPriority==='detail'?'detail':prefs.callVideoPriority==='motion'?'motion':'';}catch{}
- return {...requested.publish,videoEncoding:{maxBitrate:profile.maxBitrate,maxFramerate:profile.frameRate},videoSimulcastLayers:profile.layers.map(args=>new VideoPreset(...args)),source:Track.Source.Camera};
+ return {...requested.publish,videoEncoding:{maxBitrate:profile.maxBitrate,maxFramerate:profile.frameRate},videoSimulcastLayers:(prefs.callSingleStream===true?[]:profile.layers.slice(-1)).map(args=>new VideoPreset(...args)),source:Track.Source.Camera};
 }
 const pending=new WeakSet();
 export function cameraOperationPending(local){return !!local&&pending.has(local);}
