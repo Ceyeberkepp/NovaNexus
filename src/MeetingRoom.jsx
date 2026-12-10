@@ -11,6 +11,8 @@ import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,recoveryTransportPolicy}
 import VideoSettings from './VideoSettings';
 import MeetingExtras from './MeetingExtras';
 import {readChatPreferences} from './ChatPreferences';
+import {mobileCameraDevice} from './media-quality.mjs';
+import {useSharedPeerConnection} from './mobile-bandwidth.mjs';
 import {cameraOptions,preferHardwareH264} from './camera-options.mjs';
 import '@livekit/components-styles';
 
@@ -55,7 +57,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
   const [connection,setConnection] = useState(()=>initialConnection?.guest?null:initialConnection);
   // Freeze the room's creation settings for the lifetime of this token. The
   // active camera toolbar receives current options independently of the room.
-  const initialMedia=useMemo(()=>({options:{dynacast:camera.dynacast,videoCaptureDefaults:camera.capture,publishDefaults:camera.publish},audio:audioOnly?true:prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})},video:audioOnly||prefs.callCamEnabled===false?false:camera.capture}),[connection?.token]);
+  const initialMedia=useMemo(()=>({options:{singlePeerConnection:useSharedPeerConnection(prefs.callPeerConnectionMode,mobileCameraDevice()),dynacast:camera.dynacast,videoCaptureDefaults:camera.capture,publishDefaults:camera.publish},audio:audioOnly?true:prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})},video:audioOnly||prefs.callCamEnabled===false?false:camera.capture}),[connection?.token]);
   const [error,setError] = useState('');
   const [loading,setLoading] = useState(false);
   const [ended,setEnded] = useState(false);
