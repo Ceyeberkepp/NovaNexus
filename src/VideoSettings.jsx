@@ -19,7 +19,7 @@ export default function VideoSettings({userId,settings,onSave,onClose,room}){
  function update(key,value){setForm(p=>({...p,[key]:value}));}
  async function save(){
   if(saving)return;setSaving(true);setNotice('');
-  const revised={...readChatPreferences(userId),...form};
+  const revised={...readChatPreferences(userId),...form,callCameraModeVersion:1};
   try{
    const local=room?.localParticipant;
    if(cameraOperationPending(local))throw Error('Camera is starting. Wait a moment and try again.');
@@ -68,7 +68,7 @@ export default function VideoSettings({userId,settings,onSave,onClose,room}){
    if(active?.readyState==='live'){stream=new MediaStream([active]);streamRef.current=null;}
    else{
     const capture=cameraOptions(form).capture;
-    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:capture.resolution.width},height:{ideal:capture.resolution.height},frameRate:{ideal:30},...(form.callVideoDevice?{deviceId:{ideal:form.callVideoDevice}}:{})}});
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:capture.resolution.width},height:{ideal:capture.resolution.height},frameRate:{ideal:capture.resolution.frameRate},...(form.callVideoDevice?{deviceId:{ideal:form.callVideoDevice}}:{})}});
     streamRef.current=stream;
    }
    setPreview(stream);

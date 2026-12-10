@@ -1,4 +1,5 @@
 import React,{useState} from 'react';
+import {migrateCameraMode} from './media-quality.mjs';
 import {Bell,Monitor,Layout,Cpu,PhoneCall,Edit2,Check,AlertTriangle,Volume2} from 'lucide-react';
 
 const defaults={
@@ -16,7 +17,7 @@ export const chatBackgrounds={
 };
 export const chatThemes={Onyx:'#1e1e1e',Quartz:'#f8fafc',Indigo:'#eef2ff',Ruby:'#fff1f2'};
 export function readChatPreferences(userId){
- try {const raw=localStorage.getItem('novanexus.chat.'+userId);const saved=raw?JSON.parse(raw):{};return {...defaults,...saved};}
+ try {const raw=localStorage.getItem('novanexus.chat.'+userId);const saved=raw?JSON.parse(raw):{};const migrated=migrateCameraMode(saved);if(saved.callCameraModeVersion!==1)try{localStorage.setItem('novanexus.chat.'+userId,JSON.stringify(migrated));}catch{}return {...defaults,...migrated};}
  catch{return {...defaults};}
 }
 const input='rounded-md bg-[#252526] text-indigo-100 border border-white/10 p-2 text-xs';

@@ -77,6 +77,14 @@ export function receiverQualityStep(state,sample,cap=2){
 
 // The preferred capture is also used when a camera is enabled after joining.
 // Extra layers are strictly below the primary resolution, from low to high.
+export function mobileCameraDevice(n=globalThis.navigator){return /Android|iPhone|iPad|iPod/i.test(n?.userAgent||'')||(n?.platform==='MacIntel'&&n?.maxTouchPoints>1);}
+// Old false defaults cannot be distinguished from deliberate choices.
+export function migrateCameraMode(saved={},mobile=mobileCameraDevice()){
+ const next={...saved};
+ if(mobile&&next.callCameraModeVersion!==1&&next.callSingleStream===false)next.callSingleStream=null;
+ return {...next,callCameraModeVersion:1};
+}
+export function mobileFallbackLayers(layers){return layers.length?[layers[0].map((v,i)=>i===2?Math.min(v,600000):i===3?Math.min(v,20):v)]:[];}
 export function cameraFrameRate(preference){return String(preference)==='60'?60:30;}
 export function cameraProfile(preference='auto',fpsPreference='auto'){
  const profiles={
