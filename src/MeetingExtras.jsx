@@ -1,10 +1,21 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {useRoomContext} from '@livekit/components-react';
+import {useRoomContext,useLocalParticipant} from '@livekit/components-react';
 import {RoomEvent} from 'livekit-client';
-import {Disc,Square,Users,Cast,Monitor,MoreVertical,Settings,Link2,DoorOpen,Plus,Trash2,ArrowLeft,Activity,Grid2X2,Pencil,ShieldCheck} from 'lucide-react';
+import {Disc,Square,Users,Cast,Monitor,MoreVertical,Settings,Link2,DoorOpen,Plus,Trash2,ArrowLeft,Activity,Grid2X2,Pencil,ShieldCheck,Hand,MessageCircle} from 'lucide-react';
 
 export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHost,hostSecurity=false,onOpenSettings,onSwitchBreakout,activeBreakoutId=0,meetingView='gallery',onViewChange,guestDisplayName,onGuestNameChange}){
  const room=useRoomContext();
+ const {isScreenShareEnabled}=useLocalParticipant();
+ const [shareBusy,setShareBusy]=useState(false);
+ const mobileAction=detail=>{setExpanded(false);window.dispatchEvent(new CustomEvent('novanexus:mobile-meeting-action',{detail}));};
+ async function toggleShare(){
+  if(shareBusy)return;
+  if(!isScreenShareEnabled&&!navigator.mediaDevices?.getDisplayMedia){setNotice('Screen sharing is not available in this mobile browser.');return;}
+  setShareBusy(true);setNotice('');
+  try{await room.localParticipant.setScreenShareEnabled(!isScreenShareEnabled);setExpanded(false);}
+  catch(err){setNotice(err?.message||'Could not change screen sharing.');}
+  finally{setShareBusy(false);}
+ }
  const [participants,setParticipants]=useState(1);
  const [expanded,setExpanded]=useState(false);
  const [layoutOpen,setLayoutOpen]=useState(false);
@@ -130,6 +141,12 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
   {expanded&&<div role="dialog" aria-label="Meeting options" className="mb-3 max-h-[60dvh] overflow-y-auto rounded-2xl border border-zinc-600 bg-zinc-900/95 p-5 space-y-4 shadow-2xl backdrop-blur">
    <div className="flex items-center justify-between"><h3 className="text-sm font-black text-white">Meeting options</h3><button type="button" aria-label="Close meeting options" onClick={()=>setExpanded(false)} className="p-2">✕</button></div>
    <p className="text-[11px] text-zinc-400">Meeting {roomId} · {participants} of {maxParticipants} participants</p>
+   <div className="nexus-mobile-options-actions" aria-label="Mobile meeting actions">
+    <button type="button" disabled={shareBusy} onClick={toggleShare} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold disabled:opacity-50"><Cast size={17}/>{isScreenShareEnabled?'Stop sharing screen':'Share screen'}</button>
+    <button type="button" onClick={()=>mobileAction('hand')} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold"><Hand size={17}/> Raise or lower hand</button>
+    <button type="button" onClick={()=>mobileAction('chat')} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold"><MessageCircle size={17}/> Meeting chat</button>
+    <button type="button" onClick={()=>mobileAction('people')} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold"><Users size={17}/> Participants</button>
+   </div>
    <button onClick={()=>{onOpenSettings?.();setExpanded(false)}} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Settings size={17}/> Video & audio settings</button>
    <button onClick={()=>{setExpanded(false);window.dispatchEvent(new Event('novanexus:call-health'))}} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Activity size={17}/> Call health</button>
    <button type="button" aria-expanded={layoutOpen} onClick={()=>setLayoutOpen(v=>!v)} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Grid2X2 size={17}/> Meeting view</button>

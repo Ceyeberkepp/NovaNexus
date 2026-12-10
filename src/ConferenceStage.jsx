@@ -89,6 +89,15 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
   catch{setHandError('Could not update your raised hand. Try again.');}
   finally{handBusy.current=false;setHandPending(false);}
  }
+ // Mobile options dispatch the same actions used by desktop controls.
+ useEffect(()=>{
+  const action=e=>{
+   if(e.detail==='chat'||e.detail==='people'){setDrawer(d=>d===e.detail?'':e.detail);return;}
+   if(e.detail==='hand')void toggleHand();
+  };
+  window.addEventListener('novanexus:mobile-meeting-action',action);
+  return()=>window.removeEventListener('novanexus:mobile-meeting-action',action);
+ });
  const [activeSpeakers,setActiveSpeakers]=useState(()=>room.activeSpeakers||[]);
  const [showDiagnostics,setShowDiagnostics]=useState(false);
  useEffect(()=>{const open=()=>setShowDiagnostics(true);window.addEventListener('novanexus:call-health',open);return()=>window.removeEventListener('novanexus:call-health',open)},[]);
@@ -150,10 +159,10 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
    {handError&&<p className="nexus-hand-error" role="alert">{handError}</p>}
    <footer className="nexus-float-toolbar" role="toolbar" aria-label="Meeting controls">
      <div className="nexus-toolbar-cluster nexus-toolbar-media">
-     <TrackToggle source={Track.Source.Microphone} showIcon={true} aria-label="Toggle microphone" className="nexus-meeting-control"/>
+     <TrackToggle source={Track.Source.Microphone} showIcon={true} aria-label="Toggle microphone" className="nexus-meeting-control nexus-dock-mic"/>
      <CameraControl prefs={cameraPrefs} initialEnabled={initialCameraEnabled}/>
-     <TrackToggle source={Track.Source.ScreenShare} showIcon={true} aria-label="Share screen" className="nexus-meeting-control"/>
-     <MobileAudioOutput hiddenControl/>
+     <TrackToggle source={Track.Source.ScreenShare} showIcon={true} aria-label="Share screen" className="nexus-meeting-control nexus-dock-secondary"/>
+     <MobileAudioOutput/>
      </div><div className="nexus-toolbar-cluster nexus-toolbar-actions">
      <button type="button" aria-label="Change meeting view" title="Change meeting view" aria-expanded={viewMenu} className={'nexus-meeting-control '+(viewMenu?'nexus-active':'')} onClick={()=>setViewMenu(v=>!v)}><Grid2X2 size={19}/></button>
      {viewMenu&&<div className="nexus-view-menu" role="group" aria-label="Meeting layout">
@@ -163,9 +172,9 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
      </div>}
      <button type="button" aria-label={localHand?'Lower hand':'Raise hand'} title={localHand?'Lower hand':'Raise hand'} aria-pressed={localHand} disabled={handPending} className={'nexus-meeting-control nexus-hand-control '+(localHand?'nexus-hand-active':'')} onClick={toggleHand}><Hand size={19}/></button>
      </div><div className="nexus-toolbar-cluster nexus-toolbar-people">
-     <button aria-label="Meeting chat" aria-pressed={drawer==='chat'} className={'nexus-meeting-control '+(drawer==='chat'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='chat'?'':'chat')}><MessageCircle size={19}/></button>
-     <button aria-label="Participants" aria-pressed={drawer==='people'} className={'nexus-meeting-control '+(drawer==='people'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='people'?'':'people')}><Users size={19}/></button>
-     <button aria-label="More meeting options" className="nexus-meeting-control" onClick={()=>window.dispatchEvent(new Event('novanexus:meeting-more'))}><MoreVertical size={19}/></button>
+     <button aria-label="Meeting chat" aria-pressed={drawer==='chat'} className={'nexus-meeting-control nexus-dock-secondary '+(drawer==='chat'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='chat'?'':'chat')}><MessageCircle size={19}/></button>
+     <button aria-label="Participants" aria-pressed={drawer==='people'} className={'nexus-meeting-control nexus-dock-secondary '+(drawer==='people'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='people'?'':'people')}><Users size={19}/></button>
+     <button aria-label="More meeting options" className="nexus-meeting-control nexus-dock-more" onClick={()=>window.dispatchEvent(new Event('novanexus:meeting-more'))}><MoreVertical size={19}/></button>
      </div><button aria-label="End meeting" title="End meeting" onClick={leave} className="nexus-end-call"><PhoneOff size={19}/><span>Leave</span></button>
    </footer>
  </div>;
