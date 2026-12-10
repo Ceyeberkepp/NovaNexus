@@ -17,3 +17,7 @@ export function uplinkSample(report){
  if(!video||!Number.isFinite(pair?.availableOutgoingBitrate))return null;
  return {bps:pair.availableOutgoingBitrate,limited,rtt:Number.isFinite(pair.currentRoundTripTime)?pair.currentRoundTripTime:null};
 }
+
+// Use the SDK-supported dual connection mode for an explicit A/B trial.
+// Preserve the proven shared connection by default on every device.
+export function useSharedPeerConnection(mode,mobile=false){return mode!=='separate';}
