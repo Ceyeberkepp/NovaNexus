@@ -1,0 +1,44 @@
+import {useEffect} from 'react';
+import {useRoomContext} from '@livekit/components-react';
+import {Track} from 'livekit-client';
+import {cameraOperationPending,runCameraOperation,singleStreamCamera,isMobileCamera} from './camera-options.mjs';
+import {cameraProfile} from './media-quality.mjs';
+import {bandwidthStep,uplinkSample} from './mobile-bandwidth.mjs';
+
+// Apply capture constraints in place, never republish or reconnect the room.
+// Only Auto quality, mobile single-stream cameras participate.
+export default function MobileBandwidthController({prefs}){
+ const room=useRoomContext();
+ useEffect(()=>{
+  if(!isMobileCamera()||!singleStreamCamera(prefs)||(prefs.callQuality||'auto')!=='auto')return;
+  let dead=false,busy=false,state=null,previousTrack=null,lastChange=0;
+  const desired=cameraProfile('auto',prefs.callFrameRate);
+  async function sample(){
+   if(dead||busy||document.visibilityState!=='visible'||room.state!=='connected'||!room.remoteParticipants.size||cameraOperationPending(room.localParticipant))return;
+   const publication=room.localParticipant.getTrackPublication(Track.Source.Camera),track=publication?.track,native=track?.mediaStreamTrack;
+   if(!native||publication.isMuted||track.isMuted||!native.enabled||native.readyState!=='live'||typeof native.applyConstraints!=='function'){state=null;previousTrack=null;return;}
+   if(previousTrack!==native){previousTrack=native;state=null;lastChange=0;}
+   busy=true;
+   try{
+    const report=await track.getRTCStatsReport?.();
+    if(dead||room.state!=='connected'||publication.isMuted||track.isMuted||room.localParticipant.getTrackPublication(Track.Source.Camera)?.track!==track)return;
+    const old=state||{height:desired.height,bad:0,good:0};
+    const next=bandwidthStep(old,uplinkSample(report),desired.height);
+    if(next.height===old.height){state=next;return;}
+    if(Date.now()-lastChange<45000)return;
+    if(cameraOperationPending(room.localParticipant))return;
+    const settings=native.getSettings(),portrait=(settings.height||0)>(settings.width||0),long=Math.round(next.height*16/9);
+    await runCameraOperation(room.localParticipant,async()=>{
+     if(dead||room.state!=='connected'||publication.isMuted||track.isMuted||room.localParticipant.getTrackPublication(Track.Source.Camera)?.track!==track)throw Error('Camera changed');
+     await native.applyConstraints({...native.getConstraints(),width:{ideal:portrait?next.height:long},height:{ideal:portrait?long:next.height},frameRate:{ideal:next.height<desired.height?Math.min(30,desired.frameRate):desired.frameRate}});
+    });
+    state=next;lastChange=Date.now();
+   }catch{state=null;lastChange=Date.now();}finally{busy=false;}
+  }
+  const timer=setInterval(sample,5000);
+  const reset=()=>{if(state)state={...state,bad:0,good:0};};
+  document.addEventListener('visibilitychange',reset);
+  return()=>{dead=true;clearInterval(timer);document.removeEventListener('visibilitychange',reset);};
+ },[room,prefs.callQuality,prefs.callSingleStream,prefs.callFrameRate,prefs.callVideoDevice]);
+ return null;
+}
