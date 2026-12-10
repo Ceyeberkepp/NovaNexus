@@ -1,5 +1,5 @@
 import {VideoPreset,supportsDynacast,createLocalVideoTrack,Track} from 'livekit-client';
-import {cameraProfile,cameraDegradationPreference,actualCameraProfile} from './media-quality.mjs';
+import {cameraProfile,cameraDegradationPreference,actualCameraProfile,mobileCameraDevice,mobileFallbackLayers} from './media-quality.mjs';
 
 export function cameraOptions(prefs={},preferH264=false){
  const profile=cameraProfile(prefs.callQuality,prefs.callFrameRate);
@@ -20,14 +20,14 @@ export function singleStreamCamera(prefs={},mobile=isMobileCamera()){
 }
 
 export function isMobileCamera(n=globalThis.navigator){
- return /Android|iPhone|iPad|iPod/i.test(n?.userAgent||'')||(n?.platform==='MacIntel'&&n?.maxTouchPoints>1);
+ return mobileCameraDevice(n);
 }
 export function actualPublishOptions(prefs,track){
  const requested=cameraOptions(prefs,preferHardwareH264());
  const profile=actualCameraProfile(prefs.callQuality,track.mediaStreamTrack?.getSettings?.()||{},isMobileCamera(),prefs.callFrameRate);
  const native=track.mediaStreamTrack;
  if(native&&'contentHint' in native)try{native.contentHint=prefs.callVideoPriority==='detail'?'detail':prefs.callVideoPriority==='motion'?'motion':'';}catch{}
- return {...requested.publish,videoEncoding:{maxBitrate:profile.maxBitrate,maxFramerate:profile.frameRate},videoSimulcastLayers:(singleStreamCamera(prefs)?[]:profile.layers.slice(-1)).map(args=>new VideoPreset(...args)),source:Track.Source.Camera};
+ return {...requested.publish,videoEncoding:{maxBitrate:profile.maxBitrate,maxFramerate:profile.frameRate},videoSimulcastLayers:(singleStreamCamera(prefs)?[]:isMobileCamera()?mobileFallbackLayers(cameraProfile(profile.quality).layers.filter(layer=>layer[1]<Math.min(profile.width,profile.height)*.85)):profile.layers.slice(-1)).map(args=>new VideoPreset(...args)),source:Track.Source.Camera};
 }
 const pending=new WeakSet();
 export function cameraOperationPending(local){return !!local&&pending.has(local);}
