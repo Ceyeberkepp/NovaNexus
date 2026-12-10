@@ -129,3 +129,25 @@ export function videoQualityLayers(report,isLocal=false){
  });
  return layers;
 }
+
+// Resolve the candidate pair belonging to the actual video RTP transport.
+// In dual-PC mode, a global nominated pair may belong to the opposite direction.
+export function videoTransportPair(report,direction='outbound-rtp'){
+ const entries=new Map();
+ report?.forEach?.((s,k)=>entries.set(s.id||k,s));
+ const streams=[...entries.values()].filter(s=>s.type===direction&&(s.kind||s.mediaType)==='video'&&s.active!==false&&!s.isRemote);
+ if(!streams.length)return null;
+ const ids=new Set(streams.map(s=>s.transportId).filter(Boolean));
+ const pairs=[...ids].map(id=>entries.get(entries.get(id)?.selectedCandidatePairId)).filter(p=>p?.type==='candidate-pair'&&p.state==='succeeded');
+ if(pairs.length&&pairs.every(p=>p===pairs[0]))return pairs[0];
+ if(ids.size)return null;
+ const selected=[...entries.values()].filter(s=>s.type==='candidate-pair'&&s.state==='succeeded'&&(s.nominated||s.selected));
+ return selected.length===1?selected[0]:null;
+}
+export function videoFeedback(report,stream){
+ const direct=stream.remoteId&&report?.get?.(stream.remoteId);
+ if(direct?.type==='remote-inbound-rtp')return direct;
+ let result=null;
+ report?.forEach?.(s=>{if(s.type==='remote-inbound-rtp'&&s.localId===stream.id)result=s;});
+ return result;
+}
