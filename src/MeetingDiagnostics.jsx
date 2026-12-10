@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {RoomEvent,Track} from 'livekit-client';
-import {summarizeRoom,explainCameraState,summarizeVideoRtpStats,summarizeICETransport,advanceRemoteVideoHealth,remoteVideoTrackChanged,videoQualityLayers} from './meeting-diagnostics.mjs';
+import {summarizeRoom,explainCameraState,summarizeVideoRtpStats,summarizeICETransport,advanceRemoteVideoHealth,remoteVideoTrackChanged,videoQualityLayers,videoTransportPair,videoFeedback} from './meeting-diagnostics.mjs';
 
 import {mediaInterval,advanceQuality,cameraProfile,cameraDegradationPreference,actualCameraProfile} from './media-quality.mjs';
 const WATCHED=[
@@ -57,16 +57,15 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
        const samples={};
        const hardware=[];
        const source=[];
-       let pair=null;
-       report?.forEach?.(s=>{if(s.type==='transport'&&s.selectedCandidatePairId)pair=report.get(s.selectedCandidatePairId);if(s.type==='media-source'&&(s.kind==='video'||s.mediaType==='video'))source.push({width:s.width??null,height:s.height??null,fps:s.framesPerSecond??null});});
-       if(!pair)report?.forEach?.(s=>{if(s.type==='candidate-pair'&&s.state==='succeeded'&&(s.selected||s.nominated))pair=s;});
+       const pair=videoTransportPair(report,p.isLocal?'outbound-rtp':'inbound-rtp');
+       report?.forEach?.(s=>{if(s.type==='media-source'&&(s.kind==='video'||s.mediaType==='video'))source.push({width:s.width??null,height:s.height??null,fps:s.framesPerSecond??null});});
        report?.forEach?.(s=>{
          if(s.type!==(p.isLocal?'outbound-rtp':'inbound-rtp')||(s.kind||s.mediaType)!=='video'||s.isRemote)return;
          const codec=report.get(s.codecId);
          const implementation=p.isLocal?s.encoderImplementation:s.decoderImplementation;
          const efficient=p.isLocal?s.powerEfficientEncoder:s.powerEfficientDecoder;
          hardware.push({codec:codec?.mimeType||null,implementation:typeof implementation==='string'?implementation.slice(0,120):null,powerEfficient:typeof efficient==='boolean'?efficient:null,limitation:s.qualityLimitationReason||null});
-         const peer=p.isLocal&&s.remoteId?report.get(s.remoteId):null;
+         const peer=p.isLocal?videoFeedback(report,s):null;
          const current={id:s.id,timestamp:s.timestamp,bytes:p.isLocal?s.bytesSent:s.bytesReceived,packetsReceived:p.isLocal?undefined:s.packetsReceived,packetsLost:s.packetsLost,rtt:peer?.roundTripTime??pair?.currentRoundTripTime,jitter:peer?.jitter??s.jitter,limitation:s.qualityLimitationReason};
          const interval=mediaInterval(prior[s.id]?.current,current);
          if(interval&&Number.isFinite(peer?.fractionLost)&&peer.fractionLost>=0&&peer.fractionLost<=1)interval.loss=peer.fractionLost;
@@ -148,7 +147,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
              {video.capture&&<p>Actual camera capture: <strong>{video.capture.width} × {video.capture.height}</strong>{video.capture.fps? ' · '+Math.round(video.capture.fps)+' FPS':''}</p>}
              {!p.isLocal&&video.publishedDimensions?.width>0&&<p>Sender published: {video.publishedDimensions.width} × {video.publishedDimensions.height}</p>}
              {!p.isLocal&&video.received&&<p>Actual received track: <strong>{video.received.width} × {video.received.height}</strong></p>}
-             {p.isLocal&&video.availableOutgoingBitrate!==null&&<p>Estimated available outgoing bandwidth: {(video.availableOutgoingBitrate/1000000).toFixed(2)} Mbps (shared transport).</p>}
+             {p.isLocal&&video.availableOutgoingBitrate!==null&&<p>Estimated available outgoing bandwidth: {(video.availableOutgoingBitrate/1000000).toFixed(2)} Mbps (camera transport; includes other tracks on the same connection).</p>}
              <p>{p.isLocal?'Outgoing':'Incoming'} packets: {video.packets}; video frames {p.isLocal?'encoded':'decoded'}: {video.frames}</p>
              {video.layers?.map((layer,i)=><p key={i}>RTP layer {i+1}: {layer.width&&layer.height?`${layer.width} × ${layer.height}`:'Resolution unavailable'} · {layer.fps===null?'FPS unavailable':`${Math.round(layer.fps)} FPS`}{layer.limitation?` · limitation: ${layer.limitation}`:''}{layer.packetsLost!==null?` · lost packets: ${layer.packetsLost}`:''}</p>)}
              {video.quality?.map(({interval,quality},i)=><p key={i}>Quality stream {i+1}: {interval?.bitrate!=null?Math.round(interval.bitrate/1000)+' kbps':'Bitrate unavailable'} · {interval?.loss!=null?(interval.loss*100).toFixed(1)+'% loss':'Loss unavailable'} · {interval?.rtt!=null?Math.round(interval.rtt*1000)+' ms RTT':'RTT unavailable'} · {quality.reason} ({quality.tier})</p>)}

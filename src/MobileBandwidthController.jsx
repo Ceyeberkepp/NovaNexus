@@ -22,7 +22,10 @@ export default function MobileBandwidthController({prefs}){
    try{
     const report=await track.getRTCStatsReport?.();
     if(dead||room.state!=='connected'||publication.isMuted||track.isMuted||room.localParticipant.getTrackPublication(Track.Source.Camera)?.track!==track)return;
-    const old=state||{height:desired.height,bad:0,good:0};
+    const settingsNow=native.getSettings();
+    const edge=Math.min(settingsNow.width||desired.width,settingsNow.height||desired.height);
+    const initialHeight=edge<=400?360:edge<=800?720:desired.height;
+    const old=state||{height:initialHeight,bad:0,good:0};
     const next=bandwidthStep(old,uplinkSample(report),desired.height);
     if(next.height===old.height){state=next;return;}
     if(Date.now()-lastChange<45000)return;
