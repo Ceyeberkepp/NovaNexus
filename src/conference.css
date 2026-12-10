@@ -382,14 +382,16 @@
  .nexus-media-diagnostics{top:calc(52px + env(safe-area-inset-top,0px));bottom:calc(116px + env(safe-area-inset-bottom,0px));left:8px;right:8px;width:auto}
 }
 
-/* Compact portrait dock: keep all controls accessible without consuming the stage. */
+
+/* Single-row mobile dock; eight actions plus Leave, no wrapping or scrolling.
+   Flexible widths keep the end-call action visible even on narrow phones. */
 @media(max-width:800px) and (orientation:portrait){
- .nexus-float-toolbar{display:grid;grid-template-columns:auto auto;grid-template-areas:"media end" "actions people";width:max-content;max-width:calc(100% - 16px);gap:3px;bottom:max(4px,env(safe-area-inset-bottom,0px));justify-content:center}
- .nexus-float-toolbar .nexus-toolbar-cluster{gap:2px;padding:2px;border-radius:10px;justify-content:center}
- .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control{flex:0 0 36px;width:36px!important;min-width:36px!important;height:36px!important;border-radius:8px!important}
- .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control svg{width:17px!important;height:17px!important}
- .nexus-float-toolbar .nexus-end-call{width:42px!important;min-width:42px!important;height:42px!important;justify-self:center;border-radius:10px}
+ .nexus-float-toolbar{display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;width:min(368px,calc(100% - 12px));max-width:none;gap:3px;padding:3px;box-sizing:border-box;background:#202027;border:1px solid #37373f;border-radius:12px;bottom:max(5px,env(safe-area-inset-bottom,0px))}
+ .nexus-float-toolbar .nexus-toolbar-cluster{display:contents}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control{flex:1 1 0;width:0!important;min-width:0!important;max-width:40px;height:38px!important;border-radius:8px!important}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control svg{width:17px!important;height:17px!important;flex-shrink:0}
+ .nexus-float-toolbar .nexus-end-call{flex:1 1 0;width:0!important;min-width:0!important;max-width:42px;height:38px!important;border-radius:8px;padding:0!important}
  .nexus-float-toolbar .nexus-end-call span{display:none}
- .nexus-video-area:has(.nexus-stage-layout[data-stage-mode="grid"]){padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
- .nexus-meeting-options,.nexus-media-diagnostics{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+ .nexus-video-area:has(.nexus-stage-layout[data-stage-mode="grid"]){padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
+ .nexus-meeting-options,.nexus-media-diagnostics{bottom:calc(60px + env(safe-area-inset-bottom,0px))}
 }
