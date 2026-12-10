@@ -381,3 +381,15 @@
  .nexus-meeting-options{bottom:calc(116px + env(safe-area-inset-bottom,0px))}
  .nexus-media-diagnostics{top:calc(52px + env(safe-area-inset-top,0px));bottom:calc(116px + env(safe-area-inset-bottom,0px));left:8px;right:8px;width:auto}
 }
+
+/* Compact portrait dock: keep all controls accessible without consuming the stage. */
+@media(max-width:800px) and (orientation:portrait){
+ .nexus-float-toolbar{display:grid;grid-template-columns:auto auto;grid-template-areas:"media end" "actions people";width:max-content;max-width:calc(100% - 16px);gap:3px;bottom:max(4px,env(safe-area-inset-bottom,0px));justify-content:center}
+ .nexus-float-toolbar .nexus-toolbar-cluster{gap:2px;padding:2px;border-radius:10px;justify-content:center}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control{flex:0 0 36px;width:36px!important;min-width:36px!important;height:36px!important;border-radius:8px!important}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control svg{width:17px!important;height:17px!important}
+ .nexus-float-toolbar .nexus-end-call{width:42px!important;min-width:42px!important;height:42px!important;justify-self:center;border-radius:10px}
+ .nexus-float-toolbar .nexus-end-call span{display:none}
+ .nexus-video-area:has(.nexus-stage-layout[data-stage-mode="grid"]){padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+ .nexus-meeting-options,.nexus-media-diagnostics{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+}
