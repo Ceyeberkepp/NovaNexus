@@ -1,3 +1,4 @@
+import {videoLatencyCounters,videoLatencyInterval,videoLatencyStep} from './video-latency.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import RemoteVideoPlaybackRecovery from './RemoteVideoPlaybackRecovery';
 import {ParticipantTile,RoomAudioRenderer,TrackToggle,useTracks,useParticipants,useRoomContext,Chat} from '@livekit/components-react';
@@ -110,27 +111,44 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
  },[room]);
  const stage=selectStage(tracks,activeSpeakers,Track.Source.ScreenShare,Track.Source.Camera);
  const featured=meetingView==='speaker'?(activeSpeakers.find(p=>stage.filmstrip.some(t=>t.participant.identity===p.identity))?.identity||stage.filmstrip.find(t=>!t.participant.isLocal)?.participant.identity||stage.filmstrip[0]?.participant.identity):null;
- // LiveKit already performs bandwidth adaptation beneath this requested
- // maximum. A second per-client loss controller can permanently pin Safari
- // to a tiny layer if the browser omits packet loss statistics.
+ // LiveKit remains authoritative for congestion control. A short, bounded
+ // receiver ceiling trial addresses sustained measured playout buffering.
  useEffect(()=>{
-  const requested=new Map();
-  const update=()=>{
-   const active=new Set();
-   for(const p of room.remoteParticipants.values())for(const pub of p.trackPublications.values()){
-    if(pub.source!==Track.Source.Camera||!pub.isSubscribed||typeof pub.setVideoQuality!=='function')continue;
-    const tier=desiredReceiveTier(room.remoteParticipants.size,featured===p.identity);
-    const quality=tier===2?VideoQuality.HIGH:VideoQuality.MEDIUM;
-    active.add(pub);
-    if(requested.get(pub)?.track===pub.track&&requested.get(pub)?.quality===quality)continue;
-    try{pub.setVideoQuality(quality);requested.set(pub,{track:pub.track,quality});}catch{}
-   }
-   for(const pub of requested.keys())if(!active.has(pub))requested.delete(pub);
+  const requested=new Map(),history=new Map();
+  let disposed=false,busy=false;
+  const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const update=async()=>{
+   if(disposed||busy||room.state!=='connected'||document.visibilityState!=='visible')return;
+   busy=true;
+   try{
+    const active=new Set();
+    for(const p of room.remoteParticipants.values())for(const pub of p.trackPublications.values()){
+     if(pub.source!==Track.Source.Camera||!pub.isSubscribed||!pub.track||pub.isMuted||typeof pub.setVideoQuality!=='function')continue;
+     const track=pub.track,cap=desiredReceiveTier(room.remoteParticipants.size,featured===p.identity);
+     active.add(pub);
+     let tier=cap;
+     if(mobile){
+      const previous=history.get(pub);
+      let counters=null;
+      try{counters=videoLatencyCounters(await track.getRTCStatsReport?.());}catch{}
+      if(disposed||room.state!=='connected'||pub.track!==track||pub.isMuted||!pub.isSubscribed)continue;
+      const same=previous?.track===track;
+      const state=videoLatencyStep(same?previous.state:null,same?videoLatencyInterval(previous.counters,counters):null,Date.now(),cap);
+      history.set(pub,{track,counters,state});tier=state.tier;
+     }
+     const quality=tier===2?VideoQuality.HIGH:VideoQuality.MEDIUM;
+     if(requested.get(pub)?.track===track&&requested.get(pub)?.quality===quality)continue;
+     try{pub.setVideoQuality(quality);requested.set(pub,{track,quality});}catch{}
+    }
+    for(const pub of requested.keys())if(!active.has(pub))requested.delete(pub);
+    for(const pub of history.keys())if(!active.has(pub))history.delete(pub);
+   }finally{busy=false;}
   };
-  const reconnect=()=>{requested.clear();update();};
+  const reconnect=()=>{requested.clear();history.clear();void update();};
   const events=[RoomEvent.TrackSubscribed,RoomEvent.TrackUnsubscribed,RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected];
-  events.forEach(e=>room.on(e,update));room.on(RoomEvent.Reconnected,reconnect);update();
-  return()=>{events.forEach(e=>room.off(e,update));room.off(RoomEvent.Reconnected,reconnect);};
+  events.forEach(e=>room.on(e,update));room.on(RoomEvent.Reconnected,reconnect);void update();
+  const timer=mobile?setInterval(update,5000):null;
+  return()=>{disposed=true;if(timer)clearInterval(timer);events.forEach(e=>room.off(e,update));room.off(RoomEvent.Reconnected,reconnect);};
  },[room,featured]);
  const aiTarget=aiEnhance&&stage.mode==='grid'?(stage.filmstrip.find(t=>t.participant.identity===featured&&!t.participant.isLocal&&t.publication&&!t.publication.isMuted)||stage.filmstrip.find(t=>!t.participant.isLocal&&t.publication&&!t.publication.isMuted))?.participant.identity:null;
  const leave=async()=>{try{await room.disconnect()}finally{onEnd?.()}};
