@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bandwidthStep,uplinkSample,useSharedPeerConnection} from './mobile-bandwidth.mjs';
+import {bandwidthStep,uplinkSample,useSharedPeerConnection,captureTier} from './mobile-bandwidth.mjs';
 test('sustained congestion downshifts, sustained recovery upgrades',()=>{
  let s=null;for(let i=0;i<3;i++)s=bandwidthStep(s,{bps:500000,limited:true,rtt:.1});assert.equal(s.height,720);
  for(let i=0;i<3;i++)s=bandwidthStep(s,{bps:500000,limited:true,rtt:.1});assert.equal(s.height,360);
@@ -17,3 +17,6 @@ test('selects publisher transport instead of unrelated nominated pair',()=>{
  report.delete('tx');assert.equal(uplinkSample(report),null);
 });
 test('recovery does not require full-HD headroom before leaving low capture',()=>{let s={height:360,bad:0,good:0};for(let i=0;i<8;i++)s=bandwidthStep(s,{bps:1000000,limited:false,rtt:.052});assert.equal(s.height,720);});
+
+test('CPU limitation never triggers a bandwidth upgrade',()=>{let s={height:360,bad:0,good:0};for(let i=0;i<12;i++)s=bandwidthStep(s,{bps:4000000,limited:false,limitation:'cpu',rtt:.03});assert.equal(s.height,360);});
+test('actual camera capture tier handles portrait and unsupported dimensions',()=>{assert.equal(captureTier({width:540,height:960}),720);assert.equal(captureTier({width:1080,height:1920}),1080);assert.equal(captureTier({}),null);});
