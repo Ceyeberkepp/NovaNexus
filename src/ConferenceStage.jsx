@@ -115,22 +115,25 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
  // to a tiny layer if the browser omits packet loss statistics.
  useEffect(()=>{
   const requested=new Map();
+  let audioRelief=false;
   const update=()=>{
    const active=new Set();
    for(const p of room.remoteParticipants.values())for(const pub of p.trackPublications.values()){
     if(pub.source!==Track.Source.Camera||!pub.isSubscribed||typeof pub.setVideoQuality!=='function')continue;
     const tier=desiredReceiveTier(room.remoteParticipants.size,featured===p.identity);
-    const quality=tier===2?VideoQuality.HIGH:VideoQuality.MEDIUM;
+    const quality=tier===2&&!audioRelief?VideoQuality.HIGH:VideoQuality.MEDIUM;
     active.add(pub);
     if(requested.get(pub)?.track===pub.track&&requested.get(pub)?.quality===quality)continue;
     try{pub.setVideoQuality(quality);requested.set(pub,{track:pub.track,quality});}catch{}
    }
    for(const pub of requested.keys())if(!active.has(pub))requested.delete(pub);
   };
+  const relief=e=>{audioRelief=e.detail===true;update();};
+  window.addEventListener('novanexus:audio-relief',relief);
   const reconnect=()=>{requested.clear();update();};
   const events=[RoomEvent.TrackSubscribed,RoomEvent.TrackUnsubscribed,RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected];
   events.forEach(e=>room.on(e,update));room.on(RoomEvent.Reconnected,reconnect);update();
-  return()=>{events.forEach(e=>room.off(e,update));room.off(RoomEvent.Reconnected,reconnect);};
+  return()=>{window.removeEventListener('novanexus:audio-relief',relief);events.forEach(e=>room.off(e,update));room.off(RoomEvent.Reconnected,reconnect);};
  },[room,featured]);
  const aiTarget=aiEnhance&&stage.mode==='grid'?(stage.filmstrip.find(t=>t.participant.identity===featured&&!t.participant.isLocal&&t.publication&&!t.publication.isMuted)||stage.filmstrip.find(t=>!t.participant.isLocal&&t.publication&&!t.publication.isMuted))?.participant.identity:null;
  const leave=async()=>{try{await room.disconnect()}finally{onEnd?.()}};
