@@ -14,7 +14,9 @@ export default function MobileBandwidthController({prefs}){
   let dead=false,busy=false,state=null,previousTrack=null,lastChange=0,route=null;
   const desired=cameraProfile('auto',prefs.callFrameRate);
   async function sample(){
-   if(dead||busy||document.visibilityState!=='visible'||room.state!=='connected'||!room.remoteParticipants.size||cameraOperationPending(room.localParticipant))return;
+   if(dead||busy)return;
+   // Interrupted sampling is not sustained evidence of recovery or congestion.
+   if(document.visibilityState!=='visible'||room.state!=='connected'||!room.remoteParticipants.size||cameraOperationPending(room.localParticipant)){reset();route=null;return;}
    const publication=room.localParticipant.getTrackPublication(Track.Source.Camera),track=publication?.track,native=track?.mediaStreamTrack;
    if(!native||publication.isMuted||track.isMuted||!native.enabled||native.readyState!=='live'||typeof native.applyConstraints!=='function'){state=null;previousTrack=null;return;}
    if(previousTrack!==native){previousTrack=native;state=null;lastChange=0;route=null;}
@@ -25,7 +27,8 @@ export default function MobileBandwidthController({prefs}){
     const initialHeight=captureTier(native.getSettings(),desired.height);
     if(initialHeight===null)return;
     const feedback=uplinkSample(report);
-    if(feedback?.route&&route!==feedback.route){route=feedback.route;state=null;}
+    if(!feedback?.route){reset();route=null;return;}
+    if(route!==feedback.route){route=feedback.route;state=null;}
     const old=state?.height===initialHeight?state:{height:initialHeight,bad:0,good:0};
     const next=bandwidthStep(old,feedback,desired.height);
     if(next.height===old.height){state=next;return;}
