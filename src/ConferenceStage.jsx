@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import RemoteVideoPlaybackRecovery from './RemoteVideoPlaybackRecovery';
 import {ParticipantTile,RoomAudioRenderer,TrackToggle,useTracks,useParticipants,useRoomContext,Chat} from '@livekit/components-react';
 import {Track,RoomEvent,VideoQuality} from 'livekit-client';
 import {Mic,Video,MonitorUp,MessageCircle,Users,MoreVertical,PhoneOff,Disc,X,Grid2X2,Maximize2,Minimize2,Hand} from 'lucide-react';
@@ -149,6 +150,7 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
        </div>}
      </div>
      <RoomAudioRenderer/>
+     <RemoteVideoPlaybackRecovery stageRef={stageRef}/>
    </div>
    {drawer&&<aside className="nexus-meeting-drawer">
      <div className="nexus-drawer-head"><h2>{drawer==='chat'?'Meeting Chat':'Participants'}</h2><button aria-label="Close meeting panel" onClick={()=>setDrawer('')}><X size={18}/></button></div>
