@@ -470,3 +470,9 @@
 @media(max-width:1100px) and (orientation:landscape) and (pointer:coarse){
  .nexus-meeting-options{max-height:calc(100dvh - 76px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
 }
+
+/* Neutralize both Tailwind v4 independent translate and legacy transform. */
+@media(max-width:800px), (max-width:1100px) and (orientation:landscape) and (pointer:coarse){
+ .nexus-meeting-options{position:fixed;inset-inline:max(8px,env(safe-area-inset-left,0px)) max(8px,env(safe-area-inset-right,0px));width:auto;max-width:480px;margin-inline:auto;translate:none!important;transform:none!important;box-sizing:border-box}
+ .nexus-meeting-options>div{width:100%;box-sizing:border-box;min-width:0}
+}
