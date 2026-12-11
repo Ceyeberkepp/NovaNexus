@@ -451,3 +451,22 @@
  .nexus-video-area:has(.nexus-stage-layout[data-stage-mode="grid"]){padding-bottom:calc(59px + env(safe-area-inset-bottom,0px))}
  .nexus-meeting-options,.nexus-media-diagnostics{bottom:calc(59px + env(safe-area-inset-bottom,0px))}
 }
+
+/* Mobile meeting options: bounded, scrollable sheet above the persistent dock. */
+@media(max-width:800px), (max-width:1100px) and (orientation:landscape) and (pointer:coarse){
+ .nexus-meeting-options{
+  left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));
+  width:auto;max-width:480px;margin-inline:auto;
+  max-height:calc(100dvh - 100px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+  display:flex;flex-direction:column;justify-content:flex-end;min-height:0;
+ }
+ .nexus-meeting-options>div{
+  min-height:0;max-height:inherit;overflow-y:auto;overscroll-behavior-y:contain;
+  border-radius:24px;scroll-padding-block:12px;
+ }
+ .nexus-mobile-options-actions button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+ .nexus-meeting-options button:focus-visible{outline:2px solid #c4b5fd;outline-offset:-3px}
+}
+@media(max-width:1100px) and (orientation:landscape) and (pointer:coarse){
+ .nexus-meeting-options{max-height:calc(100dvh - 76px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+}
