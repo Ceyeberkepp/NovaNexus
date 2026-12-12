@@ -17,6 +17,7 @@ export function recoveryTransportPolicy(attempt) {
 // An explicit relay trial applies only to the initial connection. If it
 // fails, do not waste a second attempt on the same unavailable relay.
 export function meetingTransportPolicy(preference,attempt=0){
+ if(preference==='relay-only')return 'relay';
  if(preference==='relay')return attempt===0?'relay':'all';
  return recoveryTransportPolicy(attempt);
 }

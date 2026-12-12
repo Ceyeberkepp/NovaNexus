@@ -56,7 +56,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
   const [workspaceLimit,setWorkspaceLimit] = useState(1000);
   const [meetingBaseURL,setMeetingBaseURL]=useState(window.location.origin);
   useEffect(()=>{let active=true;fetch('/api/workspace/settings',{credentials:'same-origin'}).then(r=>r.json()).then(data=>{const max=Number(data?.settings?.default_meeting_limit);if(active&&Number.isInteger(max)&&max>=1&&max<=1000){setMaxParticipants(max);setWorkspaceLimit(max);}const requested=String(data?.settings?.meeting_public_url||'');if(active&&requested.startsWith('https://'))setMeetingBaseURL(requested.replace(/\/$/ ,''));}).catch(()=>{});return ()=>{active=false;};},[]);
-  const [connection,setConnection] = useState(()=>initialConnection?.guest?null:initialConnection?{...initialConnection,transportPolicy:meetingTransportPolicy(prefs.callMediaRoute,0)}:null);
+  const [connection,setConnection] = useState(()=>initialConnection?.guest?null:initialConnection?{...initialConnection,requestedRoute:prefs.callMediaRoute||'auto',transportPolicy:meetingTransportPolicy(prefs.callMediaRoute,0)}:null);
   // Freeze the room's creation settings for the lifetime of this token. The
   // active camera toolbar receives current options independently of the room.
   const initialMedia=useMemo(()=>({options:{singlePeerConnection:useSharedPeerConnection(prefs.callPeerConnectionMode,mobileCameraDevice()),dynacast:camera.dynacast,videoCaptureDefaults:camera.capture,publishDefaults:camera.publish},audio:audioOnly?true:prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})},video:audioOnly||prefs.callCamEnabled===false?false:camera.capture}),[connection?.token]);
@@ -118,7 +118,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       // which must not be returned as a WebSocket destination to public
       // participants. Caddy proxies /rtc at this browser origin.
       activeTokenRef.current=data.token;
-      setConnection({...data,serverUrl:liveKitSignalingOrigin(window.location),transportPolicy:meetingTransportPolicy(prefs.callMediaRoute,recoveryAttempt)});
+      setConnection({...data,serverUrl:liveKitSignalingOrigin(window.location),requestedRoute:prefs.callMediaRoute||'auto',transportPolicy:meetingTransportPolicy(prefs.callMediaRoute,recoveryAttempt),routeAttempt:recoveryAttempt});
       return true;
     }catch(err){if(activeRoomRef.current&&epoch===requestEpochRef.current)setError(err.message||'Video connection unavailable');return false;}
     finally{joinInFlightRef.current=false;if(activeRoomRef.current)setLoading(false);}
@@ -157,7 +157,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
     // Reject delayed callbacks from the retiring room before unmounting it.
     activeTokenRef.current=null;
     setConnection(null);
-    setError(message);
+    setError(prefs.callMediaRoute==='relay-only'?'TURN-only connection failed. No direct fallback is permitted. Verify relay reachability or choose Automatic in settings. '+message:message);
     if(retryAttemptsRef.current>=2){recoveryPendingRef.current=false;setReconnecting(false);return;}
     retryAttemptsRef.current+=1;
     const attempt=retryAttemptsRef.current;
@@ -236,7 +236,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       <RememberLocalMedia stateRef={localMediaRef}/>
       <MeetingOutputPreference deviceId={prefs.callSpeakerDevice}/>
       {connection.waitingRoom&&<HostWaitingRoom roomId={roomId}/>}
-      <ConferenceStage cameraPrefs={prefs} initialCameraEnabled={!!initialMedia.video} preferredQuality={prefs.callQuality} videoPriority={prefs.callVideoPriority} enhanceVideo={prefs.callVideoEnhance===true} aiEnhance={prefs.callAiEnhance===true} roomId={roomId} onEnd={leave} user={user} meetingView={meetingView} onViewChange={setMeetingView}/>
+      <ConferenceStage requestedRoute={connection.requestedRoute} transportPolicy={connection.transportPolicy} routeAttempt={connection.routeAttempt||0} cameraPrefs={prefs} initialCameraEnabled={!!initialMedia.video} preferredQuality={prefs.callQuality} videoPriority={prefs.callVideoPriority} enhanceVideo={prefs.callVideoEnhance===true} aiEnhance={prefs.callAiEnhance===true} roomId={roomId} onEnd={leave} user={user} meetingView={meetingView} onViewChange={setMeetingView}/>
       {appleMobile&&!audioOnly&&<MobileCameraRecovery/>}
       {!audioOnly&&<MobileBandwidthController prefs={prefs}/>}
       {!audioOnly&&<AudioCongestionGuard/>}
@@ -256,8 +256,10 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       <div className="nexus-waiting-number">Meeting {roomId}</div>
       {error&&<p role="alert">{error}</p>}
       {(!error||loading||reconnecting)&&<div className="nexus-waiting-dots" role="status" aria-label="Connecting"><i/><i/><i/></div>}
-      {error&&!loading&&!reconnecting&&<button type="button" onClick={()=>join(0,true)}>Retry connection</button>}
+      {error&&!loading&&!reconnecting&&<button type="button" onClick={()=>{retryAttemptsRef.current=0;void join(0,true)}}>Retry connection</button>}
+      {error&&!loading&&!reconnecting&&<button type="button" onClick={()=>setShowSettings(true)}>Connection settings</button>}
       <button type="button" onClick={leave}>Cancel</button>
+      {showSettings&&<VideoSettings userId={preferenceId} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
     </section>
   </main>;
   return <>
