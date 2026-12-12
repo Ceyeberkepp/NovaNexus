@@ -23,3 +23,5 @@ assert.equal(meetingTransportPolicy('auto',0),'all');
 assert.equal(meetingTransportPolicy('auto',1),'relay');
 assert.equal(meetingTransportPolicy('auto',2),'all');
 assert.equal(meetingTransportPolicy('invalid',0),'all');
+
+for(const attempt of [0,1,2,3])assert.equal(meetingTransportPolicy('relay-only',attempt),'relay');

@@ -47,7 +47,7 @@ function useMeetingAvatars(participants,user){
  },[ids,local,user?.isGuest]);
  return participant=>participant.isLocal||String(participant.identity)===local?profileImage(user?.avatar):photos[String(participant.identity)]||'';
 }
-export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery',onViewChange,cameraPrefs,initialCameraEnabled,preferredQuality,videoPriority,enhanceVideo=false,aiEnhance=false}){
+export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery',onViewChange,cameraPrefs,initialCameraEnabled,preferredQuality,videoPriority,enhanceVideo=false,aiEnhance=false,requestedRoute,transportPolicy,routeAttempt}){
  const room=useRoomContext();
  const {isScreenShareEnabled}=useLocalParticipant();
  const [shareBusy,setShareBusy]=useState(false);
@@ -219,7 +219,7 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
      <div className="nexus-drawer-head"><h2>{drawer==='chat'?'Meeting Chat':'Participants'}</h2><button aria-label="Close meeting panel" onClick={()=>setDrawer('')}><X size={18}/></button></div>
      {drawer==='chat'?<div className="nexus-real-chat"><Chat/></div>:<div className="nexus-real-roster">{participants.map(p=><div key={p.sid||p.identity} className="nexus-roster-person"><ProfileAvatar name={p.name||p.identity} src={avatarFor(p)} className="nexus-roster-avatar"/><div><strong>{p.name||p.identity||'Member'}</strong><p>{p.isLocal?'You':'Connected'}{handRaised(p)?' · Hand raised':''}</p></div>{handRaised(p)&&<Hand className="nexus-roster-hand" size={17} aria-label="Hand raised"/>}</div>)}</div>}
    </aside>}
-   <MeetingDiagnostics room={room} preferredQuality={preferredQuality} preferredFps={cameraPrefs?.callFrameRate} videoPriority={videoPriority} expanded={showDiagnostics} onClose={()=>setShowDiagnostics(false)}/>
+   <MeetingDiagnostics requestedRoute={requestedRoute} transportPolicy={transportPolicy} routeAttempt={routeAttempt} room={room} preferredQuality={preferredQuality} preferredFps={cameraPrefs?.callFrameRate} videoPriority={videoPriority} expanded={showDiagnostics} onClose={()=>setShowDiagnostics(false)}/>
    {raisedCount>0&&<button type="button" className="nexus-hand-summary" onClick={()=>setDrawer(d=>d==='people'?'':'people')}><Hand size={16}/>{raisedCount} {raisedCount===1?'hand':'hands'} raised</button>}
    {shareNotice&&<div className="nexus-media-warning" style={{pointerEvents:"auto"}} role="status">{shareNotice} <button type="button" onClick={()=>setShareNotice("")} aria-label="Dismiss sharing notice">×</button></div>}
    {handError&&<p className="nexus-hand-error" role="alert">{handError}</p>}

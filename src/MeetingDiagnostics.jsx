@@ -12,7 +12,7 @@ const WATCHED=[
  RoomEvent.TrackMuted,RoomEvent.TrackUnmuted,
  RoomEvent.ConnectionStateChanged,RoomEvent.Reconnecting,RoomEvent.Reconnected
 ];
-export default function MeetingDiagnostics({room,expanded=false,onClose,preferredQuality,preferredFps,videoPriority}){
+export default function MeetingDiagnostics({room,expanded=false,onClose,preferredQuality,preferredFps,videoPriority,requestedRoute,transportPolicy,routeAttempt=0}){
  const [snapshot,setSnapshot]=useState(()=>summarizeRoom(room));
  const [errors,setErrors]=useState([]);
  const [videoStats,setVideoStats]=useState({});
@@ -143,6 +143,9 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
      <div className="nexus-drawer-head"><h2>Call health</h2><button type="button" onClick={onClose} aria-label="Close media diagnostics">✕</button></div>
      <div className="space-y-4 overflow-y-auto p-4 text-xs">
        <p>Connection: <strong>{snapshot.connectionState}</strong>. {snapshot.remoteCount} remote participant(s).</p>
+       <p>Requested at join: <strong>{requestedRoute==='relay-only'?'TURN only':requestedRoute==='relay'?'Prefer TURN':'Automatic'}</strong> · Active ICE policy: <strong>{transportPolicy||'all'}</strong> · Recovery attempt: {routeAttempt}</p>
+       {requestedRoute==='relay'&&transportPolicy==='all'&&<p role="status" className="text-amber-300">TURN preference fell back to normal ICE selection. Relay performance has not been verified.</p>}
+       {transportPolicy==='relay'&&latestRoute&&latestRoute.route!=='relay'&&<p role="alert" className="text-amber-300">Relay policy requested but outgoing camera statistics show a non-relay candidate. Do not count this as a successful TURN trial.</p>}
        <p>ICE selected route: <strong>{icePath?.state==='connected'?(icePath.relayed?'TURN relay':icePath.candidateType==='srflx'?'NAT/STUN direct':icePath.candidateType==='host'?'Local/direct':'Peer-reflexive/direct'):'Not established or unavailable'}</strong>{icePath?.protocol&&icePath.state==='connected'?` via ${icePath.protocol.toUpperCase()}`:''}.</p>
        {icePath?.state==='connected'&&!icePath.relayed&&<p className="text-amber-300">Direct media is working for this peer path. Restrictive corporate/mobile networks may still need a reachable TURN/TLS relay on TCP 443.</p>}
        {icePath?.state==='no-selected-pair'&&<p className="text-amber-300">No selected ICE candidate pair in available media stats. Check external media port forwarding or TURN relay access.</p>}
