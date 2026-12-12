@@ -23,6 +23,8 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
  const qualityRef=useRef({});
  const previousTracks=useRef({});
  const latencyRef=useRef({});
+ const routeHistory=useRef([]);
+ const [routeSamples,setRouteSamples]=useState([]);
  useEffect(()=>{
   let live=true;
   let sampling=false;
@@ -87,6 +89,12 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
    const next=Object.fromEntries(results.filter(([key])=>!!key));
    lastFrames.current=Object.fromEntries(results.filter(([,value])=>value).map(([key,value])=>[key,value.frames]));
    setVideoStats(next);
+   const local=participants.find(p=>p.isLocal),v=local&&next[local.sid||local.identity];
+   if(v?.ice?.state==='connected'){
+    const rates=v.quality.map(q=>q.interval?.bitrate).filter(Number.isFinite);
+    const sample={at:new Date().toISOString(),route:v.ice.relayed?'relay':v.ice.candidateType,protocol:v.ice.protocol,relayProtocol:v.ice.relayProtocol??null,estimatedBps:v.availableOutgoingBitrate,videoBps:rates.length?rates.reduce((a,b)=>a+b,0):null,limitations:v.hardware.map(h=>h.limitation),rttMs:v.quality.map(q=>Number.isFinite(q.interval?.rtt)?Math.round(q.interval.rtt*1000):null)};
+    routeHistory.current=[...routeHistory.current.slice(-149),sample];setRouteSamples(routeHistory.current);
+   }
    const health={};
    for(const p of participants){
      if(p.isLocal)continue;
@@ -121,6 +129,9 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
    const timer=setInterval(refresh,3000);
    return ()=>{clearInterval(timer);WATCHED.forEach(event=>room.off(event,refresh));room.off(RoomEvent.TrackSubscriptionFailed,onSubscriptionFailure)};
  },[room,refresh]);
+ const latestRoute=routeSamples.at(-1);
+ const recentRoute=routeSamples.slice(-5);
+ const constrainedRoute=recentRoute.length===5&&recentRoute.every(s=>s.route!=='relay'&&s.route===latestRoute.route&&s.protocol===latestRoute.protocol&&s.limitations.includes('bandwidth')&&Number.isFinite(s.estimatedBps)&&s.estimatedBps<1000000);
  const warning=snapshot.participants.find(p=>!p.isLocal&&p.cameraState!=='video-active'&&p.cameraState!=='camera-off');
  const badConnection=snapshot.connectionState!=='connected';
  const stalled=snapshot.participants.find(p=>!p.isLocal&&['decode-stalled','no-video-packets'].includes(remoteVideoHealth[p.participantKey]?.status));
@@ -135,6 +146,8 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
        <p>ICE selected route: <strong>{icePath?.state==='connected'?(icePath.relayed?'TURN relay':icePath.candidateType==='srflx'?'NAT/STUN direct':icePath.candidateType==='host'?'Local/direct':'Peer-reflexive/direct'):'Not established or unavailable'}</strong>{icePath?.protocol&&icePath.state==='connected'?` via ${icePath.protocol.toUpperCase()}`:''}.</p>
        {icePath?.state==='connected'&&!icePath.relayed&&<p className="text-amber-300">Direct media is working for this peer path. Restrictive corporate/mobile networks may still need a reachable TURN/TLS relay on TCP 443.</p>}
        {icePath?.state==='no-selected-pair'&&<p className="text-amber-300">No selected ICE candidate pair in available media stats. Check external media port forwarding or TURN relay access.</p>}
+       {constrainedRoute&&<p className="text-amber-300">Sustained outgoing bandwidth restriction on direct media. A controlled TURN relay comparison is recommended: save Media network route → Prefer TURN relay in Video settings, then rejoin. Check actual outgoing route before comparing. No automatic disconnect.</p>}
+       <p>Outgoing route history: {routeSamples.length} samples (up to 10 minutes, no IP addresses or credentials).</p>
        {snapshot.participants.map((p,i)=><div key={p.participantKey||i} className="rounded-xl border border-zinc-700 p-3">
          <div className="mb-1 font-semibold">{p.name} {p.isLocal?'(you)':''}</div>
          <p>{explainCameraState(p.cameraState)}</p>
@@ -165,7 +178,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
        </div>)}
        {errors.length>0&&<div className="rounded-lg border border-amber-700 bg-amber-900/30 p-3"><strong>Recent subscription errors</strong>{errors.map((e,i)=><p key={i} className="mt-2 break-words">{e}</p>)}</div>}
        <p className="text-zinc-400">This panel reports actual LiveKit track and video frame counters. A local camera preview does not prove remote media delivery. If the connection never reaches connected, check ICE routing first.</p>
-       <button type="button" className="rounded-lg border border-indigo-500 px-3 py-2 text-indigo-200" onClick={()=>navigator.clipboard?.writeText(JSON.stringify({room:snapshot,videoRtpStats:videoStats,remoteVideoHealth,icePath,subscriptionErrors:errors},null,2)).catch(()=>{})}>Copy safe diagnostic report</button>
+       <button type="button" className="rounded-lg border border-indigo-500 px-3 py-2 text-indigo-200" onClick={()=>navigator.clipboard?.writeText(JSON.stringify({room:snapshot,videoRtpStats:videoStats,remoteVideoHealth,icePath,routeSamples,subscriptionErrors:errors},null,2)).catch(()=>{})}>Copy safe diagnostic report</button>
      </div>
    </div>}
  </>;
