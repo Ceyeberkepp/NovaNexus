@@ -7,7 +7,7 @@ import {Mic,Video,MonitorUp,MessageCircle,Users,MoreVertical,PhoneOff,Disc,X,Gri
 import NeuralVideoEnhancement from './NeuralVideoEnhancement';
 import CameraControl from './CameraControl';
 import MeetingDiagnostics from './MeetingDiagnostics';
-import {selectStage} from './meeting-stage.mjs';
+import {selectStage,localSharePreviewAllowed} from './meeting-stage.mjs';
 import {desiredReceiveTier} from './media-quality.mjs';
 import MobileAudioOutput from './MobileAudioOutput';
 import {profileImage,avatarInitials,workspaceParticipantIds} from './meeting-avatars.mjs';
@@ -155,6 +155,13 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
   const timer=mobile?setInterval(update,5000):null;
   return()=>{disposed=true;if(timer)clearInterval(timer);window.removeEventListener('novanexus:audio-relief',relief);events.forEach(e=>room.off(e,update));room.off(RoomEvent.Reconnected,reconnect);};
  },[room,featured]);
+ const localShare=stage.mode==='screen'&&stage.main?.participant?.isLocal;
+ const shareTrack=localShare?stage.main.publication?.track?.mediaStreamTrack:null;
+ const surface=shareTrack?.getSettings?.().displaySurface;
+ const [previewTrack,setPreviewTrack]=useState(null);
+ const [showShareCameras,setShowShareCameras]=useState(true);
+ const localPreview=localShare&&localSharePreviewAllowed(surface,previewTrack===shareTrack&&!!shareTrack);
+ useEffect(()=>{setPreviewTrack(null)},[shareTrack]);
  const aiTarget=aiEnhance&&stage.mode==='grid'?(stage.filmstrip.find(t=>t.participant.identity===featured&&!t.participant.isLocal&&t.publication&&!t.publication.isMuted)||stage.filmstrip.find(t=>!t.participant.isLocal&&t.publication&&!t.publication.isMuted))?.participant.identity:null;
  const leave=async()=>{try{await room.disconnect()}finally{onEnd?.()}};
  return <div className="nexus-conference-stage" data-lk-theme="default" data-video-enhance={enhanceVideo}>
@@ -163,10 +170,11 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
    <div ref={stageRef} className={'nexus-video-area '+(drawer?'nexus-with-drawer':'')+(fullscreen?' nexus-fullscreen-share':'')}>
      {stage.mode==='screen'&&!stage.main?.participant?.isLocal&&<button type="button" className="nexus-share-fullscreen-button" aria-label={fullscreen?'Exit shared screen fullscreen':'View shared screen fullscreen'} onClick={toggleFullscreen}>{fullscreen?<Minimize2 size={17}/>:<Maximize2 size={17}/>}<span>{fullscreen?'Exit fullscreen':'Fullscreen'}</span></button>}
      {fullscreenError&&<p role="alert" className="nexus-fullscreen-error">{fullscreenError}</p>}
-     <div className="nexus-stage-layout" data-stage-mode={stage.mode} data-participants={stage.filmstrip.length}>
+     <div className="nexus-stage-layout" data-stage-mode={stage.mode} data-share-cameras={showShareCameras} data-participants={stage.filmstrip.length}>
        {stage.mode==='screen'&&<div className="nexus-primary-stage" aria-label="Shared screen in main view">
-         {stage.main?.participant?.isLocal?<div className="nexus-local-share-status" role="status"><span className="nexus-local-share-icon"><MonitorUp size={36}/></span><h2>You are sharing your screen</h2><p>Your screen is visible to meeting participants. Your local preview is hidden to prevent the infinite mirror effect.</p><p className="nexus-local-share-hint">Switch to the application or tab you want to present. Use the existing screen sharing control to stop sharing.</p></div>:stage.main?<ParticipantTile key={`${stage.main.participant?.identity||'participant'}:${stage.main.source}`} trackRef={stage.main}/>:<div className="nexus-stage-empty">Waiting for participants to connect…</div>}
+         {localShare&&!localPreview?<div className="nexus-local-share-status" role="status"><span className="nexus-local-share-icon"><MonitorUp size={36}/></span><h2>You are sharing your screen</h2><p>Your shared content is being sent to meeting participants.</p><p className="nexus-local-share-hint">Switch to the application or tab you want to present. Use the existing screen sharing control to stop sharing.</p>{localSharePreviewAllowed(surface,true)&&<button type="button" className="nexus-share-preview-toggle" onClick={()=>{if(window.confirm('Only preview a different window or tab. Is the shared surface separate from this meeting?'))setPreviewTrack(shareTrack)}}>Show shared-content preview</button>}</div>:stage.main?<ParticipantTile key={`${stage.main.participant?.identity||'participant'}:${stage.main.source}`} trackRef={stage.main}/>:<div className="nexus-stage-empty">Waiting for participants to connect…</div>}
          <div className="nexus-stage-mode-label">Screen sharing</div>
+         <div className="nexus-share-view-controls">{localPreview&&<button type="button" onClick={()=>setPreviewTrack(null)}>Hide preview</button>}<button type="button" aria-pressed={showShareCameras} onClick={()=>setShowShareCameras(v=>!v)}>{showShareCameras?'Hide cameras':'Show cameras'}</button></div>
        </div>}
        {stage.filmstrip.length>0&&<div className={stage.mode==='grid'?'nexus-camera-grid':'nexus-stage-filmstrip'} data-layout={meetingView} aria-label="Participant cameras">
          {stage.filmstrip.map(track=><div className={stage.mode==='grid'?'nexus-camera-grid-tile':'nexus-stage-thumbnail'} key={`${track.participant?.identity||track.participant?.sid||'participant'}:${track.source}`} data-remote-camera={!track.participant.isLocal} data-camera-placeholder={!track.publication} data-featured={featured===track.participant.identity}><ParticipantTile trackRef={track}/>{aiTarget===track.participant.identity&&<NeuralVideoEnhancement enabled={true} muted={!track.publication||track.publication.isMuted}/>}<div className="nexus-camera-portrait"><ProfileAvatar name={track.participant.name||track.participant.identity} src={avatarFor(track.participant)} className="nexus-camera-avatar"/></div>{handRaised(track.participant)&&<span className="nexus-raised-hand" role="status" aria-label="Hand raised"><Hand size={17}/><span>Hand raised</span></span>}</div>)}
