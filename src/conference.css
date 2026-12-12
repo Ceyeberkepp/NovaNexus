@@ -494,3 +494,12 @@
 .nexus-local-share-status h2{font-size:clamp(19px,3vw,28px);font-weight:650;margin:0}
 .nexus-local-share-status p{max-width:440px;font-size:14px;line-height:1.55;color:#d4d4d8;margin:0}
 .nexus-local-share-status .nexus-local-share-hint{font-size:12px;color:#a1a1aa}
+
+/* Presenter and viewer camera strip, independent of the shared content. */
+.nexus-stage-layout[data-stage-mode="screen"][data-share-cameras="true"] .nexus-stage-filmstrip{display:flex!important;flex:0 0 auto;max-height:20%;padding:6px 12px 84px;box-sizing:content-box;justify-content:center;background:#18181b}
+.nexus-stage-layout[data-stage-mode="screen"] .nexus-primary-stage{height:auto;min-height:0;flex:1 1 0}
+.nexus-stage-layout[data-stage-mode="screen"] .nexus-stage-thumbnail{position:relative;overflow:hidden;border-radius:10px;flex-shrink:0}
+.nexus-stage-layout[data-stage-mode="screen"][data-share-cameras="false"] .nexus-stage-filmstrip,.nexus-video-area:fullscreen .nexus-stage-layout[data-stage-mode="screen"] .nexus-stage-filmstrip{display:none!important}
+.nexus-share-view-controls{position:absolute;top:52px;right:12px;z-index:15;display:flex;gap:6px}
+.nexus-share-view-controls button,.nexus-share-preview-toggle{background:#302d3d;color:#fff;border:1px solid #565162;border-radius:10px;padding:9px 12px;font-size:12px;cursor:pointer}
+@media(max-width:800px){.nexus-stage-layout[data-stage-mode="screen"][data-share-cameras="true"] .nexus-stage-filmstrip{padding-bottom:calc(74px + env(safe-area-inset-bottom,0px));max-height:18%}.nexus-share-view-controls{top:44px;right:8px}.nexus-local-share-status{padding:16px}}
