@@ -86,7 +86,7 @@ func (s *Server) guestMeetingTokenAPI(w http.ResponseWriter,r *http.Request) {
 }
 
 // meetingPasswordAPI allows only the meeting owner to change or clear the
-// password. A password is never returned to the browser or stored in plaintext.
+// password. Personal passwords additionally have an encrypted owner-reveal copy.
 func (s *Server) meetingPasswordAPI(w http.ResponseWriter,r *http.Request) {
  if r.Method!="POST"{fail(w,405,"Method not allowed");return}
  u,err:=s.who(r);if err!=nil{fail(w,401,"Sign in required");return}
@@ -102,7 +102,9 @@ func (s *Server) meetingPasswordAPI(w http.ResponseWriter,r *http.Request) {
  if personal&&len(req.Password)<8{fail(w,400,"Personal meetings require a password of at least 8 characters");return}
  stored:=""
  if req.Password!=""{stored=passwordHash(req.Password)}
- _,err=s.db.Exec(r.Context(),"UPDATE meeting_rooms SET guest_password_hash=$1 WHERE room=$2 AND owner_id=$3",stored,req.Room,u.ID)
+ sealed:=""
+ if personal{sealed,err=sealPersonalPassword(req.Room,u.ID,req.Password);if err!=nil{fail(w,503,"Password encryption unavailable");return}}
+ _,err=s.db.Exec(r.Context(),"UPDATE meeting_rooms SET guest_password_hash=$1,personal_password_ciphertext=$2 WHERE room=$3 AND owner_id=$4 AND NOT closed",stored,sealed,req.Room,u.ID)
  if err!=nil{fail(w,503,"Unable to update meeting password");return}
  respond(w,200,map[string]any{"ok":true,"passwordProtected":stored!=""})
 }
