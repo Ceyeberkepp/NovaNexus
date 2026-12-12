@@ -190,6 +190,7 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/admin/branding":s.adminBrandingAPI(w,r)
  case "/api/health":if e:=s.db.Ping(r.Context());e!=nil{fail(w,503,"Database unavailable")}else{respond(w,200,map[string]any{"status":"ok"})}
  case "/api/meetings/create":s.createMeetingAPI(w,r)
+ case "/api/meetings/personal":s.personalMeetingAPI(w,r)
  case "/api/meetings/breakouts":s.breakoutAPI(w,r)
  case "/api/calls":s.callsAPI(w,r)
  case "/api/presence":s.presenceAPI(w,r)
@@ -246,6 +247,8 @@ func migrate(ctx context.Context,db *pgxpool.Pool) error {
   "CREATE INDEX IF NOT EXISTS direct_messages_pair_idx ON direct_messages(sender_id,recipient_id,id DESC)",
   "CREATE TABLE IF NOT EXISTS meeting_rooms (room VARCHAR(8) PRIMARY KEY CHECK(room ~ '^[0-9]{8}$'),owner_id BIGINT NOT NULL REFERENCES users(id),kind TEXT NOT NULL DEFAULT 'normal' CHECK(kind IN ('normal','call')),closed BOOLEAN NOT NULL DEFAULT FALSE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
   "ALTER TABLE meeting_rooms ADD COLUMN IF NOT EXISTS guest_password_hash TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE meeting_rooms ADD COLUMN IF NOT EXISTS personal BOOLEAN NOT NULL DEFAULT FALSE",
+  "CREATE UNIQUE INDEX IF NOT EXISTS meeting_personal_owner_unique ON meeting_rooms(owner_id) WHERE personal",
   "CREATE TABLE IF NOT EXISTS meeting_waiting_requests (id TEXT PRIMARY KEY,room VARCHAR(8) NOT NULL REFERENCES meeting_rooms(room) ON DELETE CASCADE,secret_hash TEXT NOT NULL UNIQUE,user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,password_version TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','admitted','denied','cancelled')),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),expires_at TIMESTAMPTZ NOT NULL)",
   "CREATE INDEX IF NOT EXISTS meeting_waiting_room_idx ON meeting_waiting_requests(room,state,expires_at)",
   "CREATE TABLE IF NOT EXISTS group_meeting_policies (group_id BIGINT PRIMARY KEY REFERENCES workspace_groups(id) ON DELETE CASCADE,duration_minutes INT CHECK(duration_minutes BETWEEN 0 AND 10080),participant_cap INT CHECK(participant_cap BETWEEN 0 AND 1000),expires_at TIMESTAMPTZ)",

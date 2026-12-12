@@ -95,10 +95,11 @@ func (s *Server) meetingPasswordAPI(w http.ResponseWriter,r *http.Request) {
  if asJSON(r,&req)!=nil||!eightDigitRoom.MatchString(req.Room)||len(req.Password)>128||(len(req.Password)>0&&len(req.Password)<6){
   fail(w,400,"Meeting password must be empty or 6–128 characters");return
  }
- var kind string
- if s.db.QueryRow(r.Context(),"SELECT kind FROM meeting_rooms WHERE room=$1 AND owner_id=$2 AND closed=FALSE",req.Room,u.ID).Scan(&kind)!=nil||kind!="normal" {
+ var kind string;var personal bool
+ if s.db.QueryRow(r.Context(),"SELECT kind,personal FROM meeting_rooms WHERE room=$1 AND owner_id=$2 AND closed=FALSE",req.Room,u.ID).Scan(&kind,&personal)!=nil||kind!="normal" {
   fail(w,403,"Only the meeting host can change this password");return
  }
+ if personal&&len(req.Password)<8{fail(w,400,"Personal meetings require a password of at least 8 characters");return}
  stored:=""
  if req.Password!=""{stored=passwordHash(req.Password)}
  _,err=s.db.Exec(r.Context(),"UPDATE meeting_rooms SET guest_password_hash=$1 WHERE room=$2 AND owner_id=$3",stored,req.Room,u.ID)

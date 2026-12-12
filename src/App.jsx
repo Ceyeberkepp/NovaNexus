@@ -1,3 +1,4 @@
+import PersonalMeeting from './PersonalMeeting';
 import React, { useState, useEffect, useRef } from 'react';
 import MeetingRoom from './MeetingRoom';
 import {liveKitSignalingOrigin} from './meeting-origin.mjs';
@@ -2159,6 +2160,7 @@ function App() {
                             </div>
                         </div>
 
+                        <PersonalMeeting startMeeting={startMeeting}/>
                         {/* Recent Activity Section */}
                         <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-sm overflow-hidden">
                             <div className="p-8 border-b border-slate-50">
