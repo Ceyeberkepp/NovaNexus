@@ -1,3 +1,4 @@
+import {T,LanguageSelect} from './LocaleProvider';
 import React,{useEffect,useRef,useState} from 'react';
 import {Video,ShieldCheck,Users,Clock,ChevronDown,ChevronUp} from 'lucide-react';
 import {avatarInitials,profileImage} from './meeting-avatars.mjs';
@@ -6,7 +7,7 @@ export function WaitingRoom({roomId,user,rejected,error,onLeave}){
  const [failed,setFailed]=useState(false);
  const image=profileImage(user?.avatar);
  return <main className="nexus-waiting-page">
-  <header className="nexus-waiting-header"><span><Video size={20}/></span><strong>NovaNexus</strong><small>Meetings</small></header>
+  <header className="nexus-waiting-header"><span><Video size={20}/></span><strong>NovaNexus</strong><small><T>Meetings</T></small></header>
   <section className="nexus-waiting-card">
    <div className="nexus-waiting-avatar">{image&&!failed?<img src={image} alt="" onError={()=>setFailed(true)}/>:avatarInitials(user?.name||'Guest')}</div>
    <div className="nexus-waiting-label"><ShieldCheck size={16}/> Protected meeting</div>

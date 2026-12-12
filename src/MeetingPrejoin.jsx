@@ -1,3 +1,4 @@
+import {T,LanguageSelect} from './LocaleProvider';
 import React,{useEffect,useRef,useState} from 'react';
 import {Camera,CameraOff,Mic,MicOff,Volume2,Settings,ArrowLeft,Link2,ChevronDown,Video} from 'lucide-react';
 import {cameraProfile} from './media-quality.mjs';
@@ -55,7 +56,7 @@ export default function MeetingPrejoin({user,roomId,prefs,onPrefsChange,loading,
   return <label className="nexus-prejoin-device"><Icon size={17}/><select aria-label={label} value={prefs[field]||''} onChange={e=>change(field,e.target.value)} disabled={loading||(kind==='audiooutput'&&!canOutput)}><option value="">{label}: default</option>{list.filter(d=>d.deviceId!=='default').map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label||label+' '+(i+1)}</option>)}</select><ChevronDown size={13}/></label>;
  }
  return <main className="nexus-prejoin">
-  <header className="nexus-prejoin-header"><button type="button" onClick={back} className="nexus-prejoin-back"><ArrowLeft size={18}/> Back</button><div className="nexus-prejoin-brand"><span><Video size={19}/></span> NovaNexus <small>Meetings</small></div><button type="button" onClick={settings} className="nexus-prejoin-back" aria-label="Meeting settings"><Settings size={19}/></button></header>
+  <header className="nexus-prejoin-header"><button type="button" onClick={back} className="nexus-prejoin-back"><ArrowLeft size={18}/> <T>Back</T></button><div className="nexus-prejoin-brand"><span><Video size={19}/></span> NovaNexus <small><T>Meetings</T></small></div><button type="button" onClick={settings} className="nexus-prejoin-back" aria-label="Meeting settings"><Settings size={19}/></button></header>
   <div className="nexus-prejoin-grid">
    <section className="nexus-prejoin-media" aria-label="Camera and audio preview">
     <div className="nexus-prejoin-preview">
@@ -71,14 +72,14 @@ export default function MeetingPrejoin({user,roomId,prefs,onPrefsChange,loading,
     <p className="nexus-prejoin-note">{notice||(!canOutput?'Speaker selection is managed by your browser or device.':'Your preview is private until you join.')}</p>
    </section>
    <section className="nexus-prejoin-join">
-    <span className="nexus-prejoin-eyebrow">Meeting lobby</span>
-    <h1>Ready when you are.</h1><p>Meeting <strong>{roomId}</strong></p>
+    <span className="nexus-prejoin-eyebrow"><T>Meeting lobby</T></span>
+    <h1><T>Ready when you are.</T></h1><p>Meeting <strong>{roomId}</strong></p>
     <div className="nexus-prejoin-summary">{preview&&captureLabel&&<span>Camera: {captureLabel}</span>}<span>{prefs.callMicEnabled===false?'Microphone muted':'Microphone on'}</span><span>{prefs.callCamEnabled===false?'Camera off':'Camera on'}</span></div>
     {reconnecting&&<p role="status" className="nexus-prejoin-alert">Reconnecting to your meeting…</p>}
     {error&&<p role="alert" className="nexus-prejoin-alert">{error}</p>}
     {passwordField}
     <button type="button" onClick={join} disabled={loading||reconnecting} className="nexus-prejoin-primary">{loading?'Connecting…':'Join meeting'}</button>
-    <button type="button" onClick={onCopy} className="nexus-prejoin-secondary" title={shareUrl}><Link2 size={17}/> Copy invitation link</button>
+    <button type="button" onClick={onCopy} className="nexus-prejoin-secondary" title={shareUrl}><Link2 size={17}/> <T>Copy invitation link</T></button>
     {copyFeedback&&<p role="status" className="nexus-prejoin-note">{copyFeedback}</p>}
     {children&&<button type="button" className="nexus-prejoin-advanced" aria-expanded={advanced} onClick={()=>setAdvanced(v=>!v)}>Meeting details <ChevronDown size={17}/></button>}
     {advanced&&<div className="nexus-prejoin-details">{children}</div>}

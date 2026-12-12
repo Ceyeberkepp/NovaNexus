@@ -1,3 +1,4 @@
+import {T,LanguageSelect} from './LocaleProvider';
 import {videoLatencyCounters,videoLatencyInterval,videoLatencyStep} from './video-latency.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import RemoteVideoPlaybackRecovery from './RemoteVideoPlaybackRecovery';
@@ -241,7 +242,7 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
      <button aria-label="Meeting chat" aria-pressed={drawer==='chat'} className={'nexus-meeting-control nexus-dock-secondary '+(drawer==='chat'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='chat'?'':'chat')}><MessageCircle size={19}/></button>
      <button aria-label="Participants" aria-pressed={drawer==='people'} className={'nexus-meeting-control nexus-dock-secondary '+(drawer==='people'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='people'?'':'people')}><Users size={19}/></button>
      <button aria-label="More meeting options" className="nexus-meeting-control nexus-dock-more" onClick={()=>window.dispatchEvent(new Event('novanexus:meeting-more'))}><MoreVertical size={19}/></button>
-     </div><button aria-label="End meeting" title="End meeting" onClick={leave} className="nexus-end-call"><PhoneOff size={19}/><span>Leave</span></button>
+     </div><button aria-label="End meeting" title="End meeting" onClick={leave} className="nexus-end-call"><PhoneOff size={19}/><span><T>Leave</T></span></button>
    </footer>
  </div>;
 }
