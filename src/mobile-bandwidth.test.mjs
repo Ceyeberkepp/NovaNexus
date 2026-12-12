@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bandwidthStep,uplinkSample,useSharedPeerConnection,captureTier} from './mobile-bandwidth.mjs';
+import {bandwidthStep,uplinkSample,useSharedPeerConnection,captureTier,captureReliefStep} from './mobile-bandwidth.mjs';
 test('sustained congestion downshifts, sustained recovery upgrades',()=>{
  let s=null;for(let i=0;i<3;i++)s=bandwidthStep(s,{bps:500000,limited:true,rtt:.1});assert.equal(s.height,720);
  for(let i=0;i<3;i++)s=bandwidthStep(s,{bps:500000,limited:true,rtt:.1});assert.equal(s.height,360);
@@ -20,3 +20,6 @@ test('recovery does not require full-HD headroom before leaving low capture',()=
 
 test('CPU limitation never triggers a bandwidth upgrade',()=>{let s={height:360,bad:0,good:0};for(let i=0;i<12;i++)s=bandwidthStep(s,{bps:4000000,limited:false,limitation:'cpu',rtt:.03});assert.equal(s.height,360);});
 test('actual camera capture tier handles portrait and unsupported dimensions',()=>{assert.equal(captureTier({width:540,height:960}),720);assert.equal(captureTier({width:1080,height:1920}),1080);assert.equal(captureTier({}),null);});
+
+test('network limitation never reduces physical camera capture',()=>{let state=null;for(let i=0;i<30;i++){const r=captureReliefStep(state,{limitation:'bandwidth',bps:550000,rtt:.052},i*5000);assert.equal(r.action,null);state=r.state;}});
+test('CPU relief expires even if feedback disappears',()=>{let state=null;for(let i=0;i<3;i++){const r=captureReliefStep(state,{limitation:'cpu',rtt:.05},i*5000);state=r.state;if(i===2)assert.equal(r.action,'relieve');}const r=captureReliefStep(state,null,40000);assert.equal(r.action,'restore');assert.equal(captureReliefStep(r.state,{limitation:'cpu',rtt:.05},45000).action,null);});
