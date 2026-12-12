@@ -14,6 +14,27 @@ import {profileImage,avatarInitials,workspaceParticipantIds} from './meeting-ava
 import './conference.css';
 
 // All participant tiles come from authenticated LiveKit tracks, never demo state.
+// Preview is local-only. Never alter capture, publication or subscription settings.
+function PresenterPreview({trackRef}){
+ const media=trackRef?.publication?.track?.mediaStreamTrack;
+ const [surface,setSurface]=useState('');
+ const [choice,setChoice]=useState(null);
+ const [focused,setFocused]=useState(()=>document.hasFocus()&&document.visibilityState==='visible');
+ useEffect(()=>{
+  const update=()=>{setSurface(media?.getSettings?.().displaySurface||'');setFocused(document.hasFocus()&&document.visibilityState==='visible');};
+  update();setChoice(null);
+  window.addEventListener('focus',update);window.addEventListener('blur',update);document.addEventListener('visibilitychange',update);
+  return()=>{window.removeEventListener('focus',update);window.removeEventListener('blur',update);document.removeEventListener('visibilitychange',update);};
+ },[media]);
+ // Browsers cannot reliably identify the captured tab/window or monitor. Ask
+ // the presenter to confirm it excludes Nexus before mounting a live preview.
+ const preview=choice===media&&!!media&&focused;
+ return <div className="nexus-presenter-preview">
+  {preview?<ParticipantTile trackRef={trackRef}/>:<div className="nexus-local-share-status" role="status"><span className="nexus-local-share-icon"><MonitorUp size={36}/></span><h2>You are sharing your screen</h2><p>{surface==='monitor'?'For a mirror-free preview, move Nexus to a different monitor from the one being shared.':'For a mirror-free preview, share a different application window or browser tab, not Nexus itself.'}</p><p className="nexus-local-share-hint">Your published screen remains visible to meeting participants.</p><button type="button" onClick={()=>setChoice(media)} disabled={!media}>Show preview — Nexus is outside the shared area</button></div>}
+  {preview&&<button type="button" className="nexus-presenter-hide" onClick={()=>setChoice(null)}>Hide preview</button>}
+ </div>;
+}
+
 function ProfileAvatar({name,src,className}){
  const image=profileImage(src);
  const [failed,setFailed]=useState('');
@@ -165,7 +186,7 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
      {fullscreenError&&<p role="alert" className="nexus-fullscreen-error">{fullscreenError}</p>}
      <div className="nexus-stage-layout" data-stage-mode={stage.mode} data-participants={stage.filmstrip.length}>
        {stage.mode==='screen'&&<div className="nexus-primary-stage" aria-label="Shared screen in main view">
-         {stage.main?.participant?.isLocal?<div className="nexus-local-share-status" role="status"><span className="nexus-local-share-icon"><MonitorUp size={36}/></span><h2>You are sharing your screen</h2><p>Your screen is visible to meeting participants. Your local preview is hidden to prevent the infinite mirror effect.</p><p className="nexus-local-share-hint">Switch to the application or tab you want to present. Use the existing screen sharing control to stop sharing.</p></div>:stage.main?<ParticipantTile key={`${stage.main.participant?.identity||'participant'}:${stage.main.source}`} trackRef={stage.main}/>:<div className="nexus-stage-empty">Waiting for participants to connect…</div>}
+         {stage.main?.participant?.isLocal?<PresenterPreview key={stage.main.publication?.trackSid||'local-share'} trackRef={stage.main}/>:stage.main?<ParticipantTile key={`${stage.main.participant?.identity||'participant'}:${stage.main.source}`} trackRef={stage.main}/>:<div className="nexus-stage-empty">Waiting for participants to connect…</div>}
          <div className="nexus-stage-mode-label">Screen sharing</div>
        </div>}
        {stage.filmstrip.length>0&&<div className={stage.mode==='grid'?'nexus-camera-grid':'nexus-stage-filmstrip'} data-layout={meetingView} aria-label="Participant cameras">
