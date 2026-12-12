@@ -476,3 +476,13 @@
  .nexus-meeting-options{position:fixed;inset-inline:max(8px,env(safe-area-inset-left,0px)) max(8px,env(safe-area-inset-right,0px));width:auto;max-width:480px;margin-inline:auto;translate:none!important;transform:none!important;box-sizing:border-box}
  .nexus-meeting-options>div{width:100%;box-sizing:border-box;min-width:0}
 }
+
+/* Single viewport-owned menu. Portal avoids transformed meeting ancestors;
+   no translate utilities or negative offsets at any screen width. */
+.nexus-options-viewport.nexus-meeting-options{position:fixed!important;left:0!important;right:0!important;top:auto!important;bottom:calc(76px + env(safe-area-inset-bottom,0px));width:100%!important;max-width:none!important;margin:0!important;transform:none!important;translate:none!important;display:flex;align-items:center;justify-content:flex-end;flex-direction:column;padding-inline:max(12px,env(safe-area-inset-left,0px)) max(12px,env(safe-area-inset-right,0px));box-sizing:border-box;z-index:100;pointer-events:none}
+.nexus-options-viewport.nexus-meeting-options>div{width:min(380px,100%);max-width:100%;max-height:60dvh;min-width:0;box-sizing:border-box;pointer-events:auto;overflow-y:auto;margin-inline:auto}
+@media(max-width:800px), (max-width:1100px) and (orientation:landscape) and (pointer:coarse){
+ .nexus-options-viewport.nexus-meeting-options{bottom:calc(82px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 102px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+ .nexus-options-viewport.nexus-meeting-options>div{width:min(480px,100%);max-height:inherit;margin-bottom:0}
+}
+@media(max-width:1100px) and (orientation:landscape) and (pointer:coarse){.nexus-options-viewport.nexus-meeting-options{bottom:calc(59px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 76px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}}

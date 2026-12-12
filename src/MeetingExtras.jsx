@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {useRoomContext,useLocalParticipant} from '@livekit/components-react';
 import {RoomEvent} from 'livekit-client';
 import {Disc,Square,Users,Cast,Monitor,MoreVertical,Settings,Link2,DoorOpen,Plus,Trash2,ArrowLeft,Activity,Grid2X2,Pencil,ShieldCheck,Hand,MessageCircle} from 'lucide-react';
@@ -137,7 +138,7 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
   catch{setNotice('Copy this meeting link: '+(shareUrl||window.location.origin+'/'+roomId))}
  }
 
- return <div className="nexus-meeting-options fixed left-1/2 z-[100] w-[min(380px,92vw)] -translate-x-1/2 text-white text-xs">
+ return expanded?createPortal(<div className="nexus-meeting-options nexus-options-viewport text-white text-xs">
   {expanded&&<div role="dialog" aria-label="Meeting options" className="mb-3 max-h-[60dvh] overflow-y-auto rounded-2xl border border-zinc-600 bg-zinc-900/95 p-5 space-y-4 shadow-2xl backdrop-blur">
    <div className="flex items-center justify-between"><h3 className="text-sm font-black text-white">Meeting options</h3><button type="button" aria-label="Close meeting options" onClick={()=>setExpanded(false)} className="p-2">✕</button></div>
    <p className="text-[11px] text-zinc-400">Meeting {roomId} · {participants} of {maxParticipants} participants</p>
@@ -182,5 +183,5 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
    {notice&&<p role="status" className="text-amber-200 break-words">{notice}</p>}
   </div>}
 
- </div>;
+ </div>,document.body):null;
 }
