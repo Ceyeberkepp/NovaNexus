@@ -1,0 +1,49 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {Camera,Mic,ShieldCheck} from 'lucide-react';
+
+// A permission grant is not a decision to publish media. Preserve the user's
+// existing camera/microphone join preferences; stop all test tracks immediately.
+export default function MeetingPermissionPrompt({audioOnly=false,onContinue,onCancel}){
+ const [checking,setChecking]=useState(true),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+ const live=useRef(true),started=useRef(false),continueRef=useRef(onContinue);
+ continueRef.current=onContinue;
+ useEffect(()=>{
+  live.current=true;let current=true;
+  async function check(){
+   try{
+    const names=audioOnly?['microphone']:['camera','microphone'];
+    const permissions=await Promise.all(names.map(name=>navigator.permissions.query({name})));
+    if(current&&permissions.every(p=>p.state==='granted')){continueRef.current();return;}
+   }catch{/* Safari and other unsupported permission queries: show consent dialog. */}
+   if(current)setChecking(false);
+  }
+  void check();return()=>{current=false;live.current=false;};
+ },[audioOnly]);
+ async function request(){
+  if(started.current)return;started.current=true;setBusy(true);setNotice('');
+  try{
+   if(!navigator.mediaDevices?.getUserMedia)throw new Error('unsupported');
+   const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:!audioOnly});
+   stream.getTracks().forEach(t=>t.stop());
+   if(live.current)continueRef.current();
+  }catch(e){
+   if(live.current)setNotice(e.name==='NotAllowedError'||e.name==='SecurityError'?'Access was not granted. Open your browser site settings, allow camera and microphone, then retry. You can also continue without granting access.': 'Camera or microphone access is unavailable. Check your connected devices and browser settings, or continue without granting access.');
+  }finally{started.current=false;if(live.current)setBusy(false);}
+ }
+ return <main className="nexus-waiting-page"><section className="nexus-waiting-card" role="dialog" aria-modal="true" aria-labelledby="nexus-permission-title">
+  <div className="nexus-waiting-label">NovaNexus Meetings</div>
+  <div style={{display:'flex',justifyContent:'center',gap:16,margin:'12px 0'}}><ShieldCheck size={32}/></div>
+  <h1 id="nexus-permission-title">Allow meeting permissions</h1>
+  {checking?<p role="status">Checking browser permissions…</p>:<>
+   <p>Allow access to your {audioOnly?'microphone':'camera and microphone'} so you can participate in the meeting. Your browser may ask you to confirm.</p>
+   <div style={{display:'flex',justifyContent:'center',gap:20,margin:'16px 0'}}>
+    {!audioOnly&&<span><Camera size={22}/> Camera</span>}<span><Mic size={22}/> Microphone</span>
+   </div>
+   <p className="text-sm">Granting access does not turn on your camera or microphone in the meeting. Your existing join preferences stay unchanged.</p>
+   {notice&&<p role="alert">{notice}</p>}
+   <button type="button" disabled={busy} onClick={request}>{busy?'Waiting for browser permission…':'Allow all permissions'}</button>
+   <button type="button" disabled={busy} onClick={()=>continueRef.current(false)}>Continue without granting access</button>
+  </>}
+  <button type="button" onClick={onCancel}>Cancel</button>
+ </section></main>;
+}

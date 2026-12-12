@@ -12,6 +12,7 @@ import {chooseNimePolicy,readNimeHint} from './nime-route.mjs';
 import {liveKitSignalingOrigin} from './meeting-origin.mjs';
 import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,meetingTransportPolicy} from './meeting-reconnect.mjs';
 import VideoSettings from './VideoSettings';
+import MeetingPermissionPrompt from './MeetingPermissionPrompt';
 import MeetingExtras from './MeetingExtras';
 import {readChatPreferences} from './ChatPreferences';
 import {mobileCameraDevice} from './media-quality.mjs';
@@ -22,6 +23,7 @@ import '@livekit/components-styles';
 // The built-in conference controls provide microphone, camera, screen sharing,
 // active-speaker layouts, in-room chat and a real leave button.
 export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=false,audioOnly=false,initialConnection=null}) {
+  const [permissionReady,setPermissionReady]=useState(hostStart);
   const [maxParticipants,setMaxParticipants] = useState(1000);
   const preferenceId=initialConnection?.guest?0:(user?.id||0);
   const [prefs,setPrefs] = useState(()=>{const saved=readChatPreferences(preferenceId);return initialConnection?.guest&&autoJoin?{...saved,callCamEnabled:false,callMicEnabled:false}:saved;});
@@ -64,7 +66,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
   const [connection,setConnection] = useState(()=>initialConnection?.guest?null:initialConnection?{...initialConnection,requestedRoute:prefs.callMediaRoute||'auto',transportPolicy:routePolicy(0)}:null);
   // Freeze the room's creation settings for the lifetime of this token. The
   // active camera toolbar receives current options independently of the room.
-  const initialMedia=useMemo(()=>({options:{singlePeerConnection:useSharedPeerConnection(prefs.callPeerConnectionMode,mobileCameraDevice()),dynacast:camera.dynacast,videoCaptureDefaults:camera.capture,publishDefaults:camera.publish},audio:audioOnly?true:prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})},video:audioOnly||prefs.callCamEnabled===false?false:camera.capture}),[connection?.token]);
+  const initialMedia=useMemo(()=>({options:{singlePeerConnection:useSharedPeerConnection(prefs.callPeerConnectionMode,mobileCameraDevice()),dynacast:camera.dynacast,videoCaptureDefaults:camera.capture,publishDefaults:camera.publish},audio:prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})},video:audioOnly||prefs.callCamEnabled===false?false:camera.capture}),[connection?.token,permissionReady]);
   const [error,setError] = useState('');
   const [loading,setLoading] = useState(false);
   const [ended,setEnded] = useState(false);
@@ -190,8 +192,9 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
     recoveryPendingRef.current=false;
     try{await join(id,true);}finally{switchingRef.current=false;}
   }
-  useEffect(()=>{if(!autoJoin||autostartedRef.current||!/^[0-9]{8}$/.test(roomId))return;const timer=setTimeout(()=>{if(!activeRoomRef.current)return;autostartedRef.current=true;void join(0,true)},0);return()=>clearTimeout(timer);},[autoJoin,roomId]);
+  useEffect(()=>{if(!permissionReady||!autoJoin||autostartedRef.current||!/^[0-9]{8}$/.test(roomId))return;const timer=setTimeout(()=>{if(!activeRoomRef.current)return;autostartedRef.current=true;void join(0,true)},0);return()=>clearTimeout(timer);},[autoJoin,roomId,permissionReady]);
 
+  if(!permissionReady&&!ended)return <MeetingPermissionPrompt audioOnly={audioOnly} onContinue={granted=>{if(granted===false)setPrefs(p=>({...p,callCamEnabled:false,callMicEnabled:false}));setPermissionReady(true);}} onCancel={leave}/>;
   if(connection&&!ended)return <div className="nexus-meeting-shell bg-zinc-950 text-white relative" data-lk-theme="default">
     <LiveKitRoom
       // A fresh token must create a fresh Room instance after an ICE failure.
