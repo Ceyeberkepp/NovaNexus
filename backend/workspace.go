@@ -71,7 +71,15 @@ func (s *Server) calendarAPI(w http.ResponseWriter,r *http.Request){
   if rows.Err()!=nil{fail(w,500,"Calendar unavailable");return}
   respond(w,200,map[string]any{"events":items});return
  }
- if r.Method!="POST"{fail(w,405,"Method not allowed");return}
+ if r.Method=="DELETE"{
+  id,err:=strconv.ParseInt(r.URL.Query().Get("id"),10,64)
+  if err!=nil||id<=0{fail(w,400,"Invalid event ID");return}
+  result,err:=s.db.Exec(r.Context(),"DELETE FROM calendar_events WHERE id=$1 AND owner_id=$2",id,u.ID)
+  if err!=nil{fail(w,500,"Unable to delete event");return}
+  if result.RowsAffected()!=1{fail(w,404,"Event not found");return}
+  respond(w,200,map[string]any{"ok":true});return
+ }
+ if r.Method!="POST"&&r.Method!="PUT"{fail(w,405,"Method not allowed");return}
  var c struct{Title,Date,Time string;Duration int}
  if e=json.NewDecoder(http.MaxBytesReader(w,r.Body,16384)).Decode(&c);e!=nil{fail(w,400,"Invalid event");return}
  c.Title=strings.TrimSpace(c.Title)
@@ -81,7 +89,17 @@ func (s *Server) calendarAPI(w http.ResponseWriter,r *http.Request){
  if c.Duration==0{c.Duration=60}
  if c.Duration<15||c.Duration>1440{fail(w,400,"Invalid duration");return}
  var id int64
- e=s.db.QueryRow(r.Context(),"INSERT INTO calendar_events(owner_id,title,event_date,event_time,duration_minutes) VALUES($1,$2,$3,$4,$5) RETURNING id",u.ID,c.Title,c.Date,c.Time,c.Duration).Scan(&id)
- if e!=nil{fail(w,500,"Unable to save event");return}
- respond(w,201,map[string]any{"event":map[string]any{"id":id,"title":c.Title,"date":c.Date,"time":c.Time,"duration":c.Duration,"attendees":[]string{},"link":"","type":"work"}})
+ status:=201
+ if r.Method=="PUT"{
+  id,e=strconv.ParseInt(r.URL.Query().Get("id"),10,64)
+  if e!=nil||id<=0{fail(w,400,"Invalid event ID");return}
+  result,err:=s.db.Exec(r.Context(),"UPDATE calendar_events SET title=$1,event_date=$2,event_time=$3,duration_minutes=$4 WHERE id=$5 AND owner_id=$6",c.Title,c.Date,c.Time,c.Duration,id,u.ID)
+  if err!=nil{fail(w,500,"Unable to update event");return}
+  if result.RowsAffected()!=1{fail(w,404,"Event not found");return}
+  status=200
+ }else{
+  e=s.db.QueryRow(r.Context(),"INSERT INTO calendar_events(owner_id,title,event_date,event_time,duration_minutes) VALUES($1,$2,$3,$4,$5) RETURNING id",u.ID,c.Title,c.Date,c.Time,c.Duration).Scan(&id)
+  if e!=nil{fail(w,500,"Unable to save event");return}
+ }
+ respond(w,status,map[string]any{"event":map[string]any{"id":id,"title":c.Title,"date":c.Date,"time":c.Time,"duration":c.Duration,"attendees":[]string{},"link":"","type":"work"}})
 }
