@@ -138,8 +138,9 @@ export function videoTransportPair(report,direction='outbound-rtp'){
  const streams=[...entries.values()].filter(s=>s.type===direction&&(s.kind||s.mediaType)==='video'&&s.active!==false&&!s.isRemote);
  if(!streams.length)return null;
  const ids=new Set(streams.map(s=>s.transportId).filter(Boolean));
- const pairs=[...ids].map(id=>entries.get(entries.get(id)?.selectedCandidatePairId)).filter(p=>p?.type==='candidate-pair'&&p.state==='succeeded');
- if(pairs.length&&pairs.every(p=>p===pairs[0]))return pairs[0];
+ const pairs=[...ids].map(id=>entries.get(entries.get(id)?.selectedCandidatePairId));
+ // Partial transport evidence must not be mistaken for a shared route.
+ if(pairs.length&&streams.every(s=>s.transportId)&&pairs.every(p=>p?.type==='candidate-pair'&&p.state==='succeeded'&&p===pairs[0]))return pairs[0];
  if(ids.size)return null;
  const selected=[...entries.values()].filter(s=>s.type==='candidate-pair'&&s.state==='succeeded'&&(s.nominated||s.selected));
  return selected.length===1?selected[0]:null;
