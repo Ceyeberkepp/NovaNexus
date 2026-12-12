@@ -248,6 +248,7 @@ func migrate(ctx context.Context,db *pgxpool.Pool) error {
   "CREATE TABLE IF NOT EXISTS meeting_rooms (room VARCHAR(8) PRIMARY KEY CHECK(room ~ '^[0-9]{8}$'),owner_id BIGINT NOT NULL REFERENCES users(id),kind TEXT NOT NULL DEFAULT 'normal' CHECK(kind IN ('normal','call')),closed BOOLEAN NOT NULL DEFAULT FALSE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
   "ALTER TABLE meeting_rooms ADD COLUMN IF NOT EXISTS guest_password_hash TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE meeting_rooms ADD COLUMN IF NOT EXISTS personal BOOLEAN NOT NULL DEFAULT FALSE",
+  "ALTER TABLE meeting_rooms ADD COLUMN IF NOT EXISTS personal_password_ciphertext TEXT NOT NULL DEFAULT ''",
   "CREATE UNIQUE INDEX IF NOT EXISTS meeting_personal_owner_unique ON meeting_rooms(owner_id) WHERE personal",
   "CREATE TABLE IF NOT EXISTS meeting_waiting_requests (id TEXT PRIMARY KEY,room VARCHAR(8) NOT NULL REFERENCES meeting_rooms(room) ON DELETE CASCADE,secret_hash TEXT NOT NULL UNIQUE,user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,password_version TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','admitted','denied','cancelled')),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),expires_at TIMESTAMPTZ NOT NULL)",
   "CREATE INDEX IF NOT EXISTS meeting_waiting_room_idx ON meeting_waiting_requests(room,state,expires_at)",
