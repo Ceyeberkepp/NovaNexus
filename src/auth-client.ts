@@ -67,3 +67,10 @@ export function getCalendarEvents(): Promise<{events: CalendarEvent[]}> {
 export function postCalendarEvent(event: {title:string;date:string;time:string;duration:number}): Promise<{event: CalendarEvent}> {
   return apiRequest('/api/calendar',{method:'POST',body:JSON.stringify(event)});
 }
+
+export function updateCalendarEvent(id: number, event: {title:string;date:string;time:string;duration:number}): Promise<{event: CalendarEvent}> {
+  return apiRequest('/api/calendar?id='+encodeURIComponent(String(id)),{method:'PUT',body:JSON.stringify(event)});
+}
+export function deleteCalendarEvent(id: number): Promise<{ok:boolean}> {
+  return apiRequest('/api/calendar?id='+encodeURIComponent(String(id)),{method:'DELETE',body:'{}'});
+}

@@ -111,14 +111,17 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
  },[room]);
  const stage=selectStage(tracks,activeSpeakers,Track.Source.ScreenShare,Track.Source.Camera);
  const featured=meetingView==='speaker'?(activeSpeakers.find(p=>stage.filmstrip.some(t=>t.participant.identity===p.identity))?.identity||stage.filmstrip.find(t=>!t.participant.isLocal)?.participant.identity||stage.filmstrip[0]?.participant.identity):null;
+ const audioReliefRef=useRef(false);
  // LiveKit remains authoritative for congestion control. A short, bounded
  // receiver ceiling trial addresses sustained measured playout buffering.
  useEffect(()=>{
   const requested=new Map(),history=new Map();
-  let disposed=false,busy=false;
+  let disposed=false,busy=false,pending=false;
+  let audioRelief=audioReliefRef.current;
   const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const update=async()=>{
-   if(disposed||busy||room.state!=='connected'||document.visibilityState!=='visible')return;
+   if(disposed||room.state!=='connected'||document.visibilityState!=='visible')return;
+   if(busy){pending=true;return;}
    busy=true;
    try{
     const active=new Set();
@@ -136,19 +139,21 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
       const state=videoLatencyStep(same?previous.state:null,same?videoLatencyInterval(previous.counters,counters):null,Date.now(),cap);
       history.set(pub,{track,counters,state});tier=state.tier;
      }
-     const quality=tier===2?VideoQuality.HIGH:VideoQuality.MEDIUM;
+     const quality=tier===2&&!audioRelief?VideoQuality.HIGH:VideoQuality.MEDIUM;
      if(requested.get(pub)?.track===track&&requested.get(pub)?.quality===quality)continue;
      try{pub.setVideoQuality(quality);requested.set(pub,{track,quality});}catch{}
     }
     for(const pub of requested.keys())if(!active.has(pub))requested.delete(pub);
     for(const pub of history.keys())if(!active.has(pub))history.delete(pub);
-   }finally{busy=false;}
+   }finally{busy=false;if(pending&&!disposed){pending=false;void update();}}
   };
+  const relief=e=>{audioRelief=e.detail===true;audioReliefRef.current=audioRelief;void update();};
+  window.addEventListener('novanexus:audio-relief',relief);
   const reconnect=()=>{requested.clear();history.clear();void update();};
   const events=[RoomEvent.TrackSubscribed,RoomEvent.TrackUnsubscribed,RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected];
   events.forEach(e=>room.on(e,update));room.on(RoomEvent.Reconnected,reconnect);void update();
   const timer=mobile?setInterval(update,5000):null;
-  return()=>{disposed=true;if(timer)clearInterval(timer);events.forEach(e=>room.off(e,update));room.off(RoomEvent.Reconnected,reconnect);};
+  return()=>{disposed=true;if(timer)clearInterval(timer);window.removeEventListener('novanexus:audio-relief',relief);events.forEach(e=>room.off(e,update));room.off(RoomEvent.Reconnected,reconnect);};
  },[room,featured]);
  const aiTarget=aiEnhance&&stage.mode==='grid'?(stage.filmstrip.find(t=>t.participant.identity===featured&&!t.participant.isLocal&&t.publication&&!t.publication.isMuted)||stage.filmstrip.find(t=>!t.participant.isLocal&&t.publication&&!t.publication.isMuted))?.participant.identity:null;
  const leave=async()=>{try{await room.disconnect()}finally{onEnd?.()}};
