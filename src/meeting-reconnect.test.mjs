@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,recoveryTransportPolicy} from './meeting-reconnect.mjs';
+import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,recoveryTransportPolicy,meetingTransportPolicy} from './meeting-reconnect.mjs';
 assert.equal(mayStartJoin({active:true,inFlight:false}),true);
 assert.equal(mayStartJoin({active:true,inFlight:true}),false);
 assert.equal(mayStartJoin({active:false,inFlight:false}),false);
@@ -15,3 +15,11 @@ assert.equal(recoveryTransportPolicy(0),'all');
 assert.equal(recoveryTransportPolicy(1),'relay');
 assert.equal(recoveryTransportPolicy(2),'all');
 assert.equal(recoveryTransportPolicy(undefined),'all');
+
+assert.equal(meetingTransportPolicy('relay',0),'relay');
+assert.equal(meetingTransportPolicy('relay',1),'all');
+assert.equal(meetingTransportPolicy('relay',2),'all');
+assert.equal(meetingTransportPolicy('auto',0),'all');
+assert.equal(meetingTransportPolicy('auto',1),'relay');
+assert.equal(meetingTransportPolicy('auto',2),'all');
+assert.equal(meetingTransportPolicy('invalid',0),'all');

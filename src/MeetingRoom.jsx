@@ -8,7 +8,7 @@ import MobileCameraRecovery from './MobileCameraRecovery';
 import MobileBandwidthController from './MobileBandwidthController';
 import AudioCongestionGuard from './AudioCongestionGuard';
 import {liveKitSignalingOrigin} from './meeting-origin.mjs';
-import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,recoveryTransportPolicy} from './meeting-reconnect.mjs';
+import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,meetingTransportPolicy} from './meeting-reconnect.mjs';
 import VideoSettings from './VideoSettings';
 import MeetingExtras from './MeetingExtras';
 import {readChatPreferences} from './ChatPreferences';
@@ -21,7 +21,8 @@ import '@livekit/components-styles';
 // active-speaker layouts, in-room chat and a real leave button.
 export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=false,audioOnly=false,initialConnection=null}) {
   const [maxParticipants,setMaxParticipants] = useState(1000);
-  const [prefs,setPrefs] = useState(()=>{const saved=readChatPreferences(user?.id||0);return initialConnection?.guest&&autoJoin?{...saved,callCamEnabled:false,callMicEnabled:false}:saved;});
+  const preferenceId=initialConnection?.guest?0:(user?.id||0);
+  const [prefs,setPrefs] = useState(()=>{const saved=readChatPreferences(preferenceId);return initialConnection?.guest&&autoJoin?{...saved,callCamEnabled:false,callMicEnabled:false}:saved;});
   // iPadOS can advertise a desktop user agent; detect touch-capable Apple tablets too.
   const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const preferMobileH264=preferHardwareH264();
@@ -55,7 +56,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
   const [workspaceLimit,setWorkspaceLimit] = useState(1000);
   const [meetingBaseURL,setMeetingBaseURL]=useState(window.location.origin);
   useEffect(()=>{let active=true;fetch('/api/workspace/settings',{credentials:'same-origin'}).then(r=>r.json()).then(data=>{const max=Number(data?.settings?.default_meeting_limit);if(active&&Number.isInteger(max)&&max>=1&&max<=1000){setMaxParticipants(max);setWorkspaceLimit(max);}const requested=String(data?.settings?.meeting_public_url||'');if(active&&requested.startsWith('https://'))setMeetingBaseURL(requested.replace(/\/$/ ,''));}).catch(()=>{});return ()=>{active=false;};},[]);
-  const [connection,setConnection] = useState(()=>initialConnection?.guest?null:initialConnection);
+  const [connection,setConnection] = useState(()=>initialConnection?.guest?null:initialConnection?{...initialConnection,transportPolicy:meetingTransportPolicy(prefs.callMediaRoute,0)}:null);
   // Freeze the room's creation settings for the lifetime of this token. The
   // active camera toolbar receives current options independently of the room.
   const initialMedia=useMemo(()=>({options:{singlePeerConnection:useSharedPeerConnection(prefs.callPeerConnectionMode,mobileCameraDevice()),dynacast:camera.dynacast,videoCaptureDefaults:camera.capture,publishDefaults:camera.publish},audio:audioOnly?true:prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})},video:audioOnly||prefs.callCamEnabled===false?false:camera.capture}),[connection?.token]);
@@ -117,7 +118,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       // which must not be returned as a WebSocket destination to public
       // participants. Caddy proxies /rtc at this browser origin.
       activeTokenRef.current=data.token;
-      setConnection({...data,serverUrl:liveKitSignalingOrigin(window.location),transportPolicy:recoveryTransportPolicy(recoveryAttempt)});
+      setConnection({...data,serverUrl:liveKitSignalingOrigin(window.location),transportPolicy:meetingTransportPolicy(prefs.callMediaRoute,recoveryAttempt)});
       return true;
     }catch(err){if(activeRoomRef.current&&epoch===requestEpochRef.current)setError(err.message||'Video connection unavailable');return false;}
     finally{joinInFlightRef.current=false;if(activeRoomRef.current)setLoading(false);}
@@ -240,7 +241,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       {!audioOnly&&<MobileBandwidthController prefs={prefs}/>}
       {!audioOnly&&<AudioCongestionGuard/>}
       <MeetingExtras guestDisplayName={guestDisplayName} onGuestNameChange={setGuestDisplayName} shareUrl={shareUrl} roomId={roomId} maxParticipants={connection.maxParticipants} user={user} isHost={connection.isHost} hostSecurity={connection.waitingRoom===true} onOpenSettings={()=>setShowSettings(true)} onSwitchBreakout={switchBreakout} activeBreakoutId={activeBreakoutId} meetingView={meetingView} onViewChange={setMeetingView}/>
-      {showSettings&&<ConnectedSettings userId={user?.id||0} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
+      {showSettings&&<ConnectedSettings userId={preferenceId} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
     </LiveKitRoom>
     {error&&<div role="alert" className="fixed bottom-6 left-6 z-50 bg-red-800 text-white p-3 rounded-lg">{error}</div>}
   </div>;
@@ -276,7 +277,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
         depends on server resources, bandwidth and browser conditions.
       </p>
     </MeetingPrejoin>
-    {showSettings&&<VideoSettings userId={user?.id||0} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
+    {showSettings&&<VideoSettings userId={preferenceId} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
   </>;
 }
 

@@ -62,12 +62,13 @@ export function summarizeVideoRtpStats(report,isLocal=false) {
 
 // Read only non-identifying ICE transport information. In particular, do not
 // report local/remote addresses, ports, SDP or network identifiers.
-export function summarizeICETransport(report) {
+export function summarizeICETransport(report,direction) {
  if(!report||typeof report.forEach!=='function')return null;
  const stats=new Map();
  report.forEach((entry,key)=>stats.set(entry.id||key,entry));
- let selected=null;
- report.forEach(entry=>{
+ let selected=direction?videoTransportPair(report,direction):null;
+ if(direction&&!selected)return {state:'no-selected-pair'};
+ if(!selected)report.forEach(entry=>{
   if(entry.type==='transport'&&entry.selectedCandidatePairId)selected=stats.get(entry.selectedCandidatePairId)||selected;
  });
  if(!selected)report.forEach(entry=>{
@@ -83,6 +84,7 @@ export function summarizeICETransport(report) {
   state:selected.state==='succeeded'?'connected':'checking',
   candidateType:safeType,
   protocol:['udp','tcp'].includes(protocol)?protocol:'unknown',
+  relayProtocol:['udp','tcp','tls'].includes(local?.relayProtocol)?local.relayProtocol:null,
   relayed:safeType==='relay',
   remoteCandidateType:['host','srflx','prflx','relay'].includes(remote?.candidateType)?remote.candidateType:'unknown'
  };
