@@ -6,7 +6,7 @@ const defaults={
  theme:'Onyx',background:'solid',clock24:false,nameDisplay:'username',showPresence:false,timezone:'automatic',
  dmCount:40,sort:'recent',groupUnread:false,sendCtrlEnter:false,
  desktopNotifications:false,notificationSound:'none',
- callMicEnabled:true,callCamEnabled:true,callQuality:'auto',callVideoPriority:'balanced',callVideoEnhance:false,callAiEnhance:false,callSingleStream:null,callFrameRate:'auto',callPeerConnectionMode:'auto',callMediaRoute:'auto',
+ callMicEnabled:true,callCamEnabled:true,callQuality:'auto',callVideoPriority:'balanced',callVideoEnhance:false,callAiEnhance:false,callSingleStream:null,callFrameRate:'auto',callPeerConnectionMode:'auto',callRoomBackground:'#090a0c',callMediaRoute:'auto',
 };
 export const chatBackgrounds={
  solid:{label:'Solid',backgroundImage:'none'},
