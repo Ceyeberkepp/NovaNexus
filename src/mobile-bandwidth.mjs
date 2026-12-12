@@ -30,3 +30,13 @@ export function useSharedPeerConnection(mode,mobile=false){return mode!=='separa
 
 // Reconcile requested capture with real camera settings after applyConstraints.
 export function captureTier(settings,ceiling=1080){const w=settings?.width,h=settings?.height;if(!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0)return null;const edge=Math.min(w,h);return Math.min(ceiling,edge<=400?360:edge<=800?720:1080);}
+
+// Never compound the browser's own bandwidth-driven resolution reduction.
+// Capture relief is a temporary intervention, not a permanent quality ceiling.
+export function captureReliefStep(old,sample,now){
+ const state=old||{bad:0,until:0,cooldown:0};
+ if(state.until){if(now>=state.until)return {state:{bad:0,until:0,cooldown:now+90000},action:'restore'};return {state,action:null};}
+ const bad=sample?.limitation==='cpu'&&Number.isFinite(sample.rtt)&&sample.rtt>=0&&sample.rtt<.2;
+ const count=bad&&now>=state.cooldown?state.bad+1:0;
+ return count>=3?{state:{bad:0,until:now+30000,cooldown:0},action:'relieve'}:{state:{...state,bad:count},action:null};
+}
