@@ -503,3 +503,21 @@
 .nexus-share-view-controls{position:absolute;top:52px;right:12px;z-index:15;display:flex;gap:6px}
 .nexus-share-view-controls button,.nexus-share-preview-toggle{background:#302d3d;color:#fff;border:1px solid #565162;border-radius:10px;padding:9px 12px;font-size:12px;cursor:pointer}
 @media(max-width:800px){.nexus-stage-layout[data-stage-mode="screen"][data-share-cameras="true"] .nexus-stage-filmstrip{padding-bottom:calc(74px + env(safe-area-inset-bottom,0px));max-height:18%}.nexus-share-view-controls{top:44px;right:8px}.nexus-local-share-status{padding:16px}}
+
+/* Mobile presentation is content-first. Cameras are optional floating
+   thumbnails, never a second row that consumes the shared screen height. */
+@media(max-width:800px), (max-width:1100px) and (orientation:landscape) and (pointer:coarse){
+ .nexus-stage-layout[data-stage-mode="screen"]{position:relative;background:#090a0c}
+ .nexus-stage-layout[data-stage-mode="screen"] .nexus-primary-stage{height:100%;width:100%;flex:1;min-height:0}
+ .nexus-stage-layout[data-stage-mode="screen"][data-share-cameras="true"] .nexus-stage-filmstrip{position:absolute;z-index:8;bottom:calc(72px + env(safe-area-inset-bottom,0px));right:max(8px,env(safe-area-inset-right,0px));width:min(112px,25vw);max-height:40%;padding:0;gap:5px;flex-direction:column;justify-content:flex-start;overflow:auto;background:transparent}
+ .nexus-stage-layout[data-stage-mode="screen"] .nexus-stage-thumbnail{flex:0 0 auto;width:100%;height:clamp(55px,13vh,100px);border-radius:8px}
+ .nexus-stage-layout[data-stage-mode="screen"] .nexus-stage-thumbnail .lk-participant-metadata{display:none!important}
+ .nexus-stage-layout[data-stage-mode="screen"] .nexus-primary-stage .lk-participant-metadata{display:none!important}
+ .nexus-stage-layout[data-stage-mode="screen"] .nexus-stage-mode-label{display:none}
+ .nexus-share-fullscreen-button{top:max(8px,env(safe-area-inset-top,0px));right:max(8px,env(safe-area-inset-right,0px));padding:7px 9px;font-size:11px}
+ .nexus-share-view-controls{top:48px;right:max(8px,env(safe-area-inset-right,0px))}
+ .nexus-share-view-controls button{padding:7px 9px;font-size:11px}
+ .nexus-conference-stage[data-share-focus="true"] .nexus-stage-filmstrip,.nexus-conference-stage[data-share-focus="true"] .nexus-share-view-controls,.nexus-conference-stage[data-share-focus="true"] .nexus-float-toolbar{display:none!important}
+ .nexus-conference-stage[data-share-focus="true"] .nexus-share-fullscreen-button{z-index:85}
+}
+@media(max-width:1100px) and (orientation:landscape) and (pointer:coarse){.nexus-stage-layout[data-stage-mode="screen"][data-share-cameras="true"] .nexus-stage-filmstrip{bottom:calc(54px + env(safe-area-inset-bottom,0px))}}

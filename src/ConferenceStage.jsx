@@ -51,10 +51,14 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
  const room=useRoomContext();
  const stageRef=useRef(null);
  const [fullscreen,setFullscreen]=useState(false);
+ const [focusShare,setFocusShare]=useState(false);
+ const [mobileLayout,setMobileLayout]=useState(()=>window.matchMedia('(max-width:800px), (max-width:1100px) and (orientation:landscape) and (pointer:coarse)').matches);
+ useEffect(()=>{const mq=window.matchMedia('(max-width:800px), (max-width:1100px) and (orientation:landscape) and (pointer:coarse)');const sync=()=>setMobileLayout(mq.matches);mq.addEventListener?.('change',sync);return()=>mq.removeEventListener?.('change',sync)},[]);
  const [fullscreenError,setFullscreenError]=useState('');
  useEffect(()=>{const update=()=>setFullscreen(document.fullscreenElement===stageRef.current);document.addEventListener('fullscreenchange',update);return()=>document.removeEventListener('fullscreenchange',update)},[]);
  async function toggleFullscreen(){
   setFullscreenError('');
+  if(mobileLayout){setFocusShare(v=>!v);return;}
   try{
    if(document.fullscreenElement){await document.exitFullscreen();return;}
    if(!stageRef.current?.requestFullscreen)throw new Error('Fullscreen is unavailable in this browser. Rotate your phone to landscape.');
@@ -159,25 +163,27 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
  const shareTrack=localShare?stage.main.publication?.track?.mediaStreamTrack:null;
  const surface=shareTrack?.getSettings?.().displaySurface;
  const [previewTrack,setPreviewTrack]=useState(null);
- const [showShareCameras,setShowShareCameras]=useState(true);
+ const [shareCameraChoice,setShowShareCameras]=useState(null);
+ const showShareCameras=shareCameraChoice??!mobileLayout;
+ useEffect(()=>{setShowShareCameras(null);setFocusShare(false)},[stage.main?.publication]);
  const localPreview=localShare&&localSharePreviewAllowed(surface,previewTrack===shareTrack&&!!shareTrack);
  useEffect(()=>{setPreviewTrack(null)},[shareTrack]);
  const aiTarget=aiEnhance&&stage.mode==='grid'?(stage.filmstrip.find(t=>t.participant.identity===featured&&!t.participant.isLocal&&t.publication&&!t.publication.isMuted)||stage.filmstrip.find(t=>!t.participant.isLocal&&t.publication&&!t.publication.isMuted))?.participant.identity:null;
  const leave=async()=>{try{await room.disconnect()}finally{onEnd?.()}};
- return <div className="nexus-conference-stage" data-lk-theme="default" data-video-enhance={enhanceVideo}>
+ return <div className="nexus-conference-stage" data-lk-theme="default" data-video-enhance={enhanceVideo} data-share-focus={mobileLayout&&focusShare&&stage.mode==='screen'}>
    {enhanceVideo&&<svg aria-hidden="true" width="0" height="0" style={{position:'absolute',pointerEvents:'none'}}><defs><filter id="nexus-camera-sharpen" colorInterpolationFilters="sRGB"><feConvolveMatrix order="3" kernelMatrix="0 -0.10 0 -0.10 1.40 -0.10 0 -0.10 0" edgeMode="duplicate" preserveAlpha="true"/></filter></defs></svg>}
    {stage.mode!=='screen'&&<header className="nexus-meeting-header"><div><span className="nexus-meeting-header-mark"><Video size={17}/></span><strong>Meeting {roomId}</strong></div><button type="button" onClick={()=>setDrawer(d=>d==='people'?'':'people')} aria-label="Show participants"><Users size={17}/><span>{participants.length}</span></button></header>}
    <div ref={stageRef} className={'nexus-video-area '+(drawer?'nexus-with-drawer':'')+(fullscreen?' nexus-fullscreen-share':'')}>
-     {stage.mode==='screen'&&!stage.main?.participant?.isLocal&&<button type="button" className="nexus-share-fullscreen-button" aria-label={fullscreen?'Exit shared screen fullscreen':'View shared screen fullscreen'} onClick={toggleFullscreen}>{fullscreen?<Minimize2 size={17}/>:<Maximize2 size={17}/>}<span>{fullscreen?'Exit fullscreen':'Fullscreen'}</span></button>}
+     {stage.mode==='screen'&&!stage.main?.participant?.isLocal&&<button type="button" className="nexus-share-fullscreen-button" aria-label={mobileLayout?(focusShare?'Exit focus view':'Expand shared content'):(fullscreen?'Exit shared screen fullscreen':'View shared screen fullscreen')} onClick={toggleFullscreen}>{fullscreen||focusShare?<Minimize2 size={17}/>:<Maximize2 size={17}/>}<span>{mobileLayout?(focusShare?'Exit focus':'Expand'):(fullscreen?'Exit fullscreen':'Fullscreen')}</span></button>}
      {fullscreenError&&<p role="alert" className="nexus-fullscreen-error">{fullscreenError}</p>}
      <div className="nexus-stage-layout" data-stage-mode={stage.mode} data-share-cameras={showShareCameras} data-participants={stage.filmstrip.length}>
        {stage.mode==='screen'&&<div className="nexus-primary-stage" aria-label="Shared screen in main view">
          {localShare&&!localPreview?<div className="nexus-local-share-status" role="status"><span className="nexus-local-share-icon"><MonitorUp size={36}/></span><h2>You are sharing your screen</h2><p>Your shared content is being sent to meeting participants.</p><p className="nexus-local-share-hint">Switch to the application or tab you want to present. Use the existing screen sharing control to stop sharing.</p>{localSharePreviewAllowed(surface,true)&&<button type="button" className="nexus-share-preview-toggle" onClick={()=>{if(window.confirm('Only preview a different window or tab. Is the shared surface separate from this meeting?'))setPreviewTrack(shareTrack)}}>Show shared-content preview</button>}</div>:stage.main?<ParticipantTile key={`${stage.main.participant?.identity||'participant'}:${stage.main.source}`} trackRef={stage.main}/>:<div className="nexus-stage-empty">Waiting for participants to connect…</div>}
          <div className="nexus-stage-mode-label">Screen sharing</div>
-         <div className="nexus-share-view-controls">{localPreview&&<button type="button" onClick={()=>setPreviewTrack(null)}>Hide preview</button>}<button type="button" aria-pressed={showShareCameras} onClick={()=>setShowShareCameras(v=>!v)}>{showShareCameras?'Hide cameras':'Show cameras'}</button></div>
+         <div className="nexus-share-view-controls">{localPreview&&<button type="button" onClick={()=>setPreviewTrack(null)}>Hide preview</button>}<button type="button" aria-pressed={showShareCameras} onClick={()=>setShowShareCameras(!showShareCameras)}>{showShareCameras?'Hide cameras':'Show cameras'}</button></div>
        </div>}
        {stage.filmstrip.length>0&&<div className={stage.mode==='grid'?'nexus-camera-grid':'nexus-stage-filmstrip'} data-layout={meetingView} aria-label="Participant cameras">
-         {stage.filmstrip.map(track=><div className={stage.mode==='grid'?'nexus-camera-grid-tile':'nexus-stage-thumbnail'} key={`${track.participant?.identity||track.participant?.sid||'participant'}:${track.source}`} data-remote-camera={!track.participant.isLocal} data-camera-placeholder={!track.publication} data-featured={featured===track.participant.identity}><ParticipantTile trackRef={track}/>{aiTarget===track.participant.identity&&<NeuralVideoEnhancement enabled={true} muted={!track.publication||track.publication.isMuted}/>}<div className="nexus-camera-portrait"><ProfileAvatar name={track.participant.name||track.participant.identity} src={avatarFor(track.participant)} className="nexus-camera-avatar"/></div>{handRaised(track.participant)&&<span className="nexus-raised-hand" role="status" aria-label="Hand raised"><Hand size={17}/><span>Hand raised</span></span>}</div>)}
+         {stage.filmstrip.filter(track=>stage.mode!=='screen'||!mobileLayout||!track.participant.isLocal).map(track=><div className={stage.mode==='grid'?'nexus-camera-grid-tile':'nexus-stage-thumbnail'} key={`${track.participant?.identity||track.participant?.sid||'participant'}:${track.source}`} data-remote-camera={!track.participant.isLocal} data-camera-placeholder={!track.publication} data-featured={featured===track.participant.identity}><ParticipantTile trackRef={track}/>{aiTarget===track.participant.identity&&<NeuralVideoEnhancement enabled={true} muted={!track.publication||track.publication.isMuted}/>}<div className="nexus-camera-portrait"><ProfileAvatar name={track.participant.name||track.participant.identity} src={avatarFor(track.participant)} className="nexus-camera-avatar"/></div>{handRaised(track.participant)&&<span className="nexus-raised-hand" role="status" aria-label="Hand raised"><Hand size={17}/><span>Hand raised</span></span>}</div>)}
        </div>}
      </div>
      <RoomAudioRenderer/>
