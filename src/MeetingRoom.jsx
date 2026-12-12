@@ -7,6 +7,8 @@ import {WaitingRoom,HostWaitingRoom} from './MeetingWaitingRoom';
 import MobileCameraRecovery from './MobileCameraRecovery';
 import MobileBandwidthController from './MobileBandwidthController';
 import AudioCongestionGuard from './AudioCongestionGuard';
+import NimeRouteController from './NimeRouteController';
+import {chooseNimePolicy,readNimeHint} from './nime-route.mjs';
 import {liveKitSignalingOrigin} from './meeting-origin.mjs';
 import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,meetingTransportPolicy} from './meeting-reconnect.mjs';
 import VideoSettings from './VideoSettings';
@@ -28,6 +30,9 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
   const preferMobileH264=preferHardwareH264();
   const camera=useMemo(()=>cameraOptions(prefs,preferMobileH264),[prefs.callQuality,prefs.callVideoDevice,prefs.callVideoPriority,prefs.callSingleStream,prefs.callFrameRate,preferMobileH264]);
 
+  const routeTrialUsed=useRef(false);
+  const learnedRelay=useRef(readNimeHint()&&navigator.connection?.type==='cellular');
+  const routePolicy=(attempt)=>chooseNimePolicy({preference:prefs.callMediaRoute,attempt,learned:learnedRelay.current,network:navigator.connection?.type});
   const [showSettings,setShowSettings] = useState(false);
   const [meetingView,setMeetingView] = useState('gallery');
   const [activeBreakoutId,setActiveBreakoutId] = useState(0);
@@ -56,7 +61,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
   const [workspaceLimit,setWorkspaceLimit] = useState(1000);
   const [meetingBaseURL,setMeetingBaseURL]=useState(window.location.origin);
   useEffect(()=>{let active=true;fetch('/api/workspace/settings',{credentials:'same-origin'}).then(r=>r.json()).then(data=>{const max=Number(data?.settings?.default_meeting_limit);if(active&&Number.isInteger(max)&&max>=1&&max<=1000){setMaxParticipants(max);setWorkspaceLimit(max);}const requested=String(data?.settings?.meeting_public_url||'');if(active&&requested.startsWith('https://'))setMeetingBaseURL(requested.replace(/\/$/ ,''));}).catch(()=>{});return ()=>{active=false;};},[]);
-  const [connection,setConnection] = useState(()=>initialConnection?.guest?null:initialConnection?{...initialConnection,requestedRoute:prefs.callMediaRoute||'auto',transportPolicy:meetingTransportPolicy(prefs.callMediaRoute,0)}:null);
+  const [connection,setConnection] = useState(()=>initialConnection?.guest?null:initialConnection?{...initialConnection,requestedRoute:prefs.callMediaRoute||'auto',transportPolicy:routePolicy(0)}:null);
   // Freeze the room's creation settings for the lifetime of this token. The
   // active camera toolbar receives current options independently of the room.
   const initialMedia=useMemo(()=>({options:{singlePeerConnection:useSharedPeerConnection(prefs.callPeerConnectionMode,mobileCameraDevice()),dynacast:camera.dynacast,videoCaptureDefaults:camera.capture,publishDefaults:camera.publish},audio:audioOnly?true:prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})},video:audioOnly||prefs.callCamEnabled===false?false:camera.capture}),[connection?.token]);
@@ -118,7 +123,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       // which must not be returned as a WebSocket destination to public
       // participants. Caddy proxies /rtc at this browser origin.
       activeTokenRef.current=data.token;
-      setConnection({...data,serverUrl:liveKitSignalingOrigin(window.location),requestedRoute:prefs.callMediaRoute||'auto',transportPolicy:meetingTransportPolicy(prefs.callMediaRoute,recoveryAttempt),routeAttempt:recoveryAttempt});
+      setConnection({...data,serverUrl:liveKitSignalingOrigin(window.location),requestedRoute:prefs.callMediaRoute||'auto',transportPolicy:routePolicy(recoveryAttempt),routeAttempt:recoveryAttempt});
       return true;
     }catch(err){if(activeRoomRef.current&&epoch===requestEpochRef.current)setError(err.message||'Video connection unavailable');return false;}
     finally{joinInFlightRef.current=false;if(activeRoomRef.current)setLoading(false);}
@@ -147,7 +152,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
     recoveryPendingRef.current=false;
     setEnded(true);onEnd();
   };
-  function recoverConnection(message){
+  function recoverConnection(message,forceTrial=false){
     if(!activeRoomRef.current||switchingRef.current)return;
     if(recoveryPendingRef.current || recoveringRef.current || retryTimerRef.current)return;
     recoveryPendingRef.current=true;
@@ -160,7 +165,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
     setError(prefs.callMediaRoute==='relay-only'?'TURN-only connection failed. No direct fallback is permitted. Verify relay reachability or choose Automatic in settings. '+message:message);
     if(retryAttemptsRef.current>=2){recoveryPendingRef.current=false;setReconnecting(false);return;}
     retryAttemptsRef.current+=1;
-    const attempt=retryAttemptsRef.current;
+    const attempt=forceTrial?1:retryAttemptsRef.current;
     setReconnecting(true);
     retryTimerRef.current=window.setTimeout(async()=>{
       retryTimerRef.current=null;
@@ -240,6 +245,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       {appleMobile&&!audioOnly&&<MobileCameraRecovery/>}
       {!audioOnly&&<MobileBandwidthController prefs={prefs}/>}
       {!audioOnly&&<AudioCongestionGuard/>}
+      {!audioOnly&&<NimeRouteController allowTrial={!routeTrialUsed.current&&!initialConnection?.guest&&(!connection.waitingRoom||connection.isHost)} prefs={prefs} transportPolicy={connection.transportPolicy} onTrial={()=>{if(routeTrialUsed.current||!connectedRef.current)return;routeTrialUsed.current=true;learnedRelay.current=false;retryAttemptsRef.current=0;recoverConnection('NIME is testing an alternate relay route. Normal ICE will be restored if relay fails.',true);}}/>}
       <MeetingExtras guestDisplayName={guestDisplayName} onGuestNameChange={setGuestDisplayName} shareUrl={shareUrl} roomId={roomId} maxParticipants={connection.maxParticipants} user={user} isHost={connection.isHost} hostSecurity={connection.waitingRoom===true} onOpenSettings={()=>setShowSettings(true)} onSwitchBreakout={switchBreakout} activeBreakoutId={activeBreakoutId} meetingView={meetingView} onViewChange={setMeetingView}/>
       {showSettings&&<ConnectedSettings userId={preferenceId} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
     </LiveKitRoom>
