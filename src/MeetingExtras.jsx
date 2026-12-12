@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useRoomContext,useLocalParticipant} from '@livekit/components-react';
-import {RoomEvent} from 'livekit-client';
+import {RoomEvent,Track} from 'livekit-client';
 import {Disc,Square,Users,Cast,Monitor,MoreVertical,Settings,Link2,DoorOpen,Plus,Trash2,ArrowLeft,Activity,Grid2X2,Pencil,ShieldCheck,Hand,MessageCircle} from 'lucide-react';
 
 export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHost,hostSecurity=false,onOpenSettings,onSwitchBreakout,activeBreakoutId=0,meetingView='gallery',onViewChange,guestDisplayName,onGuestNameChange}){
@@ -13,7 +13,7 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
   if(shareBusy)return;
   if(!isScreenShareEnabled&&!navigator.mediaDevices?.getDisplayMedia){setNotice('Screen sharing is not available in this mobile browser.');return;}
   setShareBusy(true);setNotice('');
-  try{await room.localParticipant.setScreenShareEnabled(!isScreenShareEnabled);setExpanded(false);}
+  try{await room.localParticipant.setScreenShareEnabled(!isScreenShareEnabled,isScreenShareEnabled?undefined:{audio:true});if(!isScreenShareEnabled&&!room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)?.track){setNotice('Screen shared without sound. Enable audio in the browser sharing dialog if supported.');}else setExpanded(false);}
   catch(err){setNotice(err?.message||'Could not change screen sharing.');}
   finally{setShareBusy(false);}
  }

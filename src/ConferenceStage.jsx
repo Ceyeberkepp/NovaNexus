@@ -1,7 +1,7 @@
 import {videoLatencyCounters,videoLatencyInterval,videoLatencyStep} from './video-latency.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import RemoteVideoPlaybackRecovery from './RemoteVideoPlaybackRecovery';
-import {ParticipantTile,RoomAudioRenderer,TrackToggle,useTracks,useParticipants,useRoomContext,Chat} from '@livekit/components-react';
+import {ParticipantTile,RoomAudioRenderer,TrackToggle,useTracks,useParticipants,useRoomContext,useLocalParticipant,Chat} from '@livekit/components-react';
 import {Track,RoomEvent,VideoQuality} from 'livekit-client';
 import {Mic,Video,MonitorUp,MessageCircle,Users,MoreVertical,PhoneOff,Disc,X,Grid2X2,Maximize2,Minimize2,Hand} from 'lucide-react';
 import NeuralVideoEnhancement from './NeuralVideoEnhancement';
@@ -49,6 +49,17 @@ function useMeetingAvatars(participants,user){
 }
 export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery',onViewChange,cameraPrefs,initialCameraEnabled,preferredQuality,videoPriority,enhanceVideo=false,aiEnhance=false}){
  const room=useRoomContext();
+ const {isScreenShareEnabled}=useLocalParticipant();
+ const [shareBusy,setShareBusy]=useState(false);
+ const [shareNotice,setShareNotice]=useState('');
+ async function toggleScreenShare(){
+  if(shareBusy)return;
+  setShareBusy(true);setShareNotice('');
+  try{await room.localParticipant.setScreenShareEnabled(!isScreenShareEnabled,isScreenShareEnabled?undefined:{audio:true});
+   if(!isScreenShareEnabled&&!room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)?.track)setShareNotice('Screen shared without sound. To include sound, select a supported surface and enable audio in the browser sharing dialog.');
+  }catch(e){if(e?.name!=='NotAllowedError')setShareNotice(e?.message||'Unable to share screen');}
+  finally{setShareBusy(false);}
+ }
  const stageRef=useRef(null);
  const [fullscreen,setFullscreen]=useState(false);
  const [focusShare,setFocusShare]=useState(false);
@@ -210,12 +221,13 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
    </aside>}
    <MeetingDiagnostics room={room} preferredQuality={preferredQuality} preferredFps={cameraPrefs?.callFrameRate} videoPriority={videoPriority} expanded={showDiagnostics} onClose={()=>setShowDiagnostics(false)}/>
    {raisedCount>0&&<button type="button" className="nexus-hand-summary" onClick={()=>setDrawer(d=>d==='people'?'':'people')}><Hand size={16}/>{raisedCount} {raisedCount===1?'hand':'hands'} raised</button>}
+   {shareNotice&&<div className="nexus-media-warning" style={{pointerEvents:"auto"}} role="status">{shareNotice} <button type="button" onClick={()=>setShareNotice("")} aria-label="Dismiss sharing notice">×</button></div>}
    {handError&&<p className="nexus-hand-error" role="alert">{handError}</p>}
    <footer className="nexus-float-toolbar" role="toolbar" aria-label="Meeting controls">
      <div className="nexus-toolbar-cluster nexus-toolbar-media">
      <TrackToggle source={Track.Source.Microphone} showIcon={true} aria-label="Toggle microphone" className="nexus-meeting-control nexus-dock-mic"/>
      <CameraControl prefs={cameraPrefs} initialEnabled={initialCameraEnabled}/>
-     <TrackToggle source={Track.Source.ScreenShare} showIcon={true} aria-label="Share screen" className="nexus-meeting-control nexus-dock-secondary"/>
+     <button type="button" disabled={shareBusy} aria-pressed={isScreenShareEnabled} aria-label={isScreenShareEnabled?"Stop sharing screen":"Share screen and optional audio"} title={isScreenShareEnabled?"Stop sharing":"Share screen — choose audio in browser dialog"} className={"nexus-meeting-control nexus-dock-secondary "+(isScreenShareEnabled?"nexus-active":"")} onClick={toggleScreenShare}><MonitorUp size={19}/></button>
      <MobileAudioOutput/>
      </div><div className="nexus-toolbar-cluster nexus-toolbar-actions">
      <button type="button" aria-label="Change meeting view" title="Change meeting view" aria-expanded={viewMenu} className={'nexus-meeting-control '+(viewMenu?'nexus-active':'')} onClick={()=>setViewMenu(v=>!v)}><Grid2X2 size={19}/></button>

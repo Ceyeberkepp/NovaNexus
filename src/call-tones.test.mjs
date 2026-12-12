@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {callTonePattern} from './call-tones.mjs';
+test('original tones have bounded peak amplitude and fit cadence',()=>{for(const kind of ['incoming','outgoing']){const p=callTonePattern(kind);assert.ok(p.notes.every(([t,d,f,g])=>t+d<p.period/1000&&f>0&&g>0));for(let t=0;t<p.period/1000;t+=.005)assert.ok(p.notes.filter(([a,d])=>t>=a&&t<=a+d).reduce((sum,n)=>sum+n[3],0)<.8);}});
