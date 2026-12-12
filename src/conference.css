@@ -521,3 +521,5 @@
  .nexus-conference-stage[data-share-focus="true"] .nexus-share-fullscreen-button{z-index:85}
 }
 @media(max-width:1100px) and (orientation:landscape) and (pointer:coarse){.nexus-stage-layout[data-stage-mode="screen"][data-share-cameras="true"] .nexus-stage-filmstrip{bottom:calc(54px + env(safe-area-inset-bottom,0px))}}
+
+.nexus-share-snapshot{display:block;max-width:90%;max-height:48%;min-height:0;object-fit:contain;border-radius:8px;border:1px solid #48484d}.nexus-share-snapshot-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.nexus-share-snapshot-actions button:disabled{opacity:.65;cursor:wait}

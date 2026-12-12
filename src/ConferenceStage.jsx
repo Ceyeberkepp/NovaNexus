@@ -163,9 +163,24 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
  const shareTrack=localShare?stage.main.publication?.track?.mediaStreamTrack:null;
  const surface=shareTrack?.getSettings?.().displaySurface;
  const [previewTrack,setPreviewTrack]=useState(null);
+ const [snapshot,setSnapshot]=useState(null);
+ const [snapshotBusy,setSnapshotBusy]=useState(false);
+ const snapshotJob=useRef(null);
+ useEffect(()=>{setSnapshot(null);setSnapshotBusy(false);return()=>{snapshotJob.current?.cancel();snapshotJob.current=null}},[shareTrack]);
+ async function captureShareSnapshot(){
+  if(!shareTrack||snapshotJob.current||shareTrack.readyState!=='live')return;
+  setSnapshot(null);setSnapshotBusy(true);
+  const video=document.createElement('video');video.muted=true;video.playsInline=true;video.srcObject=new MediaStream([shareTrack]);
+  let cancelled=false,timer=null;const job={cancel(){cancelled=true;if(timer)clearTimeout(timer);video.pause();video.srcObject=null;}};snapshotJob.current=job;
+  try{await video.play();if(cancelled)return;
+   timer=setTimeout(()=>{try{if(cancelled||shareTrack.readyState!=='live'||!video.videoWidth)return;const canvas=document.createElement('canvas');const scale=Math.min(1,1280/video.videoWidth);canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);const ctx=canvas.getContext('2d');if(ctx){ctx.drawImage(video,0,0,canvas.width,canvas.height);setSnapshot({track:shareTrack,url:canvas.toDataURL('image/jpeg',.85)});}}catch{}finally{job.cancel();if(snapshotJob.current===job){snapshotJob.current=null;setSnapshotBusy(false);}}},3000);
+  }catch{job.cancel();if(snapshotJob.current===job){snapshotJob.current=null;setSnapshotBusy(false);}}
+ }
+
  const [shareCameraChoice,setShowShareCameras]=useState(null);
  const showShareCameras=shareCameraChoice??!mobileLayout;
  useEffect(()=>{setShowShareCameras(null);setFocusShare(false)},[stage.main?.publication]);
+ const validSnapshot=localShare&&snapshot?.track===shareTrack?snapshot:null;
  const localPreview=localShare&&localSharePreviewAllowed(surface,previewTrack===shareTrack&&!!shareTrack);
  useEffect(()=>{setPreviewTrack(null)},[shareTrack]);
  const aiTarget=aiEnhance&&stage.mode==='grid'?(stage.filmstrip.find(t=>t.participant.identity===featured&&!t.participant.isLocal&&t.publication&&!t.publication.isMuted)||stage.filmstrip.find(t=>!t.participant.isLocal&&t.publication&&!t.publication.isMuted))?.participant.identity:null;
@@ -178,7 +193,7 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
      {fullscreenError&&<p role="alert" className="nexus-fullscreen-error">{fullscreenError}</p>}
      <div className="nexus-stage-layout" data-stage-mode={stage.mode} data-share-cameras={showShareCameras} data-participants={stage.filmstrip.length}>
        {stage.mode==='screen'&&<div className="nexus-primary-stage" aria-label="Shared screen in main view">
-         {localShare&&!localPreview?<div className="nexus-local-share-status" role="status"><span className="nexus-local-share-icon"><MonitorUp size={36}/></span><h2>You are sharing your screen</h2><p>Your shared content is being sent to meeting participants.</p><p className="nexus-local-share-hint">Switch to the application or tab you want to present. Use the existing screen sharing control to stop sharing.</p>{localSharePreviewAllowed(surface,true)&&<button type="button" className="nexus-share-preview-toggle" onClick={()=>{if(window.confirm('Only preview a different window or tab. Is the shared surface separate from this meeting?'))setPreviewTrack(shareTrack)}}>Show shared-content preview</button>}</div>:stage.main?<ParticipantTile key={`${stage.main.participant?.identity||'participant'}:${stage.main.source}`} trackRef={stage.main}/>:<div className="nexus-stage-empty">Waiting for participants to connect…</div>}
+         {localShare&&!localPreview?<div className="nexus-local-share-status" role="status">{validSnapshot?<img className="nexus-share-snapshot" src={validSnapshot.url} alt="Last captured shared-content preview"/>:<span className="nexus-local-share-icon"><MonitorUp size={36}/></span>}<h2>You are sharing your screen</h2><p>Your shared content is being sent to meeting participants.</p><p className="nexus-local-share-hint">Switch to the application or tab you want to present. Use the existing screen sharing control to stop sharing.</p>{!mobileLayout&&<div className="nexus-share-snapshot-actions"><button type="button" className="nexus-share-preview-toggle" disabled={snapshotBusy} onClick={captureShareSnapshot}>{snapshotBusy?'Capturing in 3 seconds — switch to shared content':validSnapshot?'Refresh preview snapshot':'Capture preview snapshot'}</button>{validSnapshot&&<button type="button" className="nexus-share-preview-toggle" onClick={()=>setSnapshot(null)}>Clear snapshot</button>}</div>}{validSnapshot&&<p className="nexus-local-share-hint">Still image — not a live preview. Refresh to capture current content.</p>}{localSharePreviewAllowed(surface,true)&&<button type="button" className="nexus-share-preview-toggle" onClick={()=>{if(window.confirm('Only preview a different window or tab. Is the shared surface separate from this meeting?'))setPreviewTrack(shareTrack)}}>Show shared-content preview</button>}</div>:stage.main?<ParticipantTile key={`${stage.main.participant?.identity||'participant'}:${stage.main.source}`} trackRef={stage.main}/>:<div className="nexus-stage-empty">Waiting for participants to connect…</div>}
          <div className="nexus-stage-mode-label">Screen sharing</div>
          <div className="nexus-share-view-controls">{localPreview&&<button type="button" onClick={()=>setPreviewTrack(null)}>Hide preview</button>}<button type="button" aria-pressed={showShareCameras} onClick={()=>setShowShareCameras(!showShareCameras)}>{showShareCameras?'Hide cameras':'Show cameras'}</button></div>
        </div>}
