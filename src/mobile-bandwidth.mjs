@@ -30,3 +30,6 @@ export function useSharedPeerConnection(mode,mobile=false){return mode!=='separa
 
 // Reconcile requested capture with real camera settings after applyConstraints.
 export function captureTier(settings,ceiling=1080){const w=settings?.width,h=settings?.height;if(!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0)return null;const edge=Math.min(w,h);return Math.min(ceiling,edge<=400?360:edge<=800?720:1080);}
+
+// A recovery window must contain consecutive observations of one known route.
+export function contiguousFeedback(route,lastSample,feedback,now){return Boolean(route&&feedback?.route===route&&Number.isFinite(lastSample)&&Number.isFinite(now)&&now>=lastSample&&now-lastSample<=10000);}
