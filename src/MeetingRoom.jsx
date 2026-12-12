@@ -31,7 +31,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
   const camera=useMemo(()=>cameraOptions(prefs,preferMobileH264),[prefs.callQuality,prefs.callVideoDevice,prefs.callVideoPriority,prefs.callSingleStream,prefs.callFrameRate,preferMobileH264]);
 
   const routeTrialUsed=useRef(false);
-  const learnedRelay=useRef(readNimeHint(window.sessionStorage)&&navigator.connection?.type==='cellular');
+  const learnedRelay=useRef(readNimeHint()&&navigator.connection?.type==='cellular');
   const routePolicy=(attempt)=>chooseNimePolicy({preference:prefs.callMediaRoute,attempt,learned:learnedRelay.current,network:navigator.connection?.type});
   const [showSettings,setShowSettings] = useState(false);
   const [meetingView,setMeetingView] = useState('gallery');
@@ -245,7 +245,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       {appleMobile&&!audioOnly&&<MobileCameraRecovery/>}
       {!audioOnly&&<MobileBandwidthController prefs={prefs}/>}
       {!audioOnly&&<AudioCongestionGuard/>}
-      {!audioOnly&&!routeTrialUsed.current&&!initialConnection?.guest&&(!connection.waitingRoom||connection.isHost)&&<NimeRouteController prefs={prefs} transportPolicy={connection.transportPolicy} onTrial={()=>{if(routeTrialUsed.current||!connectedRef.current)return;routeTrialUsed.current=true;learnedRelay.current=false;recoverConnection('NIME is testing an alternate relay route. Normal ICE will be restored if relay fails.',true);}}/>}
+      {!audioOnly&&<NimeRouteController allowTrial={!routeTrialUsed.current&&!initialConnection?.guest&&(!connection.waitingRoom||connection.isHost)} prefs={prefs} transportPolicy={connection.transportPolicy} onTrial={()=>{if(routeTrialUsed.current||!connectedRef.current)return;routeTrialUsed.current=true;learnedRelay.current=false;retryAttemptsRef.current=0;recoverConnection('NIME is testing an alternate relay route. Normal ICE will be restored if relay fails.',true);}}/>}
       <MeetingExtras guestDisplayName={guestDisplayName} onGuestNameChange={setGuestDisplayName} shareUrl={shareUrl} roomId={roomId} maxParticipants={connection.maxParticipants} user={user} isHost={connection.isHost} hostSecurity={connection.waitingRoom===true} onOpenSettings={()=>setShowSettings(true)} onSwitchBreakout={switchBreakout} activeBreakoutId={activeBreakoutId} meetingView={meetingView} onViewChange={setMeetingView}/>
       {showSettings&&<ConnectedSettings userId={preferenceId} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
     </LiveKitRoom>

@@ -17,5 +17,5 @@ export function chooseNimePolicy({preference,attempt=0,learned=false,network}={}
  return attempt===1&&!learned?'relay':'all';
 }
 export function readNimeHint(storage,now=Date.now()){
- try{const h=JSON.parse(storage.getItem('novanexus.nime.relay-hint')||'null');return !!(h&&h.verified===true&&Number.isFinite(h.at)&&now>=h.at&&now-h.at<3600000);}catch{return false;}
+ try{const h=JSON.parse((storage||globalThis.sessionStorage).getItem('novanexus.nime.relay-hint')||'null');return !!(h&&h.verified===true&&Number.isFinite(h.at)&&now>=h.at&&now-h.at<3600000);}catch{return false;}
 }
