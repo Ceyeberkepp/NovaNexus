@@ -1,3 +1,4 @@
+import {T,LanguageSelect} from './LocaleProvider';
 import React,{useEffect,useState} from 'react';
 import {Users,Shield,Calendar,Image as ImageIcon,ScrollText,Settings,Save,RefreshCw,Sparkles,Clock,UserPlus,Edit2,Search,Download} from 'lucide-react';
 import {fetchUsers,provisionUser} from './auth-client';
@@ -101,7 +102,7 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
  return <section className="h-full overflow-auto bg-[#fafbff] px-5 py-8 md:px-12">
    <div className="mx-auto max-w-7xl">
     <div className="flex flex-wrap justify-between gap-3 items-center mb-10">
-     <div><h1 className="text-3xl font-black uppercase tracking-tight text-slate-900">Admin Console</h1><p className="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Global Configuration &amp; Security</p></div>
+     <div><h1 className="text-3xl font-black uppercase tracking-tight text-slate-900"><T>Admin Console</T></h1><p className="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Global Configuration &amp; Security</p></div>
      <button className="rounded-xl border bg-white px-4 py-2 flex items-center gap-2 text-sm" onClick={refresh}><RefreshCw size={16}/> Refresh</button>
     </div>
     <nav className="flex gap-6 overflow-x-auto border-b border-slate-100 mb-9 no-scrollbar" aria-label="Administration sections">{tabs.map(([key,label,Icon])=><button key={key} onClick={()=>setTab(key)} className={'flex shrink-0 items-center gap-2 px-1 pb-4 pt-2 text-[10px] font-black uppercase tracking-widest '+(tab===key?'text-indigo-600 border-b-2 border-indigo-600':'text-slate-500')}><Icon size={14}/>{label}</button>)}</nav>
@@ -115,7 +116,7 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
       <label className="block text-sm font-semibold">Confirm new password<input className={input+' mt-2'} type="password" autoComplete="new-password" minLength={8} maxLength={1024} required value={resetForm.confirmPassword} onChange={e=>setResetForm(x=>({...x,confirmPassword:e.target.value}))}/></label>
       <label className="block text-sm font-semibold">Your administrator password (authorize change)<input className={input+' mt-2'} type="password" autoComplete="current-password" required value={resetForm.adminPassword} onChange={e=>setResetForm(x=>({...x,adminPassword:e.target.value}))}/></label>
       <p className="text-xs text-slate-500">For security, the member will be required to change the password after signing in. This cannot be disabled in the admin reset flow.</p>
-      <div className="flex flex-wrap justify-end gap-3"><button type="button" disabled={loading} onClick={()=>{setResetTarget(null);setResetForm({newPassword:'',confirmPassword:'',adminPassword:'',requireChange:true});}} className="rounded-xl border p-3 text-sm font-bold">Cancel</button><button disabled={loading||resetForm.newPassword.length<8||resetForm.newPassword!==resetForm.confirmPassword||!resetForm.adminPassword} className={btn}>Save password</button></div>
+      <div className="flex flex-wrap justify-end gap-3"><button type="button" disabled={loading} onClick={()=>{setResetTarget(null);setResetForm({newPassword:'',confirmPassword:'',adminPassword:'',requireChange:true});}} className="rounded-xl border p-3 text-sm font-bold"><T>Cancel</T></button><button disabled={loading||resetForm.newPassword.length<8||resetForm.newPassword!==resetForm.confirmPassword||!resetForm.adminPassword} className={btn}>Save password</button></div>
      </form>
     </div>}
     {tab==='users'&&<div className="grid gap-8 lg:grid-cols-[300px_1fr]">
@@ -123,7 +124,7 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
        <h2 className="text-[11px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-3"><UserPlus size={17} className="text-indigo-600"/>Provision Identity</h2>
        <label className="block text-sm">Full name<input className={input} minLength={2} maxLength={120} required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
        <label className="block text-sm">Username (optional)<input className={input} autoComplete="off" minLength={3} maxLength={32} pattern="[A-Za-z0-9_-]{3,32}" placeholder="example: jsmith" value={form.username} onChange={e=>setForm({...form,username:e.target.value.toLowerCase()})}/><span className="text-xs text-slate-500">3–32 characters. If blank, a unique username is assigned.</span></label>
-       <label className="block text-sm">Email<input className={input} type="email" required value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></label>
+       <label className="block text-sm"><T>Email</T><input className={input} type="email" required value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></label>
        <label className="block text-sm">Temporary password (8+ characters)<input className={input} type="password" minLength={8} required value={form.password} onChange={e=>setForm({...form,password:e.target.value})}/></label>
        <button className={btn} disabled={loading}>Create member</button>
       </form>
@@ -210,7 +211,7 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
   <div className="flex flex-wrap gap-3 border-b border-slate-100 bg-slate-50/50 px-7 py-5">
     <label className="relative min-w-[220px] flex-1"><Search className="absolute left-3 top-3 text-slate-400" size={17}/><input className={input+' pl-10'} placeholder="Search event, actor, or target" aria-label="Search audit log" value={auditSearch} onChange={e=>setAuditSearch(e.target.value)}/></label>
     <select aria-label="Audit event category" className={input+' max-w-[190px]'} value={auditFilter} onChange={e=>setAuditFilter(e.target.value)}>
-      <option value="all">All activity</option><option value="auth.">Authentication</option><option value="user.">Users</option><option value="group.">Groups</option><option value="settings.">Settings</option><option value="branding.">Branding</option><option value="mfa.">MFA security</option>
+      <option value="all">All activity</option><option value="auth.">Authentication</option><option value="user."><T>Users</T></option><option value="group.">Groups</option><option value="settings."><T>Settings</T></option><option value="branding.">Branding</option><option value="mfa.">MFA security</option>
     </select>
     <button className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-bold" onClick={refresh}><RefreshCw size={15}/> Refresh</button>
   </div>
@@ -242,7 +243,7 @@ function UserRow({user,busy,update,onReset}){
   <td className="p-5">{editing?<select aria-label={'Role '+user.email} className={input} value={role} onChange={e=>setRole(e.target.value)}><option>Regular</option><option>Admin</option></select>:<span className={'rounded-lg px-3 py-1.5 text-[9px] font-black uppercase '+(user.role==='Admin'?'bg-purple-50 text-purple-600':'bg-slate-100 text-slate-500')}>{user.role}</span>}</td>
   <td className="p-5"><span className={'text-[10px] font-bold '+(user.active===false?'text-rose-600':'text-green-600')}>{user.active===false?'Disabled':'Enabled'}</span></td>
   <td className="p-5"><div className="flex flex-wrap gap-3">
-   {editing?<><button disabled={busy||name.trim().length<2} className="text-xs font-black text-indigo-600" onClick={save}>Save</button><button className="text-xs text-slate-500" onClick={()=>{setEditing(false);setName(user.name);setRole(user.role);setUsername(user.username||'')}}>Cancel</button></>:<button className="text-xs font-black text-indigo-600" disabled={busy} onClick={()=>setEditing(true)} aria-label={'Edit '+user.name}><Edit2 size={16}/></button>}
+   {editing?<><button disabled={busy||name.trim().length<2} className="text-xs font-black text-indigo-600" onClick={save}><T>Save</T></button><button className="text-xs text-slate-500" onClick={()=>{setEditing(false);setName(user.name);setRole(user.role);setUsername(user.username||'')}}><T>Cancel</T></button></>:<button className="text-xs font-black text-indigo-600" disabled={busy} onClick={()=>setEditing(true)} aria-label={'Edit '+user.name}><Edit2 size={16}/></button>}
    <button disabled={busy||user.active===false} title="Reset password" className="text-indigo-700 text-xs font-bold" onClick={()=>onReset(user)}>Reset password</button><button disabled={busy} className={'text-xs font-bold '+(user.active===false?'text-green-700':'text-rose-600')} onClick={()=>{if(window.confirm((user.active===false?'Enable ':'Disable ')+user.email+'?'))update(user,{active:user.active===false})}}>{user.active===false?'Enable':'Disable'}</button>
   </div></td>
  </tr>;

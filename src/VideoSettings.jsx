@@ -1,3 +1,4 @@
+import {T,LanguageSelect} from './LocaleProvider';
 import React,{useEffect,useRef,useState} from 'react';
 import {Camera,Mic,Monitor,Sliders,Shield,RefreshCw} from 'lucide-react';
 import {readChatPreferences} from './ChatPreferences';
@@ -102,7 +103,7 @@ export default function VideoSettings({userId,settings,onSave,onClose,room}){
      {tab==='advanced'&&<><label className="flex items-center justify-between gap-4 text-sm"><span><strong className="block">Meeting room background color</strong><small className="text-zinc-400">Changes your meeting canvas, not your camera image.</small></span><input type="color" aria-label="Meeting room background color" value={/^#[0-9a-f]{6}$/i.test(form.callRoomBackground||'')?form.callRoomBackground:'#090a0c'} onChange={e=>update('callRoomBackground',e.target.value)}/></label><button type="button" className="text-xs underline" onClick={()=>update('callRoomBackground','#090a0c')}>Restore default background</button><h3 className="font-bold">Advanced conference controls</h3><div className="space-y-4 text-sm">{['Grid and speaker layouts: available in the LiveKit conference controls','In-room chat and participant list: available in the conference toolbar','Screen sharing: available through the conference toolbar','Breakout rooms: requires host orchestration; not enabled','Remote control: requires permission protocol; not enabled','Guest waiting room and approval: not enabled','Background blur and virtual backgrounds: need a media effects processor'].map(x=><div key={x} className="rounded-xl border border-zinc-700 p-4">{x}</div>)}</div></>}
      {notice&&<p role="status" className="rounded-lg bg-amber-900/30 p-3 text-xs text-amber-200">{notice}</p>}
     </div>
-    <footer className="flex justify-end gap-3 border-t border-zinc-700 p-5"><button className="rounded-xl px-5 py-2 text-sm hover:bg-zinc-800" onClick={onClose}>Cancel</button><button onClick={save} disabled={saving} className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-bold disabled:opacity-50">{saving?'Applying…':'Save Settings'}</button></footer>
+    <footer className="flex justify-end gap-3 border-t border-zinc-700 p-5"><button className="rounded-xl px-5 py-2 text-sm hover:bg-zinc-800" onClick={onClose}><T>Cancel</T></button><button onClick={save} disabled={saving} className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-bold disabled:opacity-50">{saving?'Applying…':'Save Settings'}</button></footer>
    </div>
   </div>
  </div>;

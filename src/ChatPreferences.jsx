@@ -1,3 +1,4 @@
+import {T,LanguageSelect} from './LocaleProvider';
 import React,{useState} from 'react';
 import {migrateCameraMode} from './media-quality.mjs';
 import {Bell,Monitor,Layout,Cpu,PhoneCall,Edit2,Check,AlertTriangle,Volume2} from 'lucide-react';
@@ -52,7 +53,7 @@ export default function ChatPreferences({userId,initial,onClose,onSave}){
  return <div role="dialog" aria-modal="true" aria-label="Chat settings" className="absolute inset-0 z-[110] flex items-center justify-center bg-black/65 p-4 md:p-8">
   <div className="flex h-[min(85vh,740px)] w-full max-w-5xl overflow-hidden rounded-xl border border-white/10 bg-[#1e1e1e] font-sans text-slate-300 shadow-2xl">
    <aside className="hidden w-52 shrink-0 flex-col border-r border-black/30 bg-[#252526] md:flex">
-    <div className="border-b border-black/30 p-6 text-lg font-black text-white">Settings</div>
+    <div className="border-b border-black/30 p-6 text-lg font-black text-white"><T>Settings</T></div>
     <nav aria-label="Chat preference sections" className="flex-1 space-y-1 overflow-auto p-3">
      {tabs.map(([key,label,Icon])=><button key={key} onClick={()=>setTab(key)} className={'flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-xs font-bold '+(key===tab?'bg-[#37373d] text-white':'text-slate-400 hover:bg-[#2d2d30]')}><Icon size={15}/>{label}</button>)}
     </nav>
@@ -64,6 +65,7 @@ export default function ChatPreferences({userId,initial,onClose,onSave}){
     </header>
     <div className="flex-1 overflow-y-auto px-5 py-6 md:px-10">
       {tab==='display'&&<div>
+       <div className="mb-4"><LanguageSelect/></div>
        <div className="mb-6 rounded-xl border border-white/5 bg-[#252526] p-5">
         <div className="mb-4 text-sm font-bold text-white">Theme</div>
         <div className="grid grid-cols-4 gap-3">{Object.entries(chatThemes).map(([name,color])=><button key={name} onClick={()=>change('theme',name)} className="group text-center text-[10px] font-semibold"><span style={{background:color}} className={'mb-2 block h-16 rounded-md border-2 '+(settings.theme===name?'border-indigo-500':'border-transparent')}/>{name}</button>)}</div>
@@ -104,7 +106,7 @@ export default function ChatPreferences({userId,initial,onClose,onSave}){
       </div>}
       {feedback&&<p role="status" className="mt-4 text-xs text-amber-300">{feedback}</p>}
     </div>
-    <footer className="flex justify-end gap-3 border-t border-black/30 bg-[#252526] p-5"><button className="rounded-lg px-6 py-2 text-xs font-bold hover:bg-white/10" onClick={onClose}>Cancel</button><button className="rounded-lg bg-indigo-600 px-6 py-2 text-xs font-bold text-white hover:bg-indigo-500" onClick={save}>Save Settings</button></footer>
+    <footer className="flex justify-end gap-3 border-t border-black/30 bg-[#252526] p-5"><button className="rounded-lg px-6 py-2 text-xs font-bold hover:bg-white/10" onClick={onClose}><T>Cancel</T></button><button className="rounded-lg bg-indigo-600 px-6 py-2 text-xs font-bold text-white hover:bg-indigo-500" onClick={save}><T>Save Settings</T></button></footer>
    </section>
   </div>
  </div>;

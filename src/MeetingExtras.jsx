@@ -1,3 +1,4 @@
+import {T,LanguageSelect} from './LocaleProvider';
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useRoomContext,useLocalParticipant} from '@livekit/components-react';
@@ -146,7 +147,7 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
     <button type="button" disabled={shareBusy} onClick={toggleShare} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold disabled:opacity-50"><Cast size={17}/>{isScreenShareEnabled?'Stop sharing screen':'Share screen'}</button>
     <button type="button" onClick={()=>mobileAction('hand')} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold"><Hand size={17}/> Raise or lower hand</button>
     <button type="button" onClick={()=>mobileAction('chat')} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold"><MessageCircle size={17}/> Meeting chat</button>
-    <button type="button" onClick={()=>mobileAction('people')} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold"><Users size={17}/> Participants</button>
+    <button type="button" onClick={()=>mobileAction('people')} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold"><Users size={17}/> <T>Participants</T></button>
    </div>
    <button onClick={()=>{onOpenSettings?.();setExpanded(false)}} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Settings size={17}/> Video & audio settings</button>
    <button onClick={()=>{setExpanded(false);window.dispatchEvent(new Event('novanexus:call-health'))}} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Activity size={17}/> Call health</button>

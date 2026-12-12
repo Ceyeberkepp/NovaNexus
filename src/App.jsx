@@ -1,3 +1,4 @@
+import {T,LanguageSelect} from './LocaleProvider';
 import PersonalMeeting from './PersonalMeeting';
 import React, { useState, useEffect, useRef } from 'react';
 import MeetingRoom from './MeetingRoom';
@@ -73,7 +74,7 @@ const UserAvatar = ({ name, src, className, onClick }) => {
 const NavItem = ({ icon, label, active, onClick, collapsed }) => (
   <button onClick={onClick} className={`w-full flex items-center ${collapsed ? 'justify-center' : 'px-4'} py-3 rounded-xl transition-all mb-1 ${active ? 'bg-indigo-50 text-indigo-600 shadow-sm font-bold' : 'text-slate-400 hover:bg-slate-50'}`}>
     {React.cloneElement(icon, { size: 18 })}
-    {!collapsed && <span className="ml-3 text-[11px] font-black uppercase tracking-wider">{label}</span>}
+    {!collapsed && <span className="ml-3 text-[11px] font-black uppercase tracking-wider"><T>{label}</T></span>}
   </button>
 );
 
@@ -170,8 +171,8 @@ const AuthScreen = ({ setUser, setView, prefilledRoom, inviteRoom, onGuestJoin }
 
         {/* Tabs */}
         <div className="flex border-b border-slate-100">
-            <button onClick={() => setActiveTab('join')} className={`flex-1 py-4 text-sm font-bold transition-all border-b-2 ${activeTab === 'join' ? 'text-indigo-600 border-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}>Join Meeting</button>
-            <button onClick={() => setActiveTab('login')} className={`flex-1 py-4 text-sm font-bold transition-all border-b-2 ${activeTab === 'login' ? 'text-indigo-600 border-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}>Member Login</button>
+            <button onClick={() => setActiveTab('join')} className={`flex-1 py-4 text-sm font-bold transition-all border-b-2 ${activeTab === 'join' ? 'text-indigo-600 border-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}><T>Join Meeting</T></button>
+            <button onClick={() => setActiveTab('login')} className={`flex-1 py-4 text-sm font-bold transition-all border-b-2 ${activeTab === 'login' ? 'text-indigo-600 border-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}><T>Member Login</T></button>
         </div>
 
         {prefilledRoom && <div className="mx-7 mt-4 rounded-xl bg-indigo-50 p-3 text-xs text-indigo-800">Invitation to meeting <strong>{prefilledRoom}</strong>. No account required.</div>}
@@ -205,7 +206,7 @@ const AuthScreen = ({ setUser, setView, prefilledRoom, inviteRoom, onGuestJoin }
                         <input type="text" placeholder="admin or user@email.com" value={email} required className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-sm text-slate-700 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-200 transition-all placeholder:text-slate-300" onChange={e => setEmail(e.target.value)} />
                     </div>
                     <div>
-                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Password</label>
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2"><T>Password</T></label>
                         <input type="password" placeholder="••••••••" value={password} required className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-sm text-slate-700 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-200 transition-all placeholder:text-slate-300" onChange={e => setPassword(e.target.value)} />
                     </div>
 {mfaPending&&<div className="rounded-xl border border-indigo-100 bg-indigo-50 p-4 space-y-2"><label className="block text-[10px] font-black uppercase tracking-widest text-indigo-800">Authenticator or recovery code</label><input aria-label="Authenticator code" type="text" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={30} required value={mfaCode} onChange={e=>setMfaCode(e.target.value.trim())} placeholder="6-digit code" className="w-full rounded-lg border border-indigo-200 p-3 text-sm outline-none focus:border-indigo-600"/><p className="text-xs text-indigo-700">Use the current six-digit code, or one unused recovery code.</p></div>}
@@ -255,15 +256,15 @@ const MeetingDetailsModal = ({ onClose, onSave }) => {
                 {/* Header */}
                 <div className="flex justify-between items-center px-6 py-4 border-b border-slate-200 bg-white">
                     <div className="flex items-center gap-6">
-                        <h2 className="text-lg font-black text-slate-800 tracking-tight">New meeting</h2>
+                        <h2 className="text-lg font-black text-slate-800 tracking-tight"><T>New meeting</T></h2>
                         <div className="flex gap-6 text-sm font-bold text-slate-500">
                             <button className="text-indigo-600 border-b-2 border-indigo-600 pb-4 -mb-4.5 px-2">Details</button>
                             <button className="hover:text-slate-700 pb-4 -mb-4.5 px-2 transition-colors">Scheduling Assistant</button>
                         </div>
                     </div>
                     <div className="flex items-center gap-3">
-                        <button onClick={onClose} className="px-4 py-2 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors">Close</button>
-                        <button onClick={onSave} className="px-6 py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition-colors">Save</button>
+                        <button onClick={onClose} className="px-4 py-2 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors"><T>Close</T></button>
+                        <button onClick={onSave} className="px-6 py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition-colors"><T>Save</T></button>
                     </div>
                 </div>
 
@@ -514,7 +515,7 @@ const SchedulePanel = ({ startMeeting }) => {
 
              <div className="flex justify-between items-center px-8 py-6 border-b border-slate-100 bg-white sticky top-0 z-20">
                 <div className="flex items-center gap-6">
-                    <h1 className="text-2xl font-black text-slate-800 tracking-tight uppercase">Calendar</h1>
+                    <h1 className="text-2xl font-black text-slate-800 tracking-tight uppercase"><T>Calendar</T></h1>
                     <div className="flex items-center gap-2 bg-slate-50 p-1 rounded-xl border border-slate-200">
                         <button onClick={() => moveCalendar(-1)} className="p-1 hover:text-indigo-600 transition-colors"><ChevronLeft size={20}/></button>
                         <span className="text-xs font-bold px-4 text-slate-700">{viewMode==='month'?viewDate.toLocaleDateString(undefined,{month:'long',year:'numeric'}):viewMode==='day'?localDateKey(viewDate):`${visibleDates[0].dateStr} – ${visibleDates[6].dateStr}`}</span>
@@ -523,9 +524,9 @@ const SchedulePanel = ({ startMeeting }) => {
                 </div>
                 <div className="flex items-center gap-4">
                      <div className="flex bg-slate-50 p-1 rounded-xl border border-slate-200">
-                         <button onClick={() => setViewMode('day')} className={`px-4 py-1.5 rounded-lg text-[10px] font-bold ${viewMode === 'day' ? 'bg-white text-indigo-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-700'}`}>Day</button>
-                         <button onClick={() => setViewMode('week')} className={`px-4 py-1.5 rounded-lg text-[10px] font-bold ${viewMode === 'week' ? 'bg-white text-indigo-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-700'}`}>Week</button>
-                         <button onClick={() => setViewMode('month')} className={`px-4 py-1.5 rounded-lg text-[10px] font-bold ${viewMode === 'month' ? 'bg-white text-indigo-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-700'}`}>Month</button>
+                         <button onClick={() => setViewMode('day')} className={`px-4 py-1.5 rounded-lg text-[10px] font-bold ${viewMode === 'day' ? 'bg-white text-indigo-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-700'}`}><T>Day</T></button>
+                         <button onClick={() => setViewMode('week')} className={`px-4 py-1.5 rounded-lg text-[10px] font-bold ${viewMode === 'week' ? 'bg-white text-indigo-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-700'}`}><T>Week</T></button>
+                         <button onClick={() => setViewMode('month')} className={`px-4 py-1.5 rounded-lg text-[10px] font-bold ${viewMode === 'month' ? 'bg-white text-indigo-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-700'}`}><T>Month</T></button>
                      </div>
                      <div className="relative">
                         <button 
@@ -667,7 +668,7 @@ const ProfileSettingsModal = ({ user, onClose, onUpdate, onSecurity }) => {
  }
  return <div className="fixed inset-0 z-[300] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}>
   <section role="dialog" aria-modal="true" aria-label="Edit your profile" className="flex w-full max-w-lg max-h-[min(90vh,760px)] flex-col overflow-hidden rounded-[2rem] bg-white shadow-2xl">
-   <header className="flex shrink-0 items-center justify-between border-b border-slate-100 px-7 py-5"><h2 className="text-xl font-black text-slate-900">My Profile</h2><button type="button" aria-label="Close profile" onClick={onClose} className="rounded-full p-2 hover:bg-slate-100"><X size={20}/></button></header>
+   <header className="flex shrink-0 items-center justify-between border-b border-slate-100 px-7 py-5"><h2 className="text-xl font-black text-slate-900"><T>My Profile</T></h2><button type="button" aria-label="Close profile" onClick={onClose} className="rounded-full p-2 hover:bg-slate-100"><X size={20}/></button></header>
    <form className="flex min-h-0 flex-col" onSubmit={save}>
     <div className="nexus-profile-scroll min-h-0 space-y-4 overflow-y-auto overscroll-contain px-7 py-6">
     <div className="flex flex-col items-center gap-3">
@@ -682,7 +683,7 @@ const ProfileSettingsModal = ({ user, onClose, onUpdate, onSecurity }) => {
     <button type="button" onClick={()=>{onClose();onSecurity()}} className="flex items-center gap-2 text-indigo-700 font-semibold text-sm"><ShieldCheck size={17}/> Password and two-factor authentication</button>
     {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
     </div>
-    <div className="flex shrink-0 justify-end gap-3 border-t border-slate-100 bg-white px-7 py-4"><button type="button" onClick={onClose} className="rounded-xl border px-5 py-3 text-sm font-bold">Cancel</button><button disabled={busy||form.name.trim().length<2} className="rounded-xl bg-indigo-600 px-6 py-3 text-sm font-bold text-white disabled:opacity-50">{busy?'Saving...':'Save changes'}</button></div>
+    <div className="flex shrink-0 justify-end gap-3 border-t border-slate-100 bg-white px-7 py-4"><button type="button" onClick={onClose} className="rounded-xl border px-5 py-3 text-sm font-bold"><T>Cancel</T></button><button disabled={busy||form.name.trim().length<2} className="rounded-xl bg-indigo-600 px-6 py-3 text-sm font-bold text-white disabled:opacity-50">{busy?'Saving...':'Save changes'}</button></div>
    </form>
   </section>
  </div>;
@@ -719,7 +720,7 @@ const ChatSettingsModal = ({ onClose }) => {
                 {/* Sidebar */}
                 <div className="w-64 bg-[#252526] flex flex-col border-r border-black/20">
                     <div className="p-6 border-b border-black/20">
-                        <h2 className="text-lg font-black text-white tracking-tight">Settings</h2>
+                        <h2 className="text-lg font-black text-white tracking-tight"><T>Settings</T></h2>
                     </div>
                     <div className="p-3 space-y-1 overflow-y-auto flex-1">
                         {tabs.map(t => (
@@ -803,8 +804,8 @@ const ChatSettingsModal = ({ onClose }) => {
                     </div>
                     
                     <div className="p-6 border-t border-black/20 bg-[#252526] flex justify-end gap-3">
-                        <button onClick={onClose} className="px-6 py-2.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-white/10 transition-colors">Cancel</button>
-                        <button onClick={onClose} className="px-6 py-2.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-500 shadow-lg shadow-indigo-900/20 transition-colors">Save Settings</button>
+                        <button onClick={onClose} className="px-6 py-2.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-white/10 transition-colors"><T>Cancel</T></button>
+                        <button onClick={onClose} className="px-6 py-2.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-500 shadow-lg shadow-indigo-900/20 transition-colors"><T>Save Settings</T></button>
                     </div>
                 </div>
             </div>
@@ -953,7 +954,7 @@ const VideoRoom = ({ roomId, user, onEnd }) => {
                                 </div>
                             </div>
                             <div className="grid grid-cols-2 gap-4">
-                                <button onClick={() => setShowBreakoutSetup(false)} className="py-3 rounded-xl font-bold text-xs bg-white/5 hover:bg-white/10 transition-colors">Cancel</button>
+                                <button onClick={() => setShowBreakoutSetup(false)} className="py-3 rounded-xl font-bold text-xs bg-white/5 hover:bg-white/10 transition-colors"><T>Cancel</T></button>
                                 <button onClick={handleCreateBreakout} className="py-3 rounded-xl font-bold text-xs bg-indigo-600 hover:bg-indigo-500 transition-colors">Create Rooms</button>
                             </div>
                         </div>
@@ -1551,7 +1552,7 @@ const AdminPanel = ({ users, setUsers }) => {
     return (
         <div className="p-6 md:p-12 h-full max-w-6xl mx-auto overflow-y-auto">
             <header className="mb-10">
-                <h1 className="text-3xl font-black text-slate-900 tracking-tight uppercase mb-2">Admin Console</h1>
+                <h1 className="text-3xl font-black text-slate-900 tracking-tight uppercase mb-2"><T>Admin Console</T></h1>
                 <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Global Configuration & Security</p>
             </header>
             
@@ -1892,7 +1893,7 @@ const SecureUserManagement = ({ users, setUsers }) => {
         {feedback && <p role="status" className="text-sm">{feedback}</p>}
       </form>
       <div className="overflow-auto">
-        <table className="min-w-full text-sm text-left"><thead><tr className="border-b"><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Role</th></tr></thead>
+        <table className="min-w-full text-sm text-left"><thead><tr className="border-b"><th className="p-3">Name</th><th className="p-3"><T>Email</T></th><th className="p-3">Role</th></tr></thead>
           <tbody>{users.map(u => <tr key={u.id} className="border-b"><td className="p-3">{u.name}</td><td className="p-3">{u.email}</td><td className="p-3">{u.role}</td></tr>)}</tbody>
         </table>
       </div>
@@ -2259,13 +2260,13 @@ function App() {
           <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-4 pb-6 flex justify-around items-center z-50 shadow-[0_-5px_20px_-5px_rgba(0,0,0,0.1)]">
               <button onClick={() => setCurrentTab('dashboard')} className={`flex flex-col items-center gap-1 ${currentTab === 'dashboard' ? 'text-indigo-600' : 'text-slate-400'}`}>
                   <LayoutGrid size={24} />
-                  <span className="text-[10px] font-bold">Home</span>
+                  <span className="text-[10px] font-bold"><T>Home</T></span>
               </button>
               <button onClick={() => setCurrentTab('chats')} className={`flex flex-col items-center gap-1 ${currentTab === 'chats' ? 'text-indigo-600' : 'text-slate-400'}`}>
                   <MessageCircle size={24} />
-                  <span className="text-[10px] font-bold">Chat</span>
+                  <span className="text-[10px] font-bold"><T>Chat</T></span>
               </button>
-              <button onClick={() => setCurrentTab('calls')} className={`flex flex-col items-center gap-1 ${currentTab === 'calls' ? 'text-indigo-600' : 'text-slate-400'}`}><Phone size={24}/><span className="text-[10px] font-bold">Calls</span></button>
+              <button onClick={() => setCurrentTab('calls')} className={`flex flex-col items-center gap-1 ${currentTab === 'calls' ? 'text-indigo-600' : 'text-slate-400'}`}><Phone size={24}/><span className="text-[10px] font-bold"><T>Calls</T></span></button>
                <button onClick={() => setCurrentTab('schedule')} className={`flex flex-col items-center gap-1 ${currentTab === 'schedule' ? 'text-indigo-600' : 'text-slate-400'}`}>
                   <Calendar size={24} />
                   <span className="text-[10px] font-bold">Plan</span>
