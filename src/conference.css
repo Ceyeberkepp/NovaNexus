@@ -486,3 +486,11 @@
  .nexus-options-viewport.nexus-meeting-options>div{width:min(480px,100%);max-height:inherit;margin-bottom:0}
 }
 @media(max-width:1100px) and (orientation:landscape) and (pointer:coarse){.nexus-options-viewport.nexus-meeting-options{bottom:calc(59px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 76px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}}
+
+/* A presenter must never render the screen that is capturing this meeting.
+   The remote screen track remains unchanged for viewers. */
+.nexus-local-share-status{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px 24px 100px;text-align:center;color:#f4f4f5;background:#18181b;box-sizing:border-box}
+.nexus-local-share-icon{display:grid;place-items:center;width:76px;height:76px;border-radius:22px;background:#312a49;color:#c4b5fd}
+.nexus-local-share-status h2{font-size:clamp(19px,3vw,28px);font-weight:650;margin:0}
+.nexus-local-share-status p{max-width:440px;font-size:14px;line-height:1.55;color:#d4d4d8;margin:0}
+.nexus-local-share-status .nexus-local-share-hint{font-size:12px;color:#a1a1aa}
