@@ -1,3 +1,4 @@
+import {calendarWeekdays} from './calendar-locales.mjs';
 import {T,LanguageSelect,useLocale} from './LocaleProvider';
 import PersonalMeeting from './PersonalMeeting';
 import React, { useState, useEffect, useRef } from 'react';
@@ -421,6 +422,7 @@ const MeetingDetailsModal = ({ onClose, onSave }) => {
 
 // --- SCHEDULE PANEL ---
 const SchedulePanel = ({ startMeeting }) => {
+    const {t:ct,locale}=useLocale();
     const [meetings, setMeetings] = useState([]);
     const [calendarError, setCalendarError] = useState("");
     useEffect(() => { let live=true; getCalendarEvents().then(data=>{if(live)setMeetings(data.events);}).catch(e=>{if(live)setCalendarError(e.message);}); return ()=>{live=false;}; }, []);
@@ -441,7 +443,7 @@ const SchedulePanel = ({ startMeeting }) => {
     weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
     const visibleDates = Array.from({length: 7}, (_, i) => {
       const date = new Date(weekStart); date.setDate(weekStart.getDate() + i);
-      return { day: date.toLocaleDateString(undefined, {weekday:'short'}), date:date.getDate(), dateStr:`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`, index:i };
+      return { day: date.toLocaleDateString(locale, {weekday:'short'}), date:date.getDate(), dateStr:`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`, index:i };
     }); 
 
     const openEvent = (event = null) => {
@@ -466,7 +468,7 @@ const SchedulePanel = ({ startMeeting }) => {
         finally{setCalendarBusy(false);}
     };
     const handleDeleteEvent=async()=>{
-        if(!editingEvent||calendarBusy||!window.confirm("Delete this calendar event?"))return;
+        if(!editingEvent||calendarBusy||!window.confirm(ct("Delete this calendar event?")))return;
         setCalendarBusy(true);setCalendarError("");
         try{
           await deleteCalendarEvent(editingEvent.id);
@@ -501,7 +503,7 @@ const SchedulePanel = ({ startMeeting }) => {
     const monthDays = Array.from({length:Math.ceil((monthOffset+new Date(viewDate.getFullYear(),viewDate.getMonth()+1,0).getDate())/7)*7},(_,i)=>new Date(viewDate.getFullYear(),viewDate.getMonth(),1-monthOffset+i));
     const getVisibleDays = () => {
         if (viewMode === 'day') {
-            return [{day:viewDate.toLocaleDateString(undefined,{weekday:'short'}),date:viewDate.getDate(),dateStr:localDateKey(viewDate)}];
+            return [{day:viewDate.toLocaleDateString(locale,{weekday:'short'}),date:viewDate.getDate(),dateStr:localDateKey(viewDate)}];
         }
         return visibleDates;
     };
@@ -510,7 +512,7 @@ const SchedulePanel = ({ startMeeting }) => {
 
     return (
         <div className="flex flex-col h-full bg-white text-slate-600">
-             {calendarError && <div role="alert" className="p-3 bg-red-50 text-red-700 text-sm">{calendarError}</div>}
+             {calendarError && <div role="alert" className="p-3 bg-red-50 text-red-700 text-sm">{ct(calendarError)}</div>}
              {/* Meeting Details Modal */}
              {showMeetingDetails && <MeetingDetailsModal onClose={() => setShowMeetingDetails(false)} onSave={handleChannelMeetingSave} />}
 
@@ -518,9 +520,9 @@ const SchedulePanel = ({ startMeeting }) => {
                 <div className="flex items-center gap-6">
                     <h1 className="text-2xl font-black text-slate-800 tracking-tight uppercase"><T>Calendar</T></h1>
                     <div className="flex items-center gap-2 bg-slate-50 p-1 rounded-xl border border-slate-200">
-                        <button onClick={() => moveCalendar(-1)} className="p-1 hover:text-indigo-600 transition-colors"><ChevronLeft size={20}/></button>
-                        <span className="text-xs font-bold px-4 text-slate-700">{viewMode==='month'?viewDate.toLocaleDateString(undefined,{month:'long',year:'numeric'}):viewMode==='day'?localDateKey(viewDate):`${visibleDates[0].dateStr} – ${visibleDates[6].dateStr}`}</span>
-                        <button onClick={() => moveCalendar(1)} className="p-1 hover:text-indigo-600 transition-colors"><ChevronRight size={20}/></button>
+                        <button aria-label={ct("Previous calendar period")} onClick={() => moveCalendar(-1)} className="p-1 hover:text-indigo-600 transition-colors"><ChevronLeft size={20}/></button>
+                        <span className="text-xs font-bold px-4 text-slate-700">{viewMode==='month'?viewDate.toLocaleDateString(locale,{month:'long',year:'numeric'}):viewMode==='day'?localDateKey(viewDate):`${visibleDates[0].dateStr} – ${visibleDates[6].dateStr}`}</span>
+                        <button aria-label={ct("Next calendar period")} onClick={() => moveCalendar(1)} className="p-1 hover:text-indigo-600 transition-colors"><ChevronRight size={20}/></button>
                     </div>
                 </div>
                 <div className="flex items-center gap-4">
@@ -534,7 +536,7 @@ const SchedulePanel = ({ startMeeting }) => {
                             onClick={() => setShowNewMenu(!showNewMenu)}
                             className="bg-indigo-600 text-white px-5 py-2.5 rounded-xl font-bold text-[10px] uppercase tracking-widest shadow-lg hover:bg-indigo-700 transition-all flex items-center gap-2"
                         >
-                            <Plus size={14}/> New <ChevronDown size={12}/>
+                            <Plus size={14}/> {ct("New")} <ChevronDown size={12}/>
                         </button>
                         
                         {/* New Event Dropdown Menu */}
@@ -542,26 +544,26 @@ const SchedulePanel = ({ startMeeting }) => {
                             <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-100 z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
                                 <div className="py-1">
                                     <button onClick={() => { openEvent(); setShowNewMenu(false); }} className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
-                                        <Calendar size={14}/> Event
+                                        <Calendar size={14}/> {ct("Event")}
                                     </button>
                                     <button onClick={() => { setShowMeetingDetails(true); setShowNewMenu(false); }} className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
-                                        <Users size={14}/> Channel meeting
+                                        <Users size={14}/> {ct("Channel meeting")}
                                     </button>
                                     
                                     <div className="h-px bg-slate-100 my-1"></div>
-                                    <div className="px-4 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Organization templates</div>
+                                    <div className="px-4 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest">{ct("Organization templates")}</div>
                                     
                                     <button className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
-                                        <Tv size={14}/> Webinar
+                                        <Tv size={14}/> {ct("Webinar")}
                                     </button>
                                     <button className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
-                                        <Megaphone size={14}/> Town hall
+                                        <Megaphone size={14}/> {ct("Town hall")}
                                     </button>
                                     <button className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
-                                        <Monitor size={14}/> Virtual appointment
+                                        <Monitor size={14}/> {ct("Virtual appointment")}
                                     </button>
                                     <button className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
-                                        <Radio size={14}/> Live Event
+                                        <Radio size={14}/> {ct("Live Event")}
                                     </button>
                                 </div>
                             </div>
@@ -569,7 +571,7 @@ const SchedulePanel = ({ startMeeting }) => {
                     </div>
                 </div>
              </div>
-             {viewMode==='month'?<div className="flex-1 overflow-auto p-3"><div className="grid grid-cols-7">{["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(day=><div key={day} className="p-2 text-center text-xs font-bold">{day}</div>)}{monthDays.map(d=><div key={localDateKey(d)} className={`min-h-[100px] min-w-0 border border-slate-100 p-2 ${d.getMonth()!==viewDate.getMonth()?'bg-slate-50 text-slate-400':'bg-white'}`}><button type="button" className="font-bold" onClick={()=>{setViewDate(d);setViewMode('day')}}>{d.getDate()}</button>{meetings.filter(m=>m.date===localDateKey(d)).map(m=><button type="button" key={m.id} className="block w-full truncate rounded bg-indigo-50 p-1 text-left text-xs text-indigo-700" onClick={()=>openEvent(m)}>{m.time.slice(0,5)} {m.title}</button>)}</div>)}</div></div>:<div className="flex-1 overflow-y-auto relative flex bg-white">
+             {viewMode==='month'?<div className="flex-1 overflow-auto p-3"><div className="grid grid-cols-7">{calendarWeekdays(locale).map(day=><div key={day} className="p-2 text-center text-xs font-bold">{day}</div>)}{monthDays.map(d=><div key={localDateKey(d)} className={`min-h-[100px] min-w-0 border border-slate-100 p-2 ${d.getMonth()!==viewDate.getMonth()?'bg-slate-50 text-slate-400':'bg-white'}`}><button type="button" className="font-bold" onClick={()=>{setViewDate(d);setViewMode('day')}}>{d.getDate()}</button>{meetings.filter(m=>m.date===localDateKey(d)).map(m=><button type="button" key={m.id} className="block w-full truncate rounded bg-indigo-50 p-1 text-left text-xs text-indigo-700" onClick={()=>openEvent(m)}>{m.time.slice(0,5)} {m.title}</button>)}</div>)}</div></div>:<div className="flex-1 overflow-y-auto relative flex bg-white">
                 <div className="w-16 border-r border-slate-100 bg-slate-50/50 pt-12 shrink-0 relative z-10">
                     {Array.from({ length: totalHours }).map((_, i) => (
                         <div key={i} className="h-[80px] text-[10px] font-bold text-slate-400 text-right pr-4 relative -top-2">{startHour + i}:00</div>
@@ -615,17 +617,17 @@ const SchedulePanel = ({ startMeeting }) => {
              {showModal && (
                  <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
                     <div className="bg-white w-full max-w-md p-8 rounded-[2.5rem] shadow-2xl animate-in zoom-in duration-200 border border-slate-100">
-                        <div className="flex justify-between items-center mb-6"><h3 className="font-black text-lg text-slate-800">{editingEvent?"Edit calendar event":"New calendar event"}</h3><button disabled={calendarBusy} onClick={() => setShowModal(false)}><X size={20} className="text-slate-400 hover:text-red-500"/></button></div>
+                        <div className="flex justify-between items-center mb-6"><h3 className="font-black text-lg text-slate-800">{ct(editingEvent?"Edit calendar event":"New calendar event")}</h3><button aria-label={ct("Close calendar event")} disabled={calendarBusy} onClick={() => setShowModal(false)}><X size={20} className="text-slate-400 hover:text-red-500"/></button></div>
                         <form onSubmit={handleSchedule} className="space-y-4">
-                            {calendarError && <div role="alert" className="text-sm text-red-700">{calendarError}</div>}
-                            <div><label className="text-[9px] font-bold text-slate-400 uppercase ml-2 mb-1 block">Title</label><input required className="w-full bg-slate-50 p-4 rounded-xl text-xs font-bold outline-none border border-transparent focus:border-indigo-100 focus:bg-white transition-all text-slate-700" placeholder="e.g. Weekly Sync" value={newMeeting.title} onChange={e => setNewMeeting({...newMeeting, title: e.target.value})} /></div>
+                            {calendarError && <div role="alert" className="text-sm text-red-700">{ct(calendarError)}</div>}
+                            <div><label className="text-[9px] font-bold text-slate-400 uppercase ml-2 mb-1 block">{ct("Title")}</label><input required className="w-full bg-slate-50 p-4 rounded-xl text-xs font-bold outline-none border border-transparent focus:border-indigo-100 focus:bg-white transition-all text-slate-700" placeholder={ct("e.g. Weekly Sync")} value={newMeeting.title} onChange={e => setNewMeeting({...newMeeting, title: e.target.value})} /></div>
                             <div className="grid grid-cols-2 gap-4">
-                                <div><label className="text-[9px] font-bold text-slate-400 uppercase ml-2 mb-1 block">Date</label><input required type="date" className="w-full bg-slate-50 p-4 rounded-xl text-xs font-bold outline-none border border-transparent focus:border-indigo-100 focus:bg-white text-slate-700" value={newMeeting.date} onChange={e => setNewMeeting({...newMeeting, date: e.target.value})} /></div>
-                                <div><label className="text-[9px] font-bold text-slate-400 uppercase ml-2 mb-1 block">Time</label><input required type="time" className="w-full bg-slate-50 p-4 rounded-xl text-xs font-bold outline-none border border-transparent focus:border-indigo-100 focus:bg-white text-slate-700" value={newMeeting.time} onChange={e => setNewMeeting({...newMeeting, time: e.target.value})} /></div>
+                                <div><label className="text-[9px] font-bold text-slate-400 uppercase ml-2 mb-1 block">{ct("Date")}</label><input required type="date" className="w-full bg-slate-50 p-4 rounded-xl text-xs font-bold outline-none border border-transparent focus:border-indigo-100 focus:bg-white text-slate-700" value={newMeeting.date} onChange={e => setNewMeeting({...newMeeting, date: e.target.value})} /></div>
+                                <div><label className="text-[9px] font-bold text-slate-400 uppercase ml-2 mb-1 block">{ct("Time")}</label><input required type="time" className="w-full bg-slate-50 p-4 rounded-xl text-xs font-bold outline-none border border-transparent focus:border-indigo-100 focus:bg-white text-slate-700" value={newMeeting.time} onChange={e => setNewMeeting({...newMeeting, time: e.target.value})} /></div>
                             </div>
-                            <label className="block text-xs font-bold">Duration (minutes)<input required type="number" min="15" max="1440" value={newMeeting.duration} onChange={e=>setNewMeeting({...newMeeting,duration:e.target.value})} className="block w-full bg-slate-50 p-3 rounded-xl mt-1"/></label>
-                            <button disabled={calendarBusy} type="submit" className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold text-[10px] uppercase tracking-widest hover:bg-indigo-700 shadow-lg shadow-indigo-100 mt-2">{calendarBusy?"Saving…":editingEvent?"Save changes":"Create event"}</button>
-                            {editingEvent&&<button disabled={calendarBusy} type="button" onClick={handleDeleteEvent} className="w-full rounded-xl border border-red-200 py-3 text-red-700 font-bold text-xs">Delete event</button>}
+                            <label className="block text-xs font-bold">{ct("Duration (minutes)")}<input required type="number" min="15" max="1440" value={newMeeting.duration} onChange={e=>setNewMeeting({...newMeeting,duration:e.target.value})} className="block w-full bg-slate-50 p-3 rounded-xl mt-1"/></label>
+                            <button disabled={calendarBusy} type="submit" className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold text-[10px] uppercase tracking-widest hover:bg-indigo-700 shadow-lg shadow-indigo-100 mt-2">{ct(calendarBusy?"Saving…":editingEvent?"Save changes":"Create event")}</button>
+                            {editingEvent&&<button disabled={calendarBusy} type="button" onClick={handleDeleteEvent} className="w-full rounded-xl border border-red-200 py-3 text-red-700 font-bold text-xs">{ct("Delete event")}</button>}
                         </form>
                     </div>
                  </div>
