@@ -5,6 +5,7 @@ import (
  "crypto/rand"
  "fmt"
  "math/big"
+ "net/mail"
  "net/http"
  "strconv"
  "strings"
@@ -64,13 +65,13 @@ func (s *Server) calendarAPI(w http.ResponseWriter,r *http.Request){
  u,e:=s.who(r);if e!=nil{fail(w,401,"Sign in required");return}
  if u.MustChange{fail(w,403,"Password change required");return}
  if r.Method=="GET"{
-  rows,e:=s.db.Query(r.Context(),"SELECT id,title,event_date::text,event_time::text,duration_minutes,event_type,COALESCE(meeting_room,'') FROM calendar_events WHERE owner_id=$1 ORDER BY event_date,event_time LIMIT 1000",u.ID)
+  rows,e:=s.db.Query(r.Context(),"SELECT id,title,event_date::text,event_time::text,duration_minutes,event_type,COALESCE(meeting_room,''),attendees FROM calendar_events WHERE owner_id=$1 ORDER BY event_date,event_time LIMIT 1000",u.ID)
   if e!=nil{fail(w,500,"Calendar unavailable");return}
   defer rows.Close()
   items:=make([]map[string]any,0)
-  for rows.Next(){var id int64;var title string;var date,timeText,eventType,room string;var duration int
-   if e=rows.Scan(&id,&title,&date,&timeText,&duration,&eventType,&room);e!=nil{fail(w,500,"Calendar unavailable");return}
-   items=append(items,map[string]any{"id":id,"title":title,"date":date,"time":timeText,"duration":duration,"attendees":[]string{},"link":calendarRoomPath(room),"type":eventType})
+  for rows.Next(){var id int64;var title string;var date,timeText,eventType,room string;var duration int;var attendees []string
+   if e=rows.Scan(&id,&title,&date,&timeText,&duration,&eventType,&room,&attendees);e!=nil{fail(w,500,"Calendar unavailable");return}
+   items=append(items,map[string]any{"id":id,"title":title,"date":date,"time":timeText,"duration":duration,"attendees":attendees,"link":calendarRoomPath(room),"type":eventType})
   }
   if rows.Err()!=nil{fail(w,500,"Calendar unavailable");return}
   respond(w,200,map[string]any{"events":items});return
@@ -84,9 +85,11 @@ func (s *Server) calendarAPI(w http.ResponseWriter,r *http.Request){
   respond(w,200,map[string]any{"ok":true});return
  }
  if r.Method!="POST"&&r.Method!="PUT"{fail(w,405,"Method not allowed");return}
- var c struct{Title,Date,Time,Type string;Duration int;CreateMeeting bool}
+ var c struct{Title,Date,Time,Type string;Duration int;CreateMeeting bool;Attendees *[]string}
  if e=json.NewDecoder(http.MaxBytesReader(w,r.Body,16384)).Decode(&c);e!=nil{fail(w,400,"Invalid event");return}
  c.Title=strings.TrimSpace(c.Title)
+ var attendees []string
+ if c.Attendees!=nil{var valid bool;attendees,valid=normalizeCalendarAttendees(*c.Attendees);if !valid{fail(w,400,"Enter up to 100 valid attendee email addresses");return}}
  if c.Type!=""&&!validCalendarType(c.Type){fail(w,400,"Invalid event type");return}
  if len(c.Title)==0||len(c.Title)>160{fail(w,400,"Title required (160 characters max)");return}
  if _,e=time.Parse("2006-01-02",c.Date);e!=nil{fail(w,400,"Invalid date");return}
@@ -120,15 +123,15 @@ func (s *Server) calendarAPI(w http.ResponseWriter,r *http.Request){
   if room==""{fail(w,503,"Unable to reserve meeting");return}
  }
  if r.Method=="PUT"{
-  err=tx.QueryRow(ctx,"UPDATE calendar_events SET title=$1,event_date=$2,event_time=$3,duration_minutes=$4,event_type=COALESCE(NULLIF($7,''),event_type),meeting_room=NULLIF($8,'') WHERE id=$5 AND owner_id=$6 RETURNING event_type",c.Title,c.Date,c.Time,c.Duration,id,u.ID,c.Type,room).Scan(&c.Type)
+  err=tx.QueryRow(ctx,"UPDATE calendar_events SET title=$1,event_date=$2,event_time=$3,duration_minutes=$4,event_type=COALESCE(NULLIF($7,''),event_type),meeting_room=NULLIF($8,''),attendees=COALESCE($9::text[],attendees) WHERE id=$5 AND owner_id=$6 RETURNING event_type,attendees",c.Title,c.Date,c.Time,c.Duration,id,u.ID,c.Type,room,attendees).Scan(&c.Type,&attendees)
  }else{
   if c.Type==""{c.Type="work"}
-  err=tx.QueryRow(ctx,"INSERT INTO calendar_events(owner_id,title,event_date,event_time,duration_minutes,event_type,meeting_room) VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,'')) RETURNING id",u.ID,c.Title,c.Date,c.Time,c.Duration,c.Type,room).Scan(&id)
+  err=tx.QueryRow(ctx,"INSERT INTO calendar_events(owner_id,title,event_date,event_time,duration_minutes,event_type,meeting_room,attendees) VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''),COALESCE($8::text[],'{}'::text[])) RETURNING id,attendees",u.ID,c.Title,c.Date,c.Time,c.Duration,c.Type,room,attendees).Scan(&id,&attendees)
  }
  if err!=nil{fail(w,500,"Unable to save event");return}
  if err=tx.Commit(ctx);err!=nil{fail(w,500,"Unable to save event");return}
 
- respond(w,status,map[string]any{"event":map[string]any{"id":id,"title":c.Title,"date":c.Date,"time":c.Time,"duration":c.Duration,"attendees":[]string{},"link":calendarRoomPath(room),"type":c.Type}})
+ respond(w,status,map[string]any{"event":map[string]any{"id":id,"title":c.Title,"date":c.Date,"time":c.Time,"duration":c.Duration,"attendees":attendees,"link":calendarRoomPath(room),"type":c.Type}})
 }
 
 func validCalendarType(kind string) bool {
@@ -136,3 +139,18 @@ func validCalendarType(kind string) bool {
 }
 
 func calendarRoomPath(room string) string {if eightDigitRoom.MatchString(room){return "/"+room};return ""}
+
+// Store bare email addresses only; no delivery or admission authorization is implied.
+func normalizeCalendarAttendees(input []string)([]string,bool){
+ out:=make([]string,0);seen:=map[string]bool{}
+ if len(input)>100{return nil,false}
+ for _,raw:=range input{
+  value:=strings.TrimSpace(raw)
+  if value==""||len(value)>254||strings.ContainsAny(value,"\r\n"){return nil,false}
+  parsed,err:=mail.ParseAddress(value)
+  if err!=nil||parsed.Name!=""||parsed.Address!=value||!strings.Contains(value,"@"){return nil,false}
+  key:=strings.ToLower(value)
+  if !seen[key]{seen[key]=true;out=append(out,value)}
+ }
+ return out,true
+}

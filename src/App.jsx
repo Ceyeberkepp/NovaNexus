@@ -431,6 +431,7 @@ const SchedulePanel = ({ startMeeting }) => {
     const eventTypes=[['work','Event'],['channel','Channel meeting'],['webinar','Webinar'],['townhall','Town hall'],['appointment','Virtual appointment'],['live','Live Event']];
     const [newMeeting, setNewMeeting] = useState({ title: '', date: '', time: '', duration: 60 });
     const [editingEvent, setEditingEvent] = useState(null);
+    const [attendeeText,setAttendeeText]=useState('');
     const [calendarBusy, setCalendarBusy] = useState(false);
     const [viewDate, setViewDate] = useState(() => new Date()); 
     const [viewMode, setViewMode] = useState('week'); 
@@ -448,6 +449,7 @@ const SchedulePanel = ({ startMeeting }) => {
 
     const openEvent = (event = null, type = 'work') => {
         setEditingEvent(event);
+        setAttendeeText((event?.attendees||[]).join(', '));
         setCalendarError("");
         setNewMeeting(event ? {title:event.title,date:event.date,time:event.time.slice(0,5),duration:event.duration,type:event.type||'work',createMeeting:!!event.link} : {title:"",date:localDateKey(viewDate),time:"09:00",duration:60,type,createMeeting:type!=="work"});
         setShowModal(true);
@@ -458,11 +460,12 @@ const SchedulePanel = ({ startMeeting }) => {
         setCalendarBusy(true);
         setCalendarError("");
         try {
-          const payload={...newMeeting,duration:Number(newMeeting.duration)};
+          const payload={...newMeeting,duration:Number(newMeeting.duration),attendees:attendeeText.split(/[,;\n]+/).map(v=>v.trim()).filter(Boolean)};
           const saved = editingEvent ? await updateCalendarEvent(editingEvent.id,payload) : await postCalendarEvent(payload);
           setMeetings(previous => editingEvent ? previous.map(event=>event.id===saved.event.id?saved.event:event) : [...previous, saved.event]);
           const [year,month,day] = saved.event.date.split("-").map(Number);
           setViewDate(new Date(year,month-1,day));
+          setAttendeeText((saved.event.attendees||[]).join(', '));
           if(saved.event.link){setEditingEvent(saved.event);setNewMeeting({...payload,createMeeting:true});}else setShowModal(false);
         } catch(err) {setCalendarError(err.message || "Could not save event");}
         finally{setCalendarBusy(false);}
@@ -612,11 +615,11 @@ const SchedulePanel = ({ startMeeting }) => {
              }
              {showModal && (
                  <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
-                    <div className="bg-white w-full max-w-md p-8 rounded-[2.5rem] shadow-2xl animate-in zoom-in duration-200 border border-slate-100">
+                    <div className="bg-white w-full max-w-md max-h-[90dvh] overflow-y-auto p-8 rounded-[2.5rem] shadow-2xl animate-in zoom-in duration-200 border border-slate-100">
                         <div className="flex justify-between items-center mb-6"><h3 className="font-black text-lg text-slate-800">{ct(editingEvent?"Edit calendar event":"New calendar event")}</h3><button aria-label={ct("Close calendar event")} disabled={calendarBusy} onClick={() => setShowModal(false)}><X size={20} className="text-slate-400 hover:text-red-500"/></button></div>
                         <form onSubmit={handleSchedule} className="space-y-4">
                             <label className="block text-xs font-bold">{ct("Event")}<select value={newMeeting.type||"work"} onChange={e=>setNewMeeting({...newMeeting,type:e.target.value})} className="block w-full bg-slate-50 p-3 rounded-xl mt-1">{[...eventTypes,...(!eventTypes.some(([key])=>key===newMeeting.type)&&newMeeting.type?[[newMeeting.type,newMeeting.type]]:[])].map(([key,label])=><option key={key} value={key}>{ct(label)}</option>)}</select></label>
-                            {newMeeting.type&&newMeeting.type!=="work"&&<p className="text-xs text-slate-500">Scheduled links open ordinary meetings. Invitations, registration and broadcasting are not configured.</p>}
+                            {newMeeting.type&&newMeeting.type!=="work"&&<p className="text-xs text-slate-500">Scheduled links open ordinary meetings. Email delivery, registration and broadcasting are not configured.</p>}
                             {calendarError && <div role="alert" className="text-sm text-red-700">{ct(calendarError)}</div>}
                             <div><label className="text-[9px] font-bold text-slate-400 uppercase ml-2 mb-1 block">{ct("Title")}</label><input required className="w-full bg-slate-50 p-4 rounded-xl text-xs font-bold outline-none border border-transparent focus:border-indigo-100 focus:bg-white transition-all text-slate-700" placeholder={ct("e.g. Weekly Sync")} value={newMeeting.title} onChange={e => setNewMeeting({...newMeeting, title: e.target.value})} /></div>
                             <div className="grid grid-cols-2 gap-4">
@@ -624,6 +627,7 @@ const SchedulePanel = ({ startMeeting }) => {
                                 <div><label className="text-[9px] font-bold text-slate-400 uppercase ml-2 mb-1 block">{ct("Time")}</label><input required type="time" className="w-full bg-slate-50 p-4 rounded-xl text-xs font-bold outline-none border border-transparent focus:border-indigo-100 focus:bg-white text-slate-700" value={newMeeting.time} onChange={e => setNewMeeting({...newMeeting, time: e.target.value})} /></div>
                             </div>
                             <label className="block text-xs font-bold">{ct("Duration (minutes)")}<input required type="number" min="15" max="1440" value={newMeeting.duration} onChange={e=>setNewMeeting({...newMeeting,duration:e.target.value})} className="block w-full bg-slate-50 p-3 rounded-xl mt-1"/></label>
+                            <label className="block text-xs font-bold">Attendee email addresses<textarea value={attendeeText} onChange={e=>setAttendeeText(e.target.value)} rows={2} maxLength={12000} placeholder="name@example.com" className="block w-full bg-slate-50 p-3 rounded-xl mt-1"/></label><p className="text-xs text-slate-500">Separate addresses with commas, semicolons or new lines. Saved for the organizer only; no email invitations are sent automatically.</p>
                             <label className="flex items-center gap-2 text-xs font-bold"><input type="checkbox" checked={!!newMeeting.createMeeting} disabled={!!editingEvent?.link||calendarBusy} onChange={e=>setNewMeeting({...newMeeting,createMeeting:e.target.checked})}/> Create meeting link</label>
                             {/^\/[0-9]{8}$/.test(editingEvent?.link||"")&&<div className="space-y-2 rounded-xl bg-slate-50 p-3"><a className="block break-all text-xs text-indigo-700 underline" href={editingEvent.link} target="_blank" rel="noopener noreferrer">{window.location.origin+editingEvent.link}</a><button type="button" className="text-xs font-bold text-indigo-700" onClick={()=>{navigator.clipboard.writeText(window.location.origin+editingEvent.link).catch(()=>setCalendarError("Could not copy meeting link"));}}>Copy meeting link</button><button type="button" className="ml-3 text-xs font-bold text-indigo-700" onClick={()=>startMeeting(editingEvent.link.slice(1))}>Start meeting</button></div>}
                             <button disabled={calendarBusy} type="submit" className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold text-[10px] uppercase tracking-widest hover:bg-indigo-700 shadow-lg shadow-indigo-100 mt-2">{ct(calendarBusy?"Saving…":editingEvent?"Save changes":"Create event")}</button>
