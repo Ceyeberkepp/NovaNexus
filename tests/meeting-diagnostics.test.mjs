@@ -53,15 +53,16 @@ test('ICE summary reports selected direct UDP route without candidate IPs',()=>{
   ['remote',{id:'remote',type:'remote-candidate',candidateType:'host',address:'10.1.2.3'}]
  ]);
  const summary=summarizeICETransport(report);
- assert.deepEqual(summary,{state:'connected',candidateType:'srflx',protocol:'udp',relayed:false,remoteCandidateType:'host'});
+ assert.deepEqual(summary,{state:'connected',candidateType:'srflx',protocol:'udp',relayProtocol:null,relayed:false,remoteCandidateType:'host'});
  assert.doesNotMatch(JSON.stringify(summary),/203\\.0\\.113|10\\.1\\.2|9999/);
 });
 test('ICE summary recognizes a TCP TURN relay and missing path',()=>{
  const relay=new Map([
   ['pair',{id:'pair',type:'candidate-pair',state:'succeeded',nominated:true,localCandidateId:'local'}],
-  ['local',{id:'local',type:'local-candidate',candidateType:'relay',protocol:'tcp'}]
+  ['local',{id:'local',type:'local-candidate',candidateType:'relay',protocol:'tcp',relayProtocol:'tls'}]
  ]);
  assert.equal(summarizeICETransport(relay).relayed,true);
+ assert.equal(summarizeICETransport(relay).relayProtocol,'tls');
  assert.equal(summarizeICETransport(new Map()).state,'no-selected-pair');
  assert.equal(summarizeICETransport(null),null);
 });
