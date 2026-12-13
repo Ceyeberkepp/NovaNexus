@@ -205,6 +205,7 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/messages":s.messagesAPI(w,r)
  case "/api/messages/attachment":s.messageAttachmentAPI(w,r)
  case "/api/calendar":s.calendarAPI(w,r)
+ case "/api/calendar/rsvp":s.calendarRSVPAPI(w,r)
  case "/api/admin/security/saml":s.samlConfigurationAPI(w,r)
  case "/api/auth/saml/status":s.samlStatusAPI(w,r)
  case "/api/auth/saml/start":s.samlStartAPI(w,r)
@@ -269,6 +270,7 @@ func migrate(ctx context.Context,db *pgxpool.Pool) error {
   "ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS meeting_room VARCHAR(8) REFERENCES meeting_rooms(room) ON DELETE SET NULL",
   "ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS attendees TEXT[] NOT NULL DEFAULT '{}'::text[]",
   "ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS event_type TEXT NOT NULL DEFAULT 'work'",
+  "CREATE TABLE IF NOT EXISTS calendar_rsvps (event_id BIGINT NOT NULL REFERENCES calendar_events(id) ON DELETE CASCADE,attendee_email TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('accepted','declined','tentative')),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(event_id,attendee_email))",
   "CREATE INDEX IF NOT EXISTS calendar_events_owner_date_idx ON calendar_events(owner_id,event_date,event_time)",
  }
  for _,query:=range statements {if _,e:=db.Exec(ctx,query);e!=nil{return e}}
