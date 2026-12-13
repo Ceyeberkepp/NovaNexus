@@ -23,3 +23,18 @@ test('actual camera capture tier handles portrait and unsupported dimensions',()
 
 test('network limitation never reduces physical camera capture',()=>{let state=null;for(let i=0;i<30;i++){const r=captureReliefStep(state,{limitation:'bandwidth',bps:550000,rtt:.052},i*5000);assert.equal(r.action,null);state=r.state;}});
 test('CPU relief expires even if feedback disappears',()=>{let state=null;for(let i=0;i<3;i++){const r=captureReliefStep(state,{limitation:'cpu',rtt:.05},i*5000);state=r.state;if(i===2)assert.equal(r.action,'relieve');}const r=captureReliefStep(state,null,40000);assert.equal(r.action,'restore');assert.equal(captureReliefStep(r.state,{limitation:'cpu',rtt:.05},45000).action,null);});
+
+
+test('partial or ambiguous publisher transport evidence cannot drive adaptation',()=>{
+ const report=new Map(Object.entries({
+  v:{id:'v',type:'outbound-rtp',kind:'video',transportId:'tx',qualityLimitationReason:'none'},
+  w:{id:'w',type:'outbound-rtp',kind:'video',transportId:'missing',qualityLimitationReason:'none'},
+  tx:{id:'tx',type:'transport',selectedCandidatePairId:'up'},
+  up:{id:'up',type:'candidate-pair',state:'succeeded',availableOutgoingBitrate:4000000,currentRoundTripTime:.05}
+ }));
+ assert.equal(uplinkSample(report),null);
+ delete report.get('w').transportId;
+ assert.equal(uplinkSample(report),null);
+ report.get('w').transportId='tx';
+ assert.equal(uplinkSample(report).bps,4000000);
+});
