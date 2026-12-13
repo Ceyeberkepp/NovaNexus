@@ -1,4 +1,4 @@
-import {T,LanguageSelect} from './LocaleProvider';
+import {T,LanguageSelect,useLocale} from './LocaleProvider';
 import PersonalMeeting from './PersonalMeeting';
 import React, { useState, useEffect, useRef } from 'react';
 import MeetingRoom from './MeetingRoom';
@@ -80,6 +80,7 @@ const NavItem = ({ icon, label, active, onClick, collapsed }) => (
 
 // --- AUTH SCREEN ---
 const AuthScreen = ({ setUser, setView, prefilledRoom, inviteRoom, onGuestJoin }) => {
+  const {t,locale}=useLocale();
   const [email, setEmail] = useState(''); 
   const [password, setPassword] = useState('');
   const [mfaPending,setMfaPending]=useState(false);
@@ -166,7 +167,7 @@ const AuthScreen = ({ setUser, setView, prefilledRoom, inviteRoom, onGuestJoin }
             {branding.login_logo
               ? <img src={branding.login_logo} alt={branding.workspace_name||'Nexus Workspace'} className="mx-auto mb-5 block h-24 w-full max-w-[280px] object-contain"/>
               : <img src="/nexus-workspace-logo.svg" alt="Nexus Workspace by Nova" className="mx-auto mb-5 block h-24 w-full max-w-[280px] object-contain"/>}
-            <p className="text-slate-500 text-sm font-medium">Connect, Collaborate, Create.</p>
+            <p className="text-slate-500 text-sm font-medium">{t("Connect, Collaborate, Create.")}</p><div className="flex justify-center mt-3"><LanguageSelect/></div>
         </div>
 
         {/* Tabs */}
@@ -175,42 +176,42 @@ const AuthScreen = ({ setUser, setView, prefilledRoom, inviteRoom, onGuestJoin }
             <button onClick={() => setActiveTab('login')} className={`flex-1 py-4 text-sm font-bold transition-all border-b-2 ${activeTab === 'login' ? 'text-indigo-600 border-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}><T>Member Login</T></button>
         </div>
 
-        {prefilledRoom && <div className="mx-7 mt-4 rounded-xl bg-indigo-50 p-3 text-xs text-indigo-800">Invitation to meeting <strong>{prefilledRoom}</strong>. No account required.</div>}
-        {authError && <p role="alert" className="mx-8 mt-4 text-sm text-red-700">{authError}</p>}
+        {prefilledRoom && <div className="mx-7 mt-4 rounded-xl bg-indigo-50 p-3 text-xs text-indigo-800">{t('Invitation to meeting {id}. No account required.').replace('{id}',prefilledRoom)}</div>}
+        {authError && <p role="alert" className="mx-8 mt-4 text-sm text-red-700">{t(authError)}</p>}
               {/* Form Section */}
         <div className="p-8 pt-8">
-            <form onSubmit={handleLogin} className="space-y-6">
+            <form dir={locale==='ar'?'rtl':'ltr'} onSubmit={handleLogin} className="space-y-6">
             {activeTab === 'join' ? (
                 <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
                     <div>
-                        <div className="text-xs text-slate-500 mb-2">{directInvite?'Your invitation is ready. You can change your display name once inside the meeting.':'Enter the meeting ID. You can use a temporary guest name and change it in the meeting.'}</div>
+                        <div className="text-xs text-slate-500 mb-2">{t(directInvite?'Your invitation is ready. You can change your display name once inside the meeting.':'Enter the meeting ID. You can use a temporary guest name and change it in the meeting.')}</div>
 
                     </div>
                     <div>
-                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Meeting ID</label>
-                        <input type="text" placeholder="123-456-789" value={meetingId} className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-sm text-slate-700 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-200 transition-all placeholder:text-slate-300" onChange={e => setMeetingId(e.target.value)} />
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">{t("Meeting ID")}</label>
+                        <input type="text" placeholder="12345678" value={meetingId} className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-sm text-slate-700 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-200 transition-all placeholder:text-slate-300" onChange={e => setMeetingId(e.target.value)} />
                     </div>
-                    {!directInvite&&<label className="block text-xs font-bold text-slate-600">Display name (optional)
+                    {!directInvite&&<label className="block text-xs font-bold text-slate-600">{t('Display name (optional)')}
                       <input type="text" maxLength={80} value={guestName} onChange={e=>setGuestName(e.target.value)} placeholder={generatedGuest.current} className="mt-2 w-full rounded-xl border border-slate-200 p-3"/>
                     </label>}
-                    {guestInfo?.room===meetingId&&guestInfo.passwordRequired&&<label className="block text-xs font-bold text-slate-600">Meeting password
+                    {guestInfo?.room===meetingId&&guestInfo.passwordRequired&&<label className="block text-xs font-bold text-slate-600">{t('Meeting password')}
                       <input type="password" autoComplete="off" maxLength={128} required value={guestPassword} onChange={e=>setGuestPassword(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 p-3"/>
                     </label>}
-                    {!checkingMeeting&&!guestInfo&&/^[0-9]{8}$/.test(meetingId)&&<button type="button" onClick={()=>setLookupRetry(v=>v+1)} className="text-xs font-semibold text-indigo-700">Check meeting again</button>}
-                    <button type="submit" disabled={loading||checkingMeeting||guestInfo?.room!==meetingId} className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition-all text-sm flex items-center justify-center mt-2 disabled:opacity-50">{checkingMeeting?'Checking invitation…':loading?'Joining…':'Join as guest'}</button>
+                    {!checkingMeeting&&!guestInfo&&/^[0-9]{8}$/.test(meetingId)&&<button type="button" onClick={()=>setLookupRetry(v=>v+1)} className="text-xs font-semibold text-indigo-700">{t("Check meeting again")}</button>}
+                    <button type="submit" disabled={loading||checkingMeeting||guestInfo?.room!==meetingId} className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition-all text-sm flex items-center justify-center mt-2 disabled:opacity-50">{t(checkingMeeting?'Checking invitation…':loading?'Joining…':'Join as guest')}</button>
                 </div>
             ) : (
                 <div className="space-y-6 animate-in slide-in-from-left-4 duration-300">
                     <div>
-                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Username or Email</label>
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">{t("Username or Email")}</label>
                         <input type="text" placeholder="admin or user@email.com" value={email} required className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-sm text-slate-700 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-200 transition-all placeholder:text-slate-300" onChange={e => setEmail(e.target.value)} />
                     </div>
                     <div>
                         <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2"><T>Password</T></label>
                         <input type="password" placeholder="••••••••" value={password} required className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-sm text-slate-700 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-200 transition-all placeholder:text-slate-300" onChange={e => setPassword(e.target.value)} />
                     </div>
-{mfaPending&&<div className="rounded-xl border border-indigo-100 bg-indigo-50 p-4 space-y-2"><label className="block text-[10px] font-black uppercase tracking-widest text-indigo-800">Authenticator or recovery code</label><input aria-label="Authenticator code" type="text" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={30} required value={mfaCode} onChange={e=>setMfaCode(e.target.value.trim())} placeholder="6-digit code" className="w-full rounded-lg border border-indigo-200 p-3 text-sm outline-none focus:border-indigo-600"/><p className="text-xs text-indigo-700">Use the current six-digit code, or one unused recovery code.</p></div>}
-<button type="submit" disabled={loading||(mfaPending&&!mfaCode)} className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition-all text-sm flex items-center justify-center mt-2">{loading ? <Loader2 className="animate-spin" size={20}/> : 'Sign In'}</button>
+{mfaPending&&<div className="rounded-xl border border-indigo-100 bg-indigo-50 p-4 space-y-2"><label className="block text-[10px] font-black uppercase tracking-widest text-indigo-800">{t("Authenticator or recovery code")}</label><input aria-label={t('Authenticator code')} type="text" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={30} required value={mfaCode} onChange={e=>setMfaCode(e.target.value.trim())} placeholder={t('6-digit code')} className="w-full rounded-lg border border-indigo-200 p-3 text-sm outline-none focus:border-indigo-600"/><p className="text-xs text-indigo-700">{t("Use the current six-digit code, or one unused recovery code.")}</p></div>}
+<button type="submit" disabled={loading||(mfaPending&&!mfaCode)} className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition-all text-sm flex items-center justify-center mt-2">{loading ? <Loader2 className="animate-spin" size={20}/> : t('Sign In')}</button>
                 </div>
             )}
             </form>
