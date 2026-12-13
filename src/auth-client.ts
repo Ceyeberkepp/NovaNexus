@@ -64,11 +64,11 @@ export function postMessage(peer: number, text: string): Promise<{message: Direc
 export function getCalendarEvents(): Promise<{events: CalendarEvent[]}> {
   return apiRequest('/api/calendar');
 }
-export function postCalendarEvent(event: {title:string;date:string;time:string;duration:number;type?:string;createMeeting?:boolean}): Promise<{event: CalendarEvent}> {
+export function postCalendarEvent(event: {title:string;date:string;time:string;duration:number;type?:string;createMeeting?:boolean;attendees?:string[]}): Promise<{event: CalendarEvent}> {
   return apiRequest('/api/calendar',{method:'POST',body:JSON.stringify(event)});
 }
 
-export function updateCalendarEvent(id: number, event: {title:string;date:string;time:string;duration:number;type?:string;createMeeting?:boolean}): Promise<{event: CalendarEvent}> {
+export function updateCalendarEvent(id: number, event: {title:string;date:string;time:string;duration:number;type?:string;createMeeting?:boolean;attendees?:string[]}): Promise<{event: CalendarEvent}> {
   return apiRequest('/api/calendar?id='+encodeURIComponent(String(id)),{method:'PUT',body:JSON.stringify(event)});
 }
 export function deleteCalendarEvent(id: number): Promise<{ok:boolean}> {
