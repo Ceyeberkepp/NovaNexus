@@ -1,3 +1,4 @@
+import {calendarInvitation} from './calendar-invite.mjs';
 import {calendarWeekdays} from './calendar-locales.mjs';
 import {T,LanguageSelect,useLocale} from './LocaleProvider';
 import PersonalMeeting from './PersonalMeeting';
@@ -433,6 +434,7 @@ const SchedulePanel = ({ startMeeting }) => {
     const [editingEvent, setEditingEvent] = useState(null);
     const [attendeeText,setAttendeeText]=useState('');
     const [calendarBusy, setCalendarBusy] = useState(false);
+    const [inviteNotice,setInviteNotice]=useState('');
     const [viewDate, setViewDate] = useState(() => new Date()); 
     const [viewMode, setViewMode] = useState('week'); 
 
@@ -449,6 +451,7 @@ const SchedulePanel = ({ startMeeting }) => {
 
     const openEvent = (event = null, type = 'work') => {
         setEditingEvent(event);
+        setInviteNotice('');
         setAttendeeText((event?.attendees||[]).join(', '));
         setCalendarError("");
         setNewMeeting(event ? {title:event.title,date:event.date,time:event.time.slice(0,5),duration:event.duration,type:event.type||'work',createMeeting:!!event.link} : {title:"",date:localDateKey(viewDate),time:"09:00",duration:60,type,createMeeting:type!=="work"});
@@ -458,6 +461,7 @@ const SchedulePanel = ({ startMeeting }) => {
         e.preventDefault();
         if(calendarBusy) return;
         setCalendarBusy(true);
+        setInviteNotice('');
         setCalendarError("");
         try {
           const payload={...newMeeting,duration:Number(newMeeting.duration),attendees:attendeeText.split(/[,;\n]+/).map(v=>v.trim()).filter(Boolean)};
@@ -466,9 +470,17 @@ const SchedulePanel = ({ startMeeting }) => {
           const [year,month,day] = saved.event.date.split("-").map(Number);
           setViewDate(new Date(year,month-1,day));
           setAttendeeText((saved.event.attendees||[]).join(', '));
-          if(saved.event.link){setEditingEvent(saved.event);setNewMeeting({...payload,createMeeting:true});}else setShowModal(false);
+          if(saved.event.link||saved.event.attendees?.length){setEditingEvent(saved.event);setNewMeeting({...payload,createMeeting:!!saved.event.link});}else setShowModal(false);
         } catch(err) {setCalendarError(err.message || "Could not save event");}
         finally{setCalendarBusy(false);}
+    };
+    const prepareInvitations=async(copyOnly=false)=>{
+        try{
+          const invite=calendarInvitation(editingEvent,window.location.origin);
+          if(copyOnly){await navigator.clipboard.writeText(invite.subject+'\n\n'+invite.body);setInviteNotice('Invitation text copied.');}
+          else if(invite.mailto.length>1800){setInviteNotice('Recipient list is too long for a mail link. Copy the invitation text and use your email client.');}
+          else{window.location.href=invite.mailto;setInviteNotice('Review and send the invitation in your email client.');}
+        }catch(err){setCalendarError(err.message||'Could not prepare invitation');}
     };
     const handleDeleteEvent=async()=>{
         if(!editingEvent||calendarBusy||!window.confirm(ct("Delete this calendar event?")))return;
@@ -630,6 +642,7 @@ const SchedulePanel = ({ startMeeting }) => {
                             <label className="block text-xs font-bold">Attendee email addresses<textarea value={attendeeText} onChange={e=>setAttendeeText(e.target.value)} rows={2} maxLength={12000} placeholder="name@example.com" className="block w-full bg-slate-50 p-3 rounded-xl mt-1"/></label><p className="text-xs text-slate-500">Separate addresses with commas, semicolons or new lines. Saved for the organizer only; no email invitations are sent automatically.</p>
                             <label className="flex items-center gap-2 text-xs font-bold"><input type="checkbox" checked={!!newMeeting.createMeeting} disabled={!!editingEvent?.link||calendarBusy} onChange={e=>setNewMeeting({...newMeeting,createMeeting:e.target.checked})}/> Create meeting link</label>
                             {/^\/[0-9]{8}$/.test(editingEvent?.link||"")&&<div className="space-y-2 rounded-xl bg-slate-50 p-3"><a className="block break-all text-xs text-indigo-700 underline" href={editingEvent.link} target="_blank" rel="noopener noreferrer">{window.location.origin+editingEvent.link}</a><button type="button" className="text-xs font-bold text-indigo-700" onClick={()=>{navigator.clipboard.writeText(window.location.origin+editingEvent.link).catch(()=>setCalendarError("Could not copy meeting link"));}}>Copy meeting link</button><button type="button" className="ml-3 text-xs font-bold text-indigo-700" onClick={()=>startMeeting(editingEvent.link.slice(1))}>Start meeting</button></div>}
+                            {!!editingEvent?.attendees?.length&&<div className="space-y-2 rounded-xl border border-slate-200 p-3"><p className="text-xs font-bold">Invitations · {editingEvent.attendees.length} saved attendees</p><p className="text-xs text-slate-500">Uses saved event details. Review and send through your email client. Attendees are placed in BCC; save changes first.</p><div className="flex flex-wrap gap-3"><button type="button" disabled={calendarBusy} onClick={()=>prepareInvitations(false)} className="text-xs font-bold text-indigo-700">Open email invitation</button><button type="button" disabled={calendarBusy} onClick={()=>prepareInvitations(true)} className="text-xs font-bold text-indigo-700">Copy invitation text</button></div>{inviteNotice&&<p role="status" className="text-xs text-slate-600">{inviteNotice}</p>}</div>}
                             <button disabled={calendarBusy} type="submit" className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold text-[10px] uppercase tracking-widest hover:bg-indigo-700 shadow-lg shadow-indigo-100 mt-2">{ct(calendarBusy?"Saving…":editingEvent?"Save changes":"Create event")}</button>
                             {editingEvent&&<button disabled={calendarBusy} type="button" onClick={handleDeleteEvent} className="w-full rounded-xl border border-red-200 py-3 text-red-700 font-bold text-xs">{ct("Delete event")}</button>}
                         </form>
