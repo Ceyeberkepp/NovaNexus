@@ -428,7 +428,7 @@ const SchedulePanel = ({ startMeeting }) => {
     useEffect(() => { let live=true; getCalendarEvents().then(data=>{if(live)setMeetings(data.events);}).catch(e=>{if(live)setCalendarError(e.message);}); return ()=>{live=false;}; }, []);
     const [showModal, setShowModal] = useState(false);
     const [showNewMenu, setShowNewMenu] = useState(false); 
-    const [showMeetingDetails, setShowMeetingDetails] = useState(false); // State for Channel Meeting Modal
+    const eventTypes=[['work','Event'],['channel','Channel meeting'],['webinar','Webinar'],['townhall','Town hall'],['appointment','Virtual appointment'],['live','Live Event']];
     const [newMeeting, setNewMeeting] = useState({ title: '', date: '', time: '', duration: 60 });
     const [editingEvent, setEditingEvent] = useState(null);
     const [calendarBusy, setCalendarBusy] = useState(false);
@@ -446,10 +446,10 @@ const SchedulePanel = ({ startMeeting }) => {
       return { day: date.toLocaleDateString(locale, {weekday:'short'}), date:date.getDate(), dateStr:`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`, index:i };
     }); 
 
-    const openEvent = (event = null) => {
+    const openEvent = (event = null, type = 'work') => {
         setEditingEvent(event);
         setCalendarError("");
-        setNewMeeting(event ? {title:event.title,date:event.date,time:event.time.slice(0,5),duration:event.duration} : {title:"",date:localDateKey(viewDate),time:"09:00",duration:60});
+        setNewMeeting(event ? {title:event.title,date:event.date,time:event.time.slice(0,5),duration:event.duration,type:event.type||'work'} : {title:"",date:localDateKey(viewDate),time:"09:00",duration:60,type});
         setShowModal(true);
     };
     const handleSchedule = async (e) => {
@@ -478,10 +478,7 @@ const SchedulePanel = ({ startMeeting }) => {
         finally{setCalendarBusy(false);}
     };
     
-    const handleChannelMeetingSave = () => {
-        setShowMeetingDetails(false);
-        alert("Channel meeting scheduled!");
-    }
+
 
     const getEventStyle = (m) => {
         const [h, min] = m.time.split(':').map(Number);
@@ -514,7 +511,6 @@ const SchedulePanel = ({ startMeeting }) => {
         <div className="flex flex-col h-full bg-white text-slate-600">
              {calendarError && <div role="alert" className="p-3 bg-red-50 text-red-700 text-sm">{ct(calendarError)}</div>}
              {/* Meeting Details Modal */}
-             {showMeetingDetails && <MeetingDetailsModal onClose={() => setShowMeetingDetails(false)} onSave={handleChannelMeetingSave} />}
 
              <div className="flex justify-between items-center px-8 py-6 border-b border-slate-100 bg-white sticky top-0 z-20">
                 <div className="flex items-center gap-6">
@@ -546,23 +542,23 @@ const SchedulePanel = ({ startMeeting }) => {
                                     <button onClick={() => { openEvent(); setShowNewMenu(false); }} className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
                                         <Calendar size={14}/> {ct("Event")}
                                     </button>
-                                    <button onClick={() => { setShowMeetingDetails(true); setShowNewMenu(false); }} className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
+                                    <button onClick={() => { openEvent(null,'channel'); setShowNewMenu(false); }} className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
                                         <Users size={14}/> {ct("Channel meeting")}
                                     </button>
                                     
                                     <div className="h-px bg-slate-100 my-1"></div>
                                     <div className="px-4 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest">{ct("Organization templates")}</div>
                                     
-                                    <button className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
+                                    <button onClick={()=>{openEvent(null,'webinar');setShowNewMenu(false);}} className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
                                         <Tv size={14}/> {ct("Webinar")}
                                     </button>
-                                    <button className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
+                                    <button onClick={()=>{openEvent(null,'townhall');setShowNewMenu(false);}} className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
                                         <Megaphone size={14}/> {ct("Town hall")}
                                     </button>
-                                    <button className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
+                                    <button onClick={()=>{openEvent(null,'appointment');setShowNewMenu(false);}} className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
                                         <Monitor size={14}/> {ct("Virtual appointment")}
                                     </button>
-                                    <button className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
+                                    <button onClick={()=>{openEvent(null,'live');setShowNewMenu(false);}} className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3">
                                         <Radio size={14}/> {ct("Live Event")}
                                     </button>
                                 </div>
@@ -602,7 +598,7 @@ const SchedulePanel = ({ startMeeting }) => {
                                         const style = getEventStyle(m);
                                         return (
                                             <button type="button" key={m.id} style={{ top: style.top, height: style.height, left: style.left, width: style.width, zIndex: style.zIndex }} className={`absolute text-left rounded-xl border-l-4 p-3 shadow-sm cursor-pointer hover:shadow-md transition-all overflow-hidden ${style.className}`} onClick={() => openEvent(m)}>
-                                                <div className="text-[11px] font-bold truncate">{m.title}</div>
+                                                <div className="text-[11px] font-bold truncate">{m.title}</div>{m.type&&m.type!=="work"&&<div className="text-[9px] truncate">{ct(eventTypes.find(([key])=>key===m.type)?.[1]||m.type)}</div>}
                                                 <div className="text-[9px] opacity-70 truncate flex items-center gap-1 mt-0.5"><Clock size={10}/> {m.time.slice(0,5)}</div>
                                             </button>
                                         );
@@ -619,6 +615,8 @@ const SchedulePanel = ({ startMeeting }) => {
                     <div className="bg-white w-full max-w-md p-8 rounded-[2.5rem] shadow-2xl animate-in zoom-in duration-200 border border-slate-100">
                         <div className="flex justify-between items-center mb-6"><h3 className="font-black text-lg text-slate-800">{ct(editingEvent?"Edit calendar event":"New calendar event")}</h3><button aria-label={ct("Close calendar event")} disabled={calendarBusy} onClick={() => setShowModal(false)}><X size={20} className="text-slate-400 hover:text-red-500"/></button></div>
                         <form onSubmit={handleSchedule} className="space-y-4">
+                            <label className="block text-xs font-bold">{ct("Event")}<select value={newMeeting.type||"work"} onChange={e=>setNewMeeting({...newMeeting,type:e.target.value})} className="block w-full bg-slate-50 p-3 rounded-xl mt-1">{[...eventTypes,...(!eventTypes.some(([key])=>key===newMeeting.type)&&newMeeting.type?[[newMeeting.type,newMeeting.type]]:[])].map(([key,label])=><option key={key} value={key}>{ct(label)}</option>)}</select></label>
+                            {newMeeting.type&&newMeeting.type!=="work"&&<p className="text-xs text-slate-500">Calendar scheduling only. Invitations, registration and broadcasting are not configured.</p>}
                             {calendarError && <div role="alert" className="text-sm text-red-700">{ct(calendarError)}</div>}
                             <div><label className="text-[9px] font-bold text-slate-400 uppercase ml-2 mb-1 block">{ct("Title")}</label><input required className="w-full bg-slate-50 p-4 rounded-xl text-xs font-bold outline-none border border-transparent focus:border-indigo-100 focus:bg-white transition-all text-slate-700" placeholder={ct("e.g. Weekly Sync")} value={newMeeting.title} onChange={e => setNewMeeting({...newMeeting, title: e.target.value})} /></div>
                             <div className="grid grid-cols-2 gap-4">
