@@ -1,6 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Camera,Mic,ShieldCheck} from 'lucide-react';
 import {useLocale,LanguageSelect} from './LocaleProvider';
+import {requiredPermissions,rememberPermission,forgetPermission,permissionDecision} from './meeting-permissions.mjs';
+function browserStorage(){try{return window.localStorage;}catch{return undefined;}}
 
 // A permission grant is not a decision to publish media. Preserve the user's
 // existing camera/microphone join preferences; stop all test tracks immediately.
@@ -12,12 +14,10 @@ export default function MeetingPermissionPrompt({audioOnly=false,onContinue,onCa
  useEffect(()=>{
   live.current=true;let current=true;
   async function check(){
-   try{
-    const names=audioOnly?['microphone']:['camera','microphone'];
-    const permissions=await Promise.all(names.map(name=>navigator.permissions.query({name})));
-    if(current&&permissions.every(p=>p.state==='granted')){continueRef.current();return;}
-   }catch{/* Safari and other unsupported permission queries: show consent dialog. */}
-   if(current)setChecking(false);
+   const decision=await permissionDecision({names:requiredPermissions(audioOnly),query:name=>navigator.permissions.query({name}),storage:browserStorage()});
+   if(!current)return;
+   if(decision==='continue'){continueRef.current();return;}
+   setChecking(false);
   }
   void check();return()=>{current=false;live.current=false;};
  },[audioOnly]);
@@ -27,11 +27,13 @@ export default function MeetingPermissionPrompt({audioOnly=false,onContinue,onCa
    if(!navigator.mediaDevices?.getUserMedia)throw new Error('unsupported');
    const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:!audioOnly});
    stream.getTracks().forEach(t=>t.stop());
-   if(live.current)continueRef.current();
+   if(live.current){rememberPermission(browserStorage(),requiredPermissions(audioOnly));continueRef.current();}
   }catch(e){
+   if(e.name==='NotAllowedError'||e.name==='SecurityError')forgetPermission(browserStorage(),requiredPermissions(audioOnly));
    if(live.current)setNotice(e.name==='NotAllowedError'||e.name==='SecurityError'?'Access was not granted. Open your browser site settings, allow camera and microphone, then retry. You can also continue without granting access.': 'Camera or microphone access is unavailable. Check your connected devices and browser settings, or continue without granting access.');
   }finally{started.current=false;if(live.current)setBusy(false);}
  }
+ if(checking)return null;
  return <main className="nexus-waiting-page"><section className="nexus-waiting-card" lang={locale} dir={locale==='ar'?'rtl':'ltr'} role="dialog" aria-modal="true" aria-labelledby="nexus-permission-title">
   <div className="nexus-waiting-label">NovaNexus {t('Meetings')}</div>
   <LanguageSelect/>
