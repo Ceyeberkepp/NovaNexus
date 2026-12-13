@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {translate} from './i18n.mjs';
+test('preferences labels and notification feedback localize',()=>{assert.equal(translate('es','Chat Background'),'Fondo del chat');assert.equal(translate('fr','Test notification sent.'),'Notification de test envoyée.');assert.equal(translate('pt','Preferred video quality'),'Qualidade de vídeo preferida');assert.equal(translate('de','Close settings'),'Einstellungen schließen');});
