@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {translate} from './i18n.mjs';
+test('video settings labels and route options localized',()=>{assert.equal(translate('es','Media network route'),'Ruta de red multimedia');assert.equal(translate('fr','Noise suppression'),'Réduction du bruit');for(const l of ['es','fr','pt','de'])assert.ok(translate(l,'{tab} Settings').includes('{tab}'));});
