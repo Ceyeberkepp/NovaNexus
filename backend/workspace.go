@@ -2,6 +2,9 @@ package main
 
 import (
  "encoding/json"
+ "crypto/rand"
+ "fmt"
+ "math/big"
  "net/http"
  "strconv"
  "strings"
@@ -61,13 +64,13 @@ func (s *Server) calendarAPI(w http.ResponseWriter,r *http.Request){
  u,e:=s.who(r);if e!=nil{fail(w,401,"Sign in required");return}
  if u.MustChange{fail(w,403,"Password change required");return}
  if r.Method=="GET"{
-  rows,e:=s.db.Query(r.Context(),"SELECT id,title,event_date::text,event_time::text,duration_minutes,event_type FROM calendar_events WHERE owner_id=$1 ORDER BY event_date,event_time LIMIT 1000",u.ID)
+  rows,e:=s.db.Query(r.Context(),"SELECT id,title,event_date::text,event_time::text,duration_minutes,event_type,COALESCE(meeting_room,'') FROM calendar_events WHERE owner_id=$1 ORDER BY event_date,event_time LIMIT 1000",u.ID)
   if e!=nil{fail(w,500,"Calendar unavailable");return}
   defer rows.Close()
   items:=make([]map[string]any,0)
-  for rows.Next(){var id int64;var title string;var date,timeText,eventType string;var duration int
-   if e=rows.Scan(&id,&title,&date,&timeText,&duration,&eventType);e!=nil{fail(w,500,"Calendar unavailable");return}
-   items=append(items,map[string]any{"id":id,"title":title,"date":date,"time":timeText,"duration":duration,"attendees":[]string{},"link":"","type":eventType})
+  for rows.Next(){var id int64;var title string;var date,timeText,eventType,room string;var duration int
+   if e=rows.Scan(&id,&title,&date,&timeText,&duration,&eventType,&room);e!=nil{fail(w,500,"Calendar unavailable");return}
+   items=append(items,map[string]any{"id":id,"title":title,"date":date,"time":timeText,"duration":duration,"attendees":[]string{},"link":calendarRoomPath(room),"type":eventType})
   }
   if rows.Err()!=nil{fail(w,500,"Calendar unavailable");return}
   respond(w,200,map[string]any{"events":items});return
@@ -81,7 +84,7 @@ func (s *Server) calendarAPI(w http.ResponseWriter,r *http.Request){
   respond(w,200,map[string]any{"ok":true});return
  }
  if r.Method!="POST"&&r.Method!="PUT"{fail(w,405,"Method not allowed");return}
- var c struct{Title,Date,Time,Type string;Duration int}
+ var c struct{Title,Date,Time,Type string;Duration int;CreateMeeting bool}
  if e=json.NewDecoder(http.MaxBytesReader(w,r.Body,16384)).Decode(&c);e!=nil{fail(w,400,"Invalid event");return}
  c.Title=strings.TrimSpace(c.Title)
  if c.Type!=""&&!validCalendarType(c.Type){fail(w,400,"Invalid event type");return}
@@ -91,22 +94,45 @@ func (s *Server) calendarAPI(w http.ResponseWriter,r *http.Request){
  if c.Duration==0{c.Duration=60}
  if c.Duration<15||c.Duration>1440{fail(w,400,"Invalid duration");return}
  var id int64
+ var room string
  status:=201
+ ctx:=r.Context()
+ tx,err:=s.db.Begin(ctx)
+ if err!=nil{fail(w,503,"Calendar unavailable");return}
+ defer tx.Rollback(ctx)
  if r.Method=="PUT"{
   id,e=strconv.ParseInt(r.URL.Query().Get("id"),10,64)
   if e!=nil||id<=0{fail(w,400,"Invalid event ID");return}
-  err:=s.db.QueryRow(r.Context(),"UPDATE calendar_events SET title=$1,event_date=$2,event_time=$3,duration_minutes=$4,event_type=COALESCE(NULLIF($7,''),event_type) WHERE id=$5 AND owner_id=$6 RETURNING event_type",c.Title,c.Date,c.Time,c.Duration,id,u.ID,c.Type).Scan(&c.Type)
+  err=tx.QueryRow(ctx,"SELECT COALESCE(meeting_room,'') FROM calendar_events WHERE id=$1 AND owner_id=$2 FOR UPDATE",id,u.ID).Scan(&room)
   if err==pgx.ErrNoRows{fail(w,404,"Event not found");return}
   if err!=nil{fail(w,500,"Unable to update event");return}
   status=200
+ }
+ if c.CreateMeeting&&room==""{
+  for attempt:=0;attempt<16;attempt++{
+   n,randomErr:=rand.Int(rand.Reader,big.NewInt(90000000))
+   if randomErr!=nil{fail(w,503,"Unable to reserve meeting");return}
+   candidate:=fmt.Sprintf("%08d",n.Int64()+10000000)
+   err=tx.QueryRow(ctx,"INSERT INTO meeting_rooms(room,owner_id,kind) VALUES($1,$2,'normal') ON CONFLICT DO NOTHING RETURNING room",candidate,u.ID).Scan(&room)
+   if err==nil{break}
+   if err!=pgx.ErrNoRows{fail(w,503,"Unable to reserve meeting");return}
+  }
+  if room==""{fail(w,503,"Unable to reserve meeting");return}
+ }
+ if r.Method=="PUT"{
+  err=tx.QueryRow(ctx,"UPDATE calendar_events SET title=$1,event_date=$2,event_time=$3,duration_minutes=$4,event_type=COALESCE(NULLIF($7,''),event_type),meeting_room=NULLIF($8,'') WHERE id=$5 AND owner_id=$6 RETURNING event_type",c.Title,c.Date,c.Time,c.Duration,id,u.ID,c.Type,room).Scan(&c.Type)
  }else{
   if c.Type==""{c.Type="work"}
-  e=s.db.QueryRow(r.Context(),"INSERT INTO calendar_events(owner_id,title,event_date,event_time,duration_minutes,event_type) VALUES($1,$2,$3,$4,$5,$6) RETURNING id",u.ID,c.Title,c.Date,c.Time,c.Duration,c.Type).Scan(&id)
-  if e!=nil{fail(w,500,"Unable to save event");return}
+  err=tx.QueryRow(ctx,"INSERT INTO calendar_events(owner_id,title,event_date,event_time,duration_minutes,event_type,meeting_room) VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,'')) RETURNING id",u.ID,c.Title,c.Date,c.Time,c.Duration,c.Type,room).Scan(&id)
  }
- respond(w,status,map[string]any{"event":map[string]any{"id":id,"title":c.Title,"date":c.Date,"time":c.Time,"duration":c.Duration,"attendees":[]string{},"link":"","type":c.Type}})
+ if err!=nil{fail(w,500,"Unable to save event");return}
+ if err=tx.Commit(ctx);err!=nil{fail(w,500,"Unable to save event");return}
+
+ respond(w,status,map[string]any{"event":map[string]any{"id":id,"title":c.Title,"date":c.Date,"time":c.Time,"duration":c.Duration,"attendees":[]string{},"link":calendarRoomPath(room),"type":c.Type}})
 }
 
 func validCalendarType(kind string) bool {
  switch kind {case "work","personal","external","channel","webinar","townhall","appointment","live":return true};return false
 }
+
+func calendarRoomPath(room string) string {if eightDigitRoom.MatchString(room){return "/"+room};return ""}
