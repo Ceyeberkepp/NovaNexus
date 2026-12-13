@@ -435,6 +435,17 @@ const SchedulePanel = ({ startMeeting }) => {
     const [attendeeText,setAttendeeText]=useState('');
     const [calendarBusy, setCalendarBusy] = useState(false);
     const [inviteNotice,setInviteNotice]=useState('');
+    const [invitations,setInvitations]=useState([]);
+    const [responses,setResponses]=useState([]);
+    const [rsvpBusy,setRsvpBusy]=useState(false);
+    const rsvpRequest=async(path='',status)=>{
+        const res=await fetch('/api/calendar/rsvp'+path,{credentials:'same-origin',...(status?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})}:{})});
+        const data=await res.json();if(!res.ok)throw Error(data.error||'RSVP unavailable');return data;
+    };
+    useEffect(()=>{let live=true;rsvpRequest().then(d=>{if(live)setInvitations(d.invitations||[])}).catch(e=>{if(live)setCalendarError(e.message)});return()=>{live=false}},[]);
+    useEffect(()=>{let live=true;setResponses([]);if(editingEvent?.id)rsvpRequest('?id='+editingEvent.id).then(d=>{if(live)setResponses(d.responses||[])}).catch(e=>{if(live)setCalendarError(e.message)});return()=>{live=false}},[editingEvent]);
+    const respondInvite=async(id,status)=>{if(rsvpBusy)return;setRsvpBusy(true);try{const d=await rsvpRequest('?id='+id,status);setInvitations(old=>old.map(v=>v.id===id?{...v,status:d.status}:v));}catch(e){setCalendarError(e.message)}finally{setRsvpBusy(false)}};
+
     const [viewDate, setViewDate] = useState(() => new Date()); 
     const [viewMode, setViewMode] = useState('week'); 
 
@@ -525,6 +536,7 @@ const SchedulePanel = ({ startMeeting }) => {
     return (
         <div className="flex flex-col h-full bg-white text-slate-600">
              {calendarError && <div role="alert" className="p-3 bg-red-50 text-red-700 text-sm">{ct(calendarError)}</div>}
+             {!!invitations.length&&<section className="border-b border-slate-100 p-4 max-h-56 overflow-auto"><h2 className="font-bold text-sm mb-2">Meeting invitations</h2>{invitations.map(v=><div key={v.id} className="flex flex-wrap items-center gap-2 p-2 border-b border-slate-100 text-xs"><strong>{v.title}</strong><span>{v.date} {v.time.slice(0,5)} · {v.status}</span>{['accepted','tentative','declined'].map(status=><button type="button" key={status} disabled={rsvpBusy} aria-pressed={v.status===status} className="rounded border border-slate-200 px-2 py-1" onClick={()=>respondInvite(v.id,status)}>{status}</button>)}{v.link&&<button type="button" onClick={()=>startMeeting(v.link.slice(1))} className="text-indigo-700 font-bold">Join</button>}</div>)}</section>}
              {/* Meeting Details Modal */}
 
              <div className="flex justify-between items-center px-8 py-6 border-b border-slate-100 bg-white sticky top-0 z-20">
@@ -643,6 +655,7 @@ const SchedulePanel = ({ startMeeting }) => {
                             <label className="flex items-center gap-2 text-xs font-bold"><input type="checkbox" checked={!!newMeeting.createMeeting} disabled={!!editingEvent?.link||calendarBusy} onChange={e=>setNewMeeting({...newMeeting,createMeeting:e.target.checked})}/> Create meeting link</label>
                             {/^\/[0-9]{8}$/.test(editingEvent?.link||"")&&<div className="space-y-2 rounded-xl bg-slate-50 p-3"><a className="block break-all text-xs text-indigo-700 underline" href={editingEvent.link} target="_blank" rel="noopener noreferrer">{window.location.origin+editingEvent.link}</a><button type="button" className="text-xs font-bold text-indigo-700" onClick={()=>{navigator.clipboard.writeText(window.location.origin+editingEvent.link).catch(()=>setCalendarError("Could not copy meeting link"));}}>Copy meeting link</button><button type="button" className="ml-3 text-xs font-bold text-indigo-700" onClick={()=>startMeeting(editingEvent.link.slice(1))}>Start meeting</button></div>}
                             {!!editingEvent?.attendees?.length&&<div className="space-y-2 rounded-xl border border-slate-200 p-3"><p className="text-xs font-bold">Invitations · {editingEvent.attendees.length} saved attendees</p><p className="text-xs text-slate-500">Uses saved event details. Review and send through your email client. Attendees are placed in BCC; save changes first.</p><div className="flex flex-wrap gap-3"><button type="button" disabled={calendarBusy} onClick={()=>prepareInvitations(false)} className="text-xs font-bold text-indigo-700">Open email invitation</button><button type="button" disabled={calendarBusy} onClick={()=>prepareInvitations(true)} className="text-xs font-bold text-indigo-700">Copy invitation text</button></div>{inviteNotice&&<p role="status" className="text-xs text-slate-600">{inviteNotice}</p>}</div>}
+                            {!!responses.length&&<section className="rounded-xl border border-slate-200 p-3 text-xs"><h3 className="font-bold mb-2">Attendee responses</h3>{responses.map(v=><div key={v.email} className="flex justify-between gap-2 py-1"><span className="break-all">{v.email}</span><span>{v.status}</span></div>)}</section>}
                             <button disabled={calendarBusy} type="submit" className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold text-[10px] uppercase tracking-widest hover:bg-indigo-700 shadow-lg shadow-indigo-100 mt-2">{ct(calendarBusy?"Saving…":editingEvent?"Save changes":"Create event")}</button>
                             {editingEvent&&<button disabled={calendarBusy} type="button" onClick={handleDeleteEvent} className="w-full rounded-xl border border-red-200 py-3 text-red-700 font-bold text-xs">{ct("Delete event")}</button>}
                         </form>

@@ -129,6 +129,7 @@ func (s *Server) calendarAPI(w http.ResponseWriter,r *http.Request){
   err=tx.QueryRow(ctx,"INSERT INTO calendar_events(owner_id,title,event_date,event_time,duration_minutes,event_type,meeting_room,attendees) VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''),COALESCE($8::text[],'{}'::text[])) RETURNING id,attendees",u.ID,c.Title,c.Date,c.Time,c.Duration,c.Type,room,attendees).Scan(&id,&attendees)
  }
  if err!=nil{fail(w,500,"Unable to save event");return}
+ if _,err=tx.Exec(ctx,"DELETE FROM calendar_rsvps WHERE event_id=$1 AND NOT EXISTS(SELECT 1 FROM unnest($2::text[]) a(email) WHERE lower(a.email)=attendee_email)",id,attendees);err!=nil{fail(w,500,"Unable to save attendees");return}
  if err=tx.Commit(ctx);err!=nil{fail(w,500,"Unable to save event");return}
 
  respond(w,status,map[string]any{"event":map[string]any{"id":id,"title":c.Title,"date":c.Date,"time":c.Time,"duration":c.Duration,"attendees":attendees,"link":calendarRoomPath(room),"type":c.Type}})
