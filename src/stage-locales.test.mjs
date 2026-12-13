@@ -1,3 +1,3 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {translate} from './i18n.mjs';
 const keys=["Show participants","Toggle microphone","Share screen and optional audio","Stop sharing","Share screen — choose audio in browser dialog","Change meeting view","Lower hand","Raise hand","More meeting options","End meeting","Close meeting panel","Hand raised","You","Connected","Dismiss sharing notice","Hide cameras","Show cameras","Hide preview","Expand","Fullscreen","Exit fullscreen","Exit focus","Waiting for participants to connect…"];
-test('toolbar locale coverage',()=>{for(const l of ['es','fr','pt','de'])for(const k of keys)assert.notEqual(translate(l,k),k);});
+test('toolbar locale coverage',()=>{for(const l of ['es','fr','pt','de','it','ja','zh','zh-Hant','ko','ar','hi'])for(const k of keys)assert.notEqual(translate(l,k),k);});
