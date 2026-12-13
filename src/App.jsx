@@ -1938,6 +1938,7 @@ const ChangeInitialPassword = ({ onComplete }) => {
 };
 
 function App() {
+  const {t:dashboardT}=useLocale();
   const [user, setUser] = useState(null);
   const [view, setView] = useState('auth'); 
   const [currentTab, setCurrentTab] = useState('dashboard');
@@ -2149,16 +2150,16 @@ function App() {
                     <div className="p-6 md:p-12 max-w-5xl mx-auto space-y-10">
                         <div className="space-y-10">
                         <header>
-                            <h1 className="text-3xl font-black text-slate-800 tracking-tight leading-tight mb-2">Welcome back, <span className="text-indigo-600">{user?.name?.split(' ')[0]}.</span></h1>
-                            <p className="text-slate-400 text-[10px] font-bold uppercase tracking-[0.3em] flex items-center gap-2"><span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span> Authenticated workspace</p>
+                            <h1 className="text-3xl font-black text-slate-800 tracking-tight leading-tight mb-2">{dashboardT('Welcome back,')} <span className="text-indigo-600">{user?.name?.split(' ')[0]}.</span></h1>
+                            <p className="text-slate-400 text-[10px] font-bold uppercase tracking-[0.3em] flex items-center gap-2"><span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span> {dashboardT('Authenticated workspace')}</p>
                         </header>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div className="bg-indigo-600 p-8 rounded-[2.5rem] text-white cursor-pointer shadow-xl shadow-indigo-200 transition-all hover:scale-[1.02] flex flex-col justify-between h-64 group relative overflow-hidden" onClick={() => startMeeting('unavailable')}>
                                 <div className="absolute top-0 right-0 p-8 opacity-10 group-hover:opacity-20 transition-opacity"><Video size={140}/></div>
-                                <div className="relative z-10"><div className="bg-white/20 w-12 h-12 rounded-xl flex items-center justify-center group-hover:rotate-90 transition-all duration-500 shadow-inner backdrop-blur-md mb-4"><Plus size={24} strokeWidth={3}/></div><h3 className="font-black text-2xl tracking-tighter">Start Video Meeting</h3><p className="text-indigo-100 mt-2 text-[10px] uppercase font-bold tracking-widest opacity-80">Audio • Video • Screen sharing • Up to 1000 participants</p></div>
+                                <div className="relative z-10"><div className="bg-white/20 w-12 h-12 rounded-xl flex items-center justify-center group-hover:rotate-90 transition-all duration-500 shadow-inner backdrop-blur-md mb-4"><Plus size={24} strokeWidth={3}/></div><h3 className="font-black text-2xl tracking-tighter">{dashboardT("Start Video Meeting")}</h3><p className="text-indigo-100 mt-2 text-[10px] uppercase font-bold tracking-widest opacity-80">{dashboardT("Audio • Video • Screen sharing • Up to 1000 participants")}</p></div>
                             </div>
                             <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200 shadow-sm flex flex-col justify-center h-64 relative overflow-hidden">
-                                <div className="relative z-10"><h3 className="font-black mb-6 text-slate-800 text-[10px] uppercase tracking-[0.3em] flex items-center gap-2"><LinkIcon size={14}/> Join Session</h3><div className="flex flex-col sm:flex-row gap-3"><input placeholder="8-digit meeting number" value={meetingRoom} onChange={e=>setMeetingRoom(e.target.value)} className="flex-1 px-6 py-4 bg-slate-50 border-none rounded-[1.5rem] text-xs outline-none shadow-inner focus:ring-4 focus:ring-indigo-50 transition-all font-bold" /><button onClick={() => startMeeting(meetingRoom)} disabled={!/^[0-9]{8}$/.test(meetingRoom)} className="bg-slate-900 text-white px-8 py-4 rounded-[1.5rem] font-black text-[10px] uppercase tracking-widest shadow-xl hover:bg-black hover:scale-105 transition-all disabled:opacity-50">Connect</button></div></div>
+                                <div className="relative z-10"><h3 className="font-black mb-6 text-slate-800 text-[10px] uppercase tracking-[0.3em] flex items-center gap-2"><LinkIcon size={14}/> {dashboardT('Join Session')}</h3><div className="flex flex-col sm:flex-row gap-3"><input placeholder={dashboardT("8-digit meeting number")} value={meetingRoom} onChange={e=>setMeetingRoom(e.target.value)} className="flex-1 px-6 py-4 bg-slate-50 border-none rounded-[1.5rem] text-xs outline-none shadow-inner focus:ring-4 focus:ring-indigo-50 transition-all font-bold" /><button onClick={() => startMeeting(meetingRoom)} disabled={!/^[0-9]{8}$/.test(meetingRoom)} className="bg-slate-900 text-white px-8 py-4 rounded-[1.5rem] font-black text-[10px] uppercase tracking-widest shadow-xl hover:bg-black hover:scale-105 transition-all disabled:opacity-50">{dashboardT("Connect")}</button></div></div>
                             </div>
                         </div>
 
@@ -2166,7 +2167,7 @@ function App() {
                         {/* Recent Activity Section */}
                         <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-sm overflow-hidden">
                             <div className="p-8 border-b border-slate-50">
-                                <h3 className="font-bold text-slate-800 text-sm">Recent Activity</h3><p className="text-xs text-slate-500 mt-2">Activity reporting is not yet connected.</p>
+                                <h3 className="font-bold text-slate-800 text-sm">{dashboardT("Recent Activity")}</h3><p className="text-xs text-slate-500 mt-2">{dashboardT("Activity reporting is not yet connected.")}</p>
                             </div>
                             <div className="p-2">
                                 <table className="w-full text-left">
@@ -2202,18 +2203,18 @@ function App() {
                         {/* Team Directory Section - Box Layout */}
                         <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-sm overflow-hidden">
                             <div className="p-8 border-b border-slate-50 flex justify-between items-center">
-                                <h3 className="font-bold text-slate-800 text-sm">Active Team Members</h3>
-                                <button disabled={user?.role!=='Admin'} title={user?.role==='Admin'?'Open Admin Users to create a member':'Administrator access required'} onClick={()=>setCurrentTab('admin')} className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-4 py-2 rounded-xl hover:bg-indigo-100 transition-colors flex items-center gap-2 disabled:opacity-40">
-                                    <UserPlus size={12}/> Add Member
+                                <h3 className="font-bold text-slate-800 text-sm">{dashboardT("Active Team Members")}</h3>
+                                <button disabled={user?.role!=='Admin'} title={dashboardT(user?.role==='Admin'?'Open Admin Users to create a member':'Administrator access required')} onClick={()=>setCurrentTab('admin')} className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-4 py-2 rounded-xl hover:bg-indigo-100 transition-colors flex items-center gap-2 disabled:opacity-40">
+                                    <UserPlus size={12}/> {dashboardT('Add Member')}
                                 </button>
                             </div>
                             <div className="p-2">
                                 <table className="w-full text-left">
                                     <thead className="bg-slate-50/50 text-slate-400 font-bold uppercase text-[9px] tracking-widest">
                                         <tr>
-                                            <th className="px-8 py-4 rounded-l-xl">Identity</th>
+                                            <th className="px-8 py-4 rounded-l-xl">{dashboardT("Identity")}</th>
                                             <th className="px-6 py-4 hidden sm:table-cell">Role</th>
-                                            <th className="px-6 py-4 text-right rounded-r-xl">Status</th>
+                                            <th className="px-6 py-4 text-right rounded-r-xl">{dashboardT("Status")}</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-50">
@@ -2233,8 +2234,8 @@ function App() {
                                                 </td>
                                                 <td className="px-6 py-5 text-right">
                                                     <div className="flex items-center justify-end gap-3">
-                                                        <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-slate-500"><PresenceBadge status={u.status||'offline'} size="xs"/>{u.status||'offline'}</span>
-                                                        <button aria-label={'Call '+u.name} onClick={()=>window.dispatchEvent(new CustomEvent('novanexus:call',{detail:{recipientId:u.id,name:u.name,audioOnly:true}}))} className="p-2 text-slate-300 hover:text-indigo-600 hover:bg-white rounded-lg transition-all opacity-0 group-hover:opacity-100">
+                                                        <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-slate-500"><PresenceBadge status={u.status||'offline'} size="xs"/>{dashboardT(u.status||'offline')}</span>
+                                                        <button aria-label={dashboardT('Call {name}').replace('{name}',()=>u.name||'')} onClick={()=>window.dispatchEvent(new CustomEvent('novanexus:call',{detail:{recipientId:u.id,name:u.name,audioOnly:true}}))} className="p-2 text-slate-300 hover:text-indigo-600 hover:bg-white rounded-lg transition-all opacity-0 group-hover:opacity-100">
                                                             <Phone size={14}/>
                                                         </button>
                                                     </div>
@@ -2253,7 +2254,7 @@ function App() {
                 {currentTab === 'security' && <AccountSecurity user={user} />}
                 {currentTab === 'schedule' && <SchedulePanel startMeeting={startMeeting} />}
                 {currentTab === 'ai' && <WorkspaceAssistant />}
-                {currentTab === 'admin' && (user?.role === 'Admin' ? <AdminConsole users={users} setUsers={setUsers} initialTab={adminInitialTab} user={user} /> : <p className="p-12" role="alert">Administrator access required.</p>)}
+                {currentTab === 'admin' && (user?.role === 'Admin' ? <AdminConsole users={users} setUsers={setUsers} initialTab={adminInitialTab} user={user} /> : <p className="p-12" role="alert">{dashboardT("Administrator access required.")}</p>)}
             </div>
           </main>
           
@@ -2270,11 +2271,11 @@ function App() {
               <button onClick={() => setCurrentTab('calls')} className={`flex flex-col items-center gap-1 ${currentTab === 'calls' ? 'text-indigo-600' : 'text-slate-400'}`}><Phone size={24}/><span className="text-[10px] font-bold"><T>Calls</T></span></button>
                <button onClick={() => setCurrentTab('schedule')} className={`flex flex-col items-center gap-1 ${currentTab === 'schedule' ? 'text-indigo-600' : 'text-slate-400'}`}>
                   <Calendar size={24} />
-                  <span className="text-[10px] font-bold">Plan</span>
+                  <span className="text-[10px] font-bold">{dashboardT("Plan")}</span>
               </button>
               {user?.role === 'Admin' && <button onClick={() => setCurrentTab('admin')} className={`flex flex-col items-center gap-1 ${currentTab === 'admin' ? 'text-indigo-600' : 'text-slate-400'}`}>
                   <Shield size={24} />
-                  <span className="text-[10px] font-bold">Admin</span>
+                  <span className="text-[10px] font-bold">{dashboardT("Admin")}</span>
               </button>}
           </div>
         </div>
