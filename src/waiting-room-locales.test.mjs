@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {translate,languages} from './i18n.mjs';
+test('all non-English locale catalogs cover waiting-room admission and status',()=>{for(const l of Object.keys(languages).filter(x=>x!=='en')){for(const k of ['Waiting for the host','Admit','Deny','{count} waiting to join'])assert.notEqual(translate(l,k),k);assert.ok(translate(l,'{count} waiting to join').includes('{count}'));}assert.equal(translate('es','Admit'),'Admitir');assert.equal(translate('ar','Deny'),'رفض');});
