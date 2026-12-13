@@ -1,3 +1,4 @@
+import {personalMeetingTranslation} from './personal-meeting-locales.mjs';
 // UI-only catalog. Never send messages, names, credentials or meeting content to a translator.
 export const languages={en:'English',es:'Español',fr:'Français',pt:'Português',de:'Deutsch',it:'Italiano',ja:'日本語',zh:'简体中文','zh-Hant':'繁體中文',ko:'한국어',ar:'العربية',hi:'हिन्दी'};
 export function resolveLocale(preferred,locales=[]){
@@ -21,5 +22,5 @@ ko:['언어','자동 (브라우저 지역)','회의','회의 권한 허용','권
 ar:['اللغة','تلقائي (منطقة المتصفح)','الاجتماعات','السماح بأذونات الاجتماع','جارٍ التحقق من الأذونات…','السماح بجميع الأذونات','المتابعة دون إذن','إلغاء','الكاميرا','الميكروفون','بانتظار الإذن…','الانضمام إلى الاجتماع','دخول الأعضاء','تسجيل الدخول','الإعدادات','التقويم','الدردشة','المكالمات','الرئيسية','وحدة الإدارة','حفظ','إغلاق','الانضمام إلى الاجتماع','غرفة الانتظار','جاهز للبدء','نسخ رابط الدعوة','جارٍ الاتصال…','المشاركون','مشاركة الشاشة','مغادرة','المزيد'],
 hi:['भाषा','स्वचालित (ब्राउज़र क्षेत्र)','मीटिंग','मीटिंग की अनुमतियाँ दें','अनुमतियाँ जाँची जा रही हैं…','सभी अनुमतियाँ दें','अनुमति दिए बिना जारी रखें','रद्द करें','कैमरा','माइक्रोफ़ोन','अनुमति की प्रतीक्षा…','मीटिंग में शामिल हों','सदस्य लॉगिन','साइन इन','सेटिंग्स','कैलेंडर','चैट','कॉल','होम','व्यवस्थापक कंसोल','सहेजें','बंद करें','मीटिंग में शामिल हों','प्रतीक्षा कक्ष','तैयार हैं','आमंत्रण लिंक कॉपी करें','कनेक्ट हो रहा है…','प्रतिभागी','स्क्रीन साझा करें','छोड़ें','अधिक']
 };
-export function translate(locale,key){const i=keys.indexOf(key);return i<0?key:rows[locale]?.[i]||key;}
+export function translate(locale,key){const i=keys.indexOf(key);return personalMeetingTranslation(locale,key)||(i<0?key:rows[locale]?.[i]||key);}
 export const catalogKeys=keys;
