@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {translate} from './i18n.mjs';
+test('dashboard actions and accessible call labels',()=>{assert.equal(translate('es','Start Video Meeting'),'Iniciar videollamada');assert.equal(translate('fr','Add Member'),'Ajouter un membre');for(const l of ['es','fr','pt','de'])assert.ok(translate(l,'Call {name}').includes('{name}'));assert.equal(translate('en','Welcome back,'),'Welcome back,');});
