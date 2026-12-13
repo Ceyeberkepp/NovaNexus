@@ -266,6 +266,7 @@ func migrate(ctx context.Context,db *pgxpool.Pool) error {
   "CREATE TABLE IF NOT EXISTS meeting_breakouts (id BIGSERIAL PRIMARY KEY,parent VARCHAR(8) NOT NULL REFERENCES meeting_rooms(room) ON DELETE CASCADE,name VARCHAR(80) NOT NULL)",
   "CREATE TABLE IF NOT EXISTS breakout_members (breakout_id BIGINT NOT NULL REFERENCES meeting_breakouts(id) ON DELETE CASCADE,user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,PRIMARY KEY(breakout_id,user_id))",
   "CREATE TABLE IF NOT EXISTS calendar_events (id BIGSERIAL PRIMARY KEY,owner_id BIGINT NOT NULL REFERENCES users(id),title TEXT NOT NULL,event_date DATE NOT NULL,event_time TIME NOT NULL,duration_minutes INT NOT NULL DEFAULT 60)",
+  "ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS event_type TEXT NOT NULL DEFAULT 'work'",
   "CREATE INDEX IF NOT EXISTS calendar_events_owner_date_idx ON calendar_events(owner_id,event_date,event_time)",
  }
  for _,query:=range statements {if _,e:=db.Exec(ctx,query);e!=nil{return e}}

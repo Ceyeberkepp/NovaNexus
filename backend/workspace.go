@@ -6,6 +6,7 @@ import (
  "strconv"
  "strings"
  "time"
+ "github.com/jackc/pgx/v5"
 )
 
 // Messages are server-persisted direct messages. Group delivery requires a separate
@@ -60,13 +61,13 @@ func (s *Server) calendarAPI(w http.ResponseWriter,r *http.Request){
  u,e:=s.who(r);if e!=nil{fail(w,401,"Sign in required");return}
  if u.MustChange{fail(w,403,"Password change required");return}
  if r.Method=="GET"{
-  rows,e:=s.db.Query(r.Context(),"SELECT id,title,event_date::text,event_time::text,duration_minutes FROM calendar_events WHERE owner_id=$1 ORDER BY event_date,event_time LIMIT 1000",u.ID)
+  rows,e:=s.db.Query(r.Context(),"SELECT id,title,event_date::text,event_time::text,duration_minutes,event_type FROM calendar_events WHERE owner_id=$1 ORDER BY event_date,event_time LIMIT 1000",u.ID)
   if e!=nil{fail(w,500,"Calendar unavailable");return}
   defer rows.Close()
   items:=make([]map[string]any,0)
-  for rows.Next(){var id int64;var title string;var date,timeText string;var duration int
-   if e=rows.Scan(&id,&title,&date,&timeText,&duration);e!=nil{fail(w,500,"Calendar unavailable");return}
-   items=append(items,map[string]any{"id":id,"title":title,"date":date,"time":timeText,"duration":duration,"attendees":[]string{},"link":"","type":"work"})
+  for rows.Next(){var id int64;var title string;var date,timeText,eventType string;var duration int
+   if e=rows.Scan(&id,&title,&date,&timeText,&duration,&eventType);e!=nil{fail(w,500,"Calendar unavailable");return}
+   items=append(items,map[string]any{"id":id,"title":title,"date":date,"time":timeText,"duration":duration,"attendees":[]string{},"link":"","type":eventType})
   }
   if rows.Err()!=nil{fail(w,500,"Calendar unavailable");return}
   respond(w,200,map[string]any{"events":items});return
@@ -80,9 +81,10 @@ func (s *Server) calendarAPI(w http.ResponseWriter,r *http.Request){
   respond(w,200,map[string]any{"ok":true});return
  }
  if r.Method!="POST"&&r.Method!="PUT"{fail(w,405,"Method not allowed");return}
- var c struct{Title,Date,Time string;Duration int}
+ var c struct{Title,Date,Time,Type string;Duration int}
  if e=json.NewDecoder(http.MaxBytesReader(w,r.Body,16384)).Decode(&c);e!=nil{fail(w,400,"Invalid event");return}
  c.Title=strings.TrimSpace(c.Title)
+ if c.Type!=""&&!validCalendarType(c.Type){fail(w,400,"Invalid event type");return}
  if len(c.Title)==0||len(c.Title)>160{fail(w,400,"Title required (160 characters max)");return}
  if _,e=time.Parse("2006-01-02",c.Date);e!=nil{fail(w,400,"Invalid date");return}
  if _,e=time.Parse("15:04",c.Time);e!=nil{fail(w,400,"Invalid time");return}
@@ -93,13 +95,18 @@ func (s *Server) calendarAPI(w http.ResponseWriter,r *http.Request){
  if r.Method=="PUT"{
   id,e=strconv.ParseInt(r.URL.Query().Get("id"),10,64)
   if e!=nil||id<=0{fail(w,400,"Invalid event ID");return}
-  result,err:=s.db.Exec(r.Context(),"UPDATE calendar_events SET title=$1,event_date=$2,event_time=$3,duration_minutes=$4 WHERE id=$5 AND owner_id=$6",c.Title,c.Date,c.Time,c.Duration,id,u.ID)
+  err:=s.db.QueryRow(r.Context(),"UPDATE calendar_events SET title=$1,event_date=$2,event_time=$3,duration_minutes=$4,event_type=COALESCE(NULLIF($7,''),event_type) WHERE id=$5 AND owner_id=$6 RETURNING event_type",c.Title,c.Date,c.Time,c.Duration,id,u.ID,c.Type).Scan(&c.Type)
+  if err==pgx.ErrNoRows{fail(w,404,"Event not found");return}
   if err!=nil{fail(w,500,"Unable to update event");return}
-  if result.RowsAffected()!=1{fail(w,404,"Event not found");return}
   status=200
  }else{
-  e=s.db.QueryRow(r.Context(),"INSERT INTO calendar_events(owner_id,title,event_date,event_time,duration_minutes) VALUES($1,$2,$3,$4,$5) RETURNING id",u.ID,c.Title,c.Date,c.Time,c.Duration).Scan(&id)
+  if c.Type==""{c.Type="work"}
+  e=s.db.QueryRow(r.Context(),"INSERT INTO calendar_events(owner_id,title,event_date,event_time,duration_minutes,event_type) VALUES($1,$2,$3,$4,$5,$6) RETURNING id",u.ID,c.Title,c.Date,c.Time,c.Duration,c.Type).Scan(&id)
   if e!=nil{fail(w,500,"Unable to save event");return}
  }
- respond(w,status,map[string]any{"event":map[string]any{"id":id,"title":c.Title,"date":c.Date,"time":c.Time,"duration":c.Duration,"attendees":[]string{},"link":"","type":"work"}})
+ respond(w,status,map[string]any{"event":map[string]any{"id":id,"title":c.Title,"date":c.Date,"time":c.Time,"duration":c.Duration,"attendees":[]string{},"link":"","type":c.Type}})
+}
+
+func validCalendarType(kind string) bool {
+ switch kind {case "work","personal","external","channel","webinar","townhall","appointment","live":return true};return false
 }
