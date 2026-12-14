@@ -141,7 +141,9 @@ export function videoTransportPair(report,direction='outbound-rtp'){
  if(!streams.length)return null;
  const ids=new Set(streams.map(s=>s.transportId).filter(Boolean));
  const pairs=[...ids].map(id=>entries.get(entries.get(id)?.selectedCandidatePairId)).filter(p=>p?.type==='candidate-pair'&&p.state==='succeeded');
- if(pairs.length&&pairs.every(p=>p===pairs[0]))return pairs[0];
+ // Every active video stream must identify a transport, and every transport
+ // must resolve to the same succeeded candidate pair. Partial evidence is ambiguous.
+ if(streams.every(s=>s.transportId)&&pairs.length===ids.size&&pairs.length&&pairs.every(p=>p===pairs[0]))return pairs[0];
  if(ids.size)return null;
  const selected=[...entries.values()].filter(s=>s.type==='candidate-pair'&&s.state==='succeeded'&&(s.nominated||s.selected));
  return selected.length===1?selected[0]:null;

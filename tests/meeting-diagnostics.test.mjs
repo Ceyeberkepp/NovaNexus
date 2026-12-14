@@ -138,3 +138,17 @@ test('remote video stall reset clears accumulated packet evidence',()=>{
  const report=new Map([['v',{type:'inbound-rtp',mediaType:'video',packetsReceived:12,bytesReceived:300,framesDecoded:4}],['a',{type:'inbound-rtp',kind:'audio',mediaType:'video',packetsReceived:99}],['u',{type:'inbound-rtp',packetsReceived:99}]]);
  assert.deepEqual(summarizeVideoRtpStats(report),{direction:'incoming',streams:1,packets:12,bytes:300,frames:4});
  });
+
+ test('partial video transport evidence cannot establish the publisher route',()=>{
+ const report=new Map([
+ ['v1',{type:'outbound-rtp',kind:'video',transportId:'t1'}],
+ ['v2',{type:'outbound-rtp',kind:'video',transportId:'t2'}],
+ ['t1',{type:'transport',selectedCandidatePairId:'p'}],
+ ['p',{type:'candidate-pair',state:'succeeded',nominated:true}]
+ ]);
+ assert.equal(summarizeICETransport(report,'outbound-rtp').state,'no-selected-pair');
+ report.set('t2',{type:'transport',selectedCandidatePairId:'p'});
+ assert.equal(summarizeICETransport(report,'outbound-rtp').state,'connected');
+ report.set('v2',{type:'outbound-rtp',kind:'video'});
+ assert.equal(summarizeICETransport(report,'outbound-rtp').state,'no-selected-pair');
+ });
