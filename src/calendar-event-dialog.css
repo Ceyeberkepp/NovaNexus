@@ -1,0 +1,8 @@
+.calendar-event-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:clamp(8px,3vw,28px);background:rgba(15,23,42,.36);box-sizing:border-box}
+.calendar-event-dialog{display:flex;flex-direction:column;width:min(100%,820px);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);min-height:0;overflow:hidden;border:1px solid #e2e8f0;border-radius:16px;background:#fff;color:#334155;box-shadow:0 24px 80px rgba(15,23,42,.2);outline:none}
+.calendar-event-body{scrollbar-width:thin;scrollbar-color:#cbd5e1 transparent}
+.calendar-event-field{display:block;min-width:0;font-size:13px;font-weight:600;color:#334155}
+.calendar-event-field>input,.calendar-event-field>select,.calendar-event-field>textarea{display:block;box-sizing:border-box;width:100%;min-width:0;margin-top:6px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:10px 12px;color:#1e293b;font:inherit;font-weight:400;outline:none}
+.calendar-event-field>input:focus,.calendar-event-field>select:focus,.calendar-event-field>textarea:focus{border-color:#6366f1;box-shadow:0 0 0 3px #e0e7ff}
+.calendar-event-field>textarea{resize:vertical}
+@media(max-width:639px){.calendar-event-overlay{padding:8px}.calendar-event-dialog{max-height:calc(100dvh - 16px);border-radius:12px}.calendar-event-field>input,.calendar-event-field>select,.calendar-event-field>textarea{font-size:16px;padding:9px}}
