@@ -151,27 +151,27 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
        <div className="rounded-[2.5rem] bg-white border border-slate-100 shadow-sm p-9"><h2 className="font-bold mb-4">Security activity</h2><p className="text-sm">{logs.length} recent administrative events.</p><button className={btn+' mt-4'} onClick={()=>setTab('logs')}>View audit log</button></div>
        <div className="md:col-span-2 grid gap-6 lg:grid-cols-2"><AccountSecurity user={user} embedded /><SAMLSettings /></div>
     </div>}
-    {(tab==='meetings'||tab==='branding')&&<form className="max-w-5xl rounded-[2.5rem] bg-white border border-slate-100 shadow-sm p-8 space-y-6" onSubmit={saveSettings}>
+    {(tab==='meetings'||tab==='branding')&&<form className={tab==='meetings'?'max-w-6xl rounded-2xl bg-white border border-slate-200 shadow-sm p-4 sm:p-6 space-y-5':'max-w-5xl rounded-[2.5rem] bg-white border border-slate-100 shadow-sm p-8 space-y-6'} onSubmit={saveSettings}>
       <h2 className="font-bold">{tab==='meetings'?'Meeting defaults':'Workspace branding'}</h2>
-      {tab==='meetings'?<div className="grid gap-7 lg:grid-cols-2">
-         <div className="space-y-6">
+      {tab==='meetings'?<div className="grid items-start gap-6 lg:grid-cols-2">
+         <div className="min-w-0 space-y-5 rounded-xl border border-slate-200 p-5">
           <div className="flex items-center gap-3"><div className="rounded-2xl bg-indigo-50 p-3 text-indigo-600"><Clock size={23}/></div><div><h3 className="font-black text-slate-800">Waiting Room</h3><p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Guest access controls</p></div></div>
           <label className="flex items-center justify-between gap-3 text-sm font-semibold">Enable Waiting Room <input type="checkbox" className="accent-indigo-600 h-5 w-5" checked={settings.waiting_room_enabled==='true'} onChange={e=>setSettings({...settings,waiting_room_enabled:String(e.target.checked)})}/></label>
-          <label className="block text-[11px] font-black uppercase tracking-widest text-slate-500">Custom Welcome Message<textarea className={input+' mt-3 min-h-[100px]'} maxLength={500} value={settings.waiting_room_message} onChange={e=>setSettings({...settings,waiting_room_message:e.target.value})}/></label>
-          <label className="block text-[11px] font-black uppercase tracking-widest text-slate-500">Waiting Room Logo <input type="file" accept="image/png,image/jpeg,image/webp" className="mt-3 block text-xs" onChange={e=>uploadBranding(e,'waiting_logo')}/></label>
-          {settings.waiting_logo&&<img alt="Waiting room logo" src={settings.waiting_logo} className="max-h-16 object-contain"/>}
+          <label className="block text-[11px] font-black uppercase tracking-widest text-slate-500">Custom Welcome Message<textarea className="mt-2 block w-full rounded-lg border border-slate-300 bg-white p-3 text-sm font-normal normal-case tracking-normal leading-relaxed" rows={3} maxLength={500} value={settings.waiting_room_message} onChange={e=>setSettings({...settings,waiting_room_message:e.target.value})}/></label>
+          <label className="block text-[11px] font-black uppercase tracking-widest text-slate-500">Waiting Room Logo <input type="file" accept="image/png,image/jpeg,image/webp" className="mt-2 block w-full text-xs normal-case tracking-normal file:mr-3 file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700" onChange={e=>uploadBranding(e,'waiting_logo')}/></label>
+          {settings.waiting_logo&&<img alt="Waiting room logo" src={settings.waiting_logo} className="max-h-16 max-w-full object-contain rounded-lg bg-white p-2"/>}
           <label className="block text-[11px] font-black uppercase tracking-widest text-slate-500">Maximum Participants (1–1000)<input className={input+' mt-3'} type="number" min="1" max="1000" required value={settings.default_meeting_limit} onChange={e=>setSettings({...settings,default_meeting_limit:e.target.value})}/></label>
           <label className="block text-[11px] font-black uppercase tracking-widest text-slate-500">Public meeting link domain (optional)<input className={input+' mt-3'} type="url" placeholder="https://nexu.cyverax.com" value={settings.meeting_public_url||''} onChange={e=>setSettings({...settings,meeting_public_url:e.target.value})}/></label>
           <p className="text-xs text-slate-500">Links use this hostname followed by the eight-digit meeting ID, for example https://nexu.cyverax.com/12345678. Leave empty for the current server URL. Your DNS or tunnel must already route HTTPS and WebSockets to NovaNexus. Saving the URL does not create a tunnel or configure networking.</p>
-          <p className="text-[11px] leading-relaxed text-amber-700">Waiting-room preferences are saved, but guest admission is not yet enabled. The setting is a preview until host approval is implemented. Meeting size is enforced by the backend.</p>
+          <p className="text-[11px] leading-relaxed text-amber-700">Save changes to apply meeting defaults. The illustration is an administration preview, not the actual video-call interface.</p>
          </div>
-         <div className="flex min-h-[420px] items-center justify-center overflow-hidden rounded-[2.5rem] bg-zinc-900 p-8">
-          <div className="w-full max-w-[270px] rounded-2xl border border-white/10 bg-white/10 p-8 text-center text-white shadow-xl">
+         <div className="flex min-h-[280px] self-start items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 p-5 sm:p-7">
+          <div className="w-full max-w-[320px] rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-800 shadow-sm">
            {settings.waiting_logo
               ? <img src={settings.waiting_logo} className="mx-auto mb-6 h-20 w-full max-w-[220px] object-contain" alt={settings.workspace_name||'NovaNexus Workspace'}/>
               : <div className="mb-6 text-base font-black">{settings.workspace_name||'NovaNexus Workspace'}</div>}
-           {settings.waiting_room_enabled==='true'?<><p className="mb-5 text-[10px] font-black uppercase tracking-widest text-indigo-200">Waiting for host</p><p className="text-xs text-zinc-300">{settings.waiting_room_message}</p></>:<div className="py-7 text-xs font-black uppercase text-zinc-500">Waiting room disabled</div>}
-           <div className="mt-6 text-[9px] uppercase tracking-widest text-zinc-400">Preview only</div>
+           {settings.waiting_room_enabled==='true'?<><p className="mb-5 text-[10px] font-black uppercase tracking-widest text-indigo-700">Waiting for host</p><p className="text-xs text-slate-600 whitespace-pre-wrap break-words">{settings.waiting_room_message}</p></>:<div className="py-7 text-xs font-black uppercase text-slate-500">Waiting room disabled</div>}
+           <div className="mt-6 text-[9px] uppercase tracking-widest text-slate-500">Illustrative admin preview only</div>
           </div>
          </div>
         </div>:
