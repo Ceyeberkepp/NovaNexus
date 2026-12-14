@@ -53,7 +53,7 @@ test('ICE summary reports selected direct UDP route without candidate IPs',()=>{
   ['remote',{id:'remote',type:'remote-candidate',candidateType:'host',address:'10.1.2.3'}]
  ]);
  const summary=summarizeICETransport(report);
- assert.deepEqual(summary,{state:'connected',candidateType:'srflx',protocol:'udp',relayed:false,remoteCandidateType:'host'});
+ assert.deepEqual(summary,{state:'connected',candidateType:'srflx',protocol:'udp',relayProtocol:null,relayed:false,remoteCandidateType:'host'});
  assert.doesNotMatch(JSON.stringify(summary),/203\\.0\\.113|10\\.1\\.2|9999/);
 });
 test('ICE summary recognizes a TCP TURN relay and missing path',()=>{
@@ -133,3 +133,8 @@ test('remote video stall reset clears accumulated packet evidence',()=>{
  for(let i=0;i<3;i++)state=advanceRemoteVideoHealth(state,{frames:0,packets:0});
  assert.equal(state.status,'no-video-packets');
 });
+
+ test('legacy mediaType video counts while explicit audio and unknown kinds do not',()=>{
+ const report=new Map([['v',{type:'inbound-rtp',mediaType:'video',packetsReceived:12,bytesReceived:300,framesDecoded:4}],['a',{type:'inbound-rtp',kind:'audio',mediaType:'video',packetsReceived:99}],['u',{type:'inbound-rtp',packetsReceived:99}]]);
+ assert.deepEqual(summarizeVideoRtpStats(report),{direction:'incoming',streams:1,packets:12,bytes:300,frames:4});
+ });
