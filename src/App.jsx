@@ -1,3 +1,4 @@
+import CalendarEventDialog from './CalendarEventDialog';
 import {calendarInvitation} from './calendar-invite.mjs';
 import {calendarWeekdays} from './calendar-locales.mjs';
 import {T,LanguageSelect,useLocale} from './LocaleProvider';
@@ -534,7 +535,7 @@ const SchedulePanel = ({ startMeeting }) => {
     const visibleDays = getVisibleDays();
 
     return (
-        <div className="flex flex-col h-full bg-white text-slate-600">
+        <div className="flex min-h-0 flex-col h-full bg-white text-slate-600">
              {calendarError && <div role="alert" className="p-3 bg-red-50 text-red-700 text-sm">{ct(calendarError)}</div>}
              {!!invitations.length&&<section className="border-b border-slate-100 p-4 max-h-56 overflow-auto"><h2 className="font-bold text-sm mb-2">Meeting invitations</h2>{invitations.map(v=><div key={v.id} className="flex flex-wrap items-center gap-2 p-2 border-b border-slate-100 text-xs"><strong>{v.title}</strong><span>{v.date} {v.time.slice(0,5)} · {v.status}</span>{['accepted','tentative','declined'].map(status=><button type="button" key={status} disabled={rsvpBusy} aria-pressed={v.status===status} className="rounded border border-slate-200 px-2 py-1" onClick={()=>respondInvite(v.id,status)}>{status}</button>)}{v.link&&<button type="button" onClick={()=>startMeeting(v.link.slice(1))} className="text-indigo-700 font-bold">Join</button>}</div>)}</section>}
              {/* Meeting Details Modal */}
@@ -594,13 +595,13 @@ const SchedulePanel = ({ startMeeting }) => {
                     </div>
                 </div>
              </div>
-             {viewMode==='month'?<div className="flex-1 overflow-auto p-3"><div className="grid grid-cols-7">{calendarWeekdays(locale).map(day=><div key={day} className="p-2 text-center text-xs font-bold">{day}</div>)}{monthDays.map(d=><div key={localDateKey(d)} className={`min-h-[100px] min-w-0 border border-slate-100 p-2 ${d.getMonth()!==viewDate.getMonth()?'bg-slate-50 text-slate-400':'bg-white'}`}><button type="button" className="font-bold" onClick={()=>{setViewDate(d);setViewMode('day')}}>{d.getDate()}</button>{meetings.filter(m=>m.date===localDateKey(d)).map(m=><button type="button" key={m.id} className="block w-full truncate rounded bg-indigo-50 p-1 text-left text-xs text-indigo-700" onClick={()=>openEvent(m)}>{m.time.slice(0,5)} {m.title}</button>)}</div>)}</div></div>:<div className="flex-1 overflow-y-auto relative flex bg-white">
+             {viewMode==='month'?<div className="flex-1 overflow-auto p-3"><div className="grid grid-cols-7">{calendarWeekdays(locale).map(day=><div key={day} className="p-2 text-center text-xs font-bold">{day}</div>)}{monthDays.map(d=><div key={localDateKey(d)} className={`min-h-[100px] min-w-0 border border-slate-100 p-2 ${d.getMonth()!==viewDate.getMonth()?'bg-slate-50 text-slate-400':'bg-white'}`}><button type="button" className="font-bold" onClick={()=>{setViewDate(d);setViewMode('day')}}>{d.getDate()}</button>{meetings.filter(m=>m.date===localDateKey(d)).map(m=><button type="button" key={m.id} className="block w-full truncate rounded bg-indigo-50 p-1 text-left text-xs text-indigo-700" onClick={()=>openEvent(m)}>{m.time.slice(0,5)} {m.title}</button>)}</div>)}</div></div>:<div className="flex-1 min-h-0 overflow-auto relative flex bg-white">
                 <div className="w-16 border-r border-slate-100 bg-slate-50/50 pt-12 shrink-0 relative z-10">
                     {Array.from({ length: totalHours }).map((_, i) => (
                         <div key={i} className="h-[80px] text-[10px] font-bold text-slate-400 text-right pr-4 relative -top-2">{startHour + i}:00</div>
                     ))}
                 </div>
-                <div className="flex-1 flex overflow-x-auto">
+                <div className="flex-1 flex min-w-max">
                     {visibleDays.map((dayItem) => {
                         const dateStr = dayItem.dateStr;
                         const dayEvents = meetings.filter(m => m.date === dateStr);
@@ -637,31 +638,42 @@ const SchedulePanel = ({ startMeeting }) => {
                 </div>
              </div>
              }
-             {showModal && (
-                 <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
-                    <div className="bg-white w-full max-w-md max-h-[90dvh] overflow-y-auto p-8 rounded-[2.5rem] shadow-2xl animate-in zoom-in duration-200 border border-slate-100">
-                        <div className="flex justify-between items-center mb-6"><h3 className="font-black text-lg text-slate-800">{ct(editingEvent?"Edit calendar event":"New calendar event")}</h3><button aria-label={ct("Close calendar event")} disabled={calendarBusy} onClick={() => setShowModal(false)}><X size={20} className="text-slate-400 hover:text-red-500"/></button></div>
-                        <form onSubmit={handleSchedule} className="space-y-4">
-                            <label className="block text-xs font-bold">{ct("Event")}<select value={newMeeting.type||"work"} onChange={e=>setNewMeeting({...newMeeting,type:e.target.value})} className="block w-full bg-slate-50 p-3 rounded-xl mt-1">{[...eventTypes,...(!eventTypes.some(([key])=>key===newMeeting.type)&&newMeeting.type?[[newMeeting.type,newMeeting.type]]:[])].map(([key,label])=><option key={key} value={key}>{ct(label)}</option>)}</select></label>
-                            {newMeeting.type&&newMeeting.type!=="work"&&<p className="text-xs text-slate-500">Scheduled links open ordinary meetings. Email delivery, registration and broadcasting are not configured.</p>}
-                            {calendarError && <div role="alert" className="text-sm text-red-700">{ct(calendarError)}</div>}
-                            <div><label className="text-[9px] font-bold text-slate-400 uppercase ml-2 mb-1 block">{ct("Title")}</label><input required className="w-full bg-slate-50 p-4 rounded-xl text-xs font-bold outline-none border border-transparent focus:border-indigo-100 focus:bg-white transition-all text-slate-700" placeholder={ct("e.g. Weekly Sync")} value={newMeeting.title} onChange={e => setNewMeeting({...newMeeting, title: e.target.value})} /></div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div><label className="text-[9px] font-bold text-slate-400 uppercase ml-2 mb-1 block">{ct("Date")}</label><input required type="date" className="w-full bg-slate-50 p-4 rounded-xl text-xs font-bold outline-none border border-transparent focus:border-indigo-100 focus:bg-white text-slate-700" value={newMeeting.date} onChange={e => setNewMeeting({...newMeeting, date: e.target.value})} /></div>
-                                <div><label className="text-[9px] font-bold text-slate-400 uppercase ml-2 mb-1 block">{ct("Time")}</label><input required type="time" className="w-full bg-slate-50 p-4 rounded-xl text-xs font-bold outline-none border border-transparent focus:border-indigo-100 focus:bg-white text-slate-700" value={newMeeting.time} onChange={e => setNewMeeting({...newMeeting, time: e.target.value})} /></div>
+             {showModal && <CalendarEventDialog busy={calendarBusy} onClose={()=>setShowModal(false)} title={ct((editingEvent?"Edit ":"New ")+(eventTypes.find(([key])=>key===newMeeting.type)?.[1]||"Event").toLowerCase())}>
+                    <form onSubmit={handleSchedule} className="calendar-event-form flex min-h-0 flex-1 flex-col">
+                        <div className="calendar-event-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7">
+                            <div className="grid gap-5 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+                                <section className="min-w-0 space-y-4">
+                                    <label className="calendar-event-field">{ct("Event")}<select value={newMeeting.type||"work"} onChange={e=>setNewMeeting({...newMeeting,type:e.target.value,createMeeting:!!editingEvent?.link||e.target.value!=="work"})}>{[...eventTypes,...(!eventTypes.some(([key])=>key===newMeeting.type)&&newMeeting.type?[[newMeeting.type,newMeeting.type]]:[])].map(([key,label])=><option key={key} value={key}>{ct(label)}</option>)}</select></label>
+                                    <label className="calendar-event-field">{ct("Title")}<input data-calendar-title required maxLength={160} placeholder={ct("e.g. Weekly Sync")} value={newMeeting.title} onChange={e=>setNewMeeting({...newMeeting,title:e.target.value})}/></label>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <label className="calendar-event-field">{ct("Date")}<input required type="date" value={newMeeting.date} onChange={e=>setNewMeeting({...newMeeting,date:e.target.value})}/></label>
+                                        <label className="calendar-event-field">{ct("Time")}<input required type="time" value={newMeeting.time} onChange={e=>setNewMeeting({...newMeeting,time:e.target.value})}/></label>
+                                    </div>
+                                    <label className="calendar-event-field">{ct("Duration (minutes)")}<input required type="number" min="15" max="1440" value={newMeeting.duration} onChange={e=>setNewMeeting({...newMeeting,duration:e.target.value})}/></label>
+                                    {newMeeting.type&&newMeeting.type!=="work"&&<p className="rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">Scheduled links open ordinary meetings. Email delivery, registration and broadcasting are not configured.</p>}
+                                </section>
+                                <section className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4">
+                                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-800"><Users size={17}/> {ct("Attendees")}</div>
+                                    <label className="calendar-event-field">{ct("Attendee email addresses")}<textarea value={attendeeText} onChange={e=>setAttendeeText(e.target.value)} rows={3} maxLength={12000} placeholder="name@example.com"/></label>
+                                    <p className="text-xs leading-relaxed text-slate-500">Separate addresses with commas, semicolons or new lines. Email invitations are not sent automatically.</p>
+                                    <label className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm font-medium text-slate-700"><input type="checkbox" className="h-4 w-4 accent-indigo-600" checked={!!newMeeting.createMeeting} disabled={!!editingEvent?.link||calendarBusy} onChange={e=>setNewMeeting({...newMeeting,createMeeting:e.target.checked})}/> {ct("Create meeting link")}</label>
+                                </section>
                             </div>
-                            <label className="block text-xs font-bold">{ct("Duration (minutes)")}<input required type="number" min="15" max="1440" value={newMeeting.duration} onChange={e=>setNewMeeting({...newMeeting,duration:e.target.value})} className="block w-full bg-slate-50 p-3 rounded-xl mt-1"/></label>
-                            <label className="block text-xs font-bold">Attendee email addresses<textarea value={attendeeText} onChange={e=>setAttendeeText(e.target.value)} rows={2} maxLength={12000} placeholder="name@example.com" className="block w-full bg-slate-50 p-3 rounded-xl mt-1"/></label><p className="text-xs text-slate-500">Separate addresses with commas, semicolons or new lines. Saved for the organizer only; no email invitations are sent automatically.</p>
-                            <label className="flex items-center gap-2 text-xs font-bold"><input type="checkbox" checked={!!newMeeting.createMeeting} disabled={!!editingEvent?.link||calendarBusy} onChange={e=>setNewMeeting({...newMeeting,createMeeting:e.target.checked})}/> Create meeting link</label>
+                            <div className="mt-4 space-y-3">
                             {/^\/[0-9]{8}$/.test(editingEvent?.link||"")&&<div className="space-y-2 rounded-xl bg-slate-50 p-3"><a className="block break-all text-xs text-indigo-700 underline" href={editingEvent.link} target="_blank" rel="noopener noreferrer">{window.location.origin+editingEvent.link}</a><button type="button" className="text-xs font-bold text-indigo-700" onClick={()=>{navigator.clipboard.writeText(window.location.origin+editingEvent.link).catch(()=>setCalendarError("Could not copy meeting link"));}}>Copy meeting link</button><button type="button" className="ml-3 text-xs font-bold text-indigo-700" onClick={()=>startMeeting(editingEvent.link.slice(1))}>Start meeting</button></div>}
                             {!!editingEvent?.attendees?.length&&<div className="space-y-2 rounded-xl border border-slate-200 p-3"><p className="text-xs font-bold">Invitations · {editingEvent.attendees.length} saved attendees</p><p className="text-xs text-slate-500">Uses saved event details. Review and send through your email client. Attendees are placed in BCC; save changes first.</p><div className="flex flex-wrap gap-3"><button type="button" disabled={calendarBusy} onClick={()=>prepareInvitations(false)} className="text-xs font-bold text-indigo-700">Open email invitation</button><button type="button" disabled={calendarBusy} onClick={()=>prepareInvitations(true)} className="text-xs font-bold text-indigo-700">Copy invitation text</button></div>{inviteNotice&&<p role="status" className="text-xs text-slate-600">{inviteNotice}</p>}</div>}
                             {!!responses.length&&<section className="rounded-xl border border-slate-200 p-3 text-xs"><h3 className="font-bold mb-2">Attendee responses</h3>{responses.map(v=><div key={v.email} className="flex justify-between gap-2 py-1"><span className="break-all">{v.email}</span><span>{v.status}</span></div>)}</section>}
-                            <button disabled={calendarBusy} type="submit" className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold text-[10px] uppercase tracking-widest hover:bg-indigo-700 shadow-lg shadow-indigo-100 mt-2">{ct(calendarBusy?"Saving…":editingEvent?"Save changes":"Create event")}</button>
-                            {editingEvent&&<button disabled={calendarBusy} type="button" onClick={handleDeleteEvent} className="w-full rounded-xl border border-red-200 py-3 text-red-700 font-bold text-xs">{ct("Delete event")}</button>}
-                        </form>
-                    </div>
-                 </div>
-             )}
+
+                            </div>
+                        </div>
+                        {calendarError&&<div role="alert" className="mx-5 mb-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{ct(calendarError)}</div>}
+                        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white px-5 py-4 sm:px-7">
+                            {editingEvent&&<button disabled={calendarBusy} type="button" onClick={handleDeleteEvent} className="mr-auto rounded-lg px-3 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50">{ct("Delete event")}</button>}
+                            <button disabled={calendarBusy} type="button" onClick={()=>setShowModal(false)} className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">{ct("Cancel")}</button>
+                            <button disabled={calendarBusy} type="submit" className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">{ct(calendarBusy?"Saving…":editingEvent?"Save changes":"Create event")}</button>
+                        </footer>
+                    </form>
+             </CalendarEventDialog>}
         </div>
     );
 };
