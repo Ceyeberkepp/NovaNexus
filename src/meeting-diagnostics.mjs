@@ -49,7 +49,7 @@ export function summarizeVideoRtpStats(report,isLocal=false) {
  const direction=isLocal?'outbound-rtp':'inbound-rtp';
  let packets=0,bytes=0,frames=0,streams=0;
  report.forEach(stat=>{
-  if(stat.type!==direction || !(['video',undefined].includes(stat.kind) && (stat.kind==='video'||stat.mediaType==='video')))return;
+  if(stat.type!==direction || (stat.kind||stat.mediaType)!=='video')return;
   if(stat.isRemote) return;
   streams++;
   packets+=Math.max(0,Number(isLocal?stat.packetsSent:stat.packetsReceived)||0);
