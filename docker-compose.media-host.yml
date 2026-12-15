@@ -4,6 +4,11 @@
 # and proxies WebSockets/HTTP requests to host-networked LiveKit.
 # Requires Docker Compose v2.24+ for !reset.
 services:
+  app:
+    environment:
+      NEXUS_MONITOR_STUN_HOST: host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
   livekit:
     network_mode: host
     ports: !reset []
