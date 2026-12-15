@@ -19,10 +19,13 @@ export function useCallTones(kind,enabled) {
     else wake.current?.();
    }catch{}
   };
+  // iOS touch activation occurs on touchend/pointerup, not pointerdown.
+  window.addEventListener('touchend',unlock,true);
+  window.addEventListener('pointerup',unlock,true);
   window.addEventListener('pointerdown',unlock,true);
   window.addEventListener('click',unlock,true);
   window.addEventListener('keydown',unlock,true);
-  return()=>{disposed=true;window.removeEventListener('pointerdown',unlock,true);window.removeEventListener('click',unlock,true);window.removeEventListener('keydown',unlock,true);context.current?.close().catch(()=>{});context.current=null;};
+  return()=>{disposed=true;window.removeEventListener('touchend',unlock,true);window.removeEventListener('pointerup',unlock,true);window.removeEventListener('pointerdown',unlock,true);window.removeEventListener('click',unlock,true);window.removeEventListener('keydown',unlock,true);context.current?.close().catch(()=>{});context.current=null;};
  },[]);
  useEffect(()=>{
   if(!enabled||!kind){setBlocked(false);return;}
