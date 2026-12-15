@@ -4,7 +4,7 @@ import {migrateCameraMode} from './media-quality.mjs';
 import {Bell,Monitor,Layout,Cpu,PhoneCall,Edit2,Check,AlertTriangle,Volume2} from 'lucide-react';
 
 const defaults={
- theme:'Onyx',background:'solid',clock24:false,nameDisplay:'username',showPresence:false,timezone:'automatic',
+ theme:'Onyx',background:'solid',clock24:false,nameDisplay:'username',showPresence:true,timezone:'automatic',
  dmCount:40,sort:'recent',groupUnread:false,sendCtrlEnter:false,
  desktopNotifications:false,notificationSound:'none',
  callMicEnabled:true,callCamEnabled:true,callQuality:'auto',callVideoPriority:'balanced',callVideoEnhance:false,callAiEnhance:false,callSingleStream:null,callFrameRate:'auto',callPeerConnectionMode:'auto',callRoomBackground:'#090a0c',callMediaRoute:'auto',
