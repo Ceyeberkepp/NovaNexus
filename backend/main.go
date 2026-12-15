@@ -12,6 +12,7 @@ import (
  "log"
  "net"
  "net/http"
+ "mime"
  "net/url"
  "os"
  "path/filepath"
@@ -169,10 +170,19 @@ func acceptedBrowserOrigin(r *http.Request, secure bool) bool {
  return false
 }
 
+// Only the authenticated attachment upload route accepts multipart bodies.
+func validAPIContentType(method,path,header string) bool {
+ if method=="POST"&&path=="/api/messages/attachment"{
+  kind,params,err:=mime.ParseMediaType(header)
+  return err==nil&&kind=="multipart/form-data"&&params["boundary"]!=""
+ }
+ return strings.Split(header,";")[0]=="application/json"
+}
+
 func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  w.Header().Set("X-Content-Type-Options","nosniff")
  if r.Method!="GET"&&r.Method!="HEAD" {
-  if ct:=strings.Split(r.Header.Get("Content-Type"),";")[0];ct!="application/json"{fail(w,415,"JSON required");return}
+  if !validAPIContentType(r.Method,r.URL.Path,r.Header.Get("Content-Type")){fail(w,415,"Unsupported request content type");return}
   if !acceptedBrowserOrigin(r,s.secure){fail(w,403,"Origin rejected");return}
   if site:=r.Header.Get("Sec-Fetch-Site");site!=""&&site!="same-origin"&&site!="none"{fail(w,403,"Cross-site request rejected");return}
  }
