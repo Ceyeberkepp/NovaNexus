@@ -159,40 +159,40 @@ const AuthScreen = ({ setUser, setView, prefilledRoom, inviteRoom, onGuestJoin }
   };
 
   return (
-    <div className="h-screen w-full bg-[#f0f4f8] flex items-center justify-center p-4 font-sans text-slate-800 bg-gradient-to-br from-sky-200 via-indigo-100 to-purple-200">
+    <div className="relative min-h-[100dvh] w-full bg-[#f0f4f8] flex flex-col items-center justify-center p-3 sm:p-4 font-sans text-slate-800 bg-gradient-to-br from-sky-200 via-indigo-100 to-purple-200">
       {/* Overlay */}
-      <div className="absolute inset-0 bg-white/40 backdrop-blur-3xl"></div>
+      <div className="absolute inset-0 pointer-events-none bg-white/40 backdrop-blur-3xl"></div>
 
-      <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-[400px] overflow-hidden relative z-10 animate-in fade-in zoom-in duration-300">
+      <div className="bg-white rounded-[1.5rem] shadow-2xl w-full max-w-[400px] my-auto shrink-0 overflow-hidden relative z-10 animate-in fade-in zoom-in duration-300">
         
         {/* Branding Header */}
-        <div className="pt-10 pb-6 text-center">
+        <div className="pt-5 pb-3 px-4 text-center">
             {branding.login_logo
-              ? <img src={branding.login_logo} alt={branding.workspace_name||'Nexus Workspace'} className="mx-auto mb-5 block h-24 w-full max-w-[280px] object-contain"/>
-              : <img src="/nexus-workspace-logo.svg" alt="Nexus Workspace by Nova" className="mx-auto mb-5 block h-24 w-full max-w-[280px] object-contain"/>}
+              ? <img src={branding.login_logo} alt={branding.workspace_name||'Nexus Workspace'} className="mx-auto mb-2 block h-16 w-full max-w-[280px] object-contain"/>
+              : <img src="/nexus-workspace-logo.svg" alt="Nexus Workspace by Nova" className="mx-auto mb-2 block h-16 w-full max-w-[280px] object-contain"/>}
             <p className="text-slate-500 text-sm font-medium">{t("Connect, Collaborate, Create.")}</p><div className="flex justify-center mt-3"><LanguageSelect/></div>
         </div>
 
         {/* Tabs */}
         <div className="flex border-b border-slate-100">
-            <button onClick={() => setActiveTab('join')} className={`flex-1 py-4 text-sm font-bold transition-all border-b-2 ${activeTab === 'join' ? 'text-indigo-600 border-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}><T>Join Meeting</T></button>
-            <button onClick={() => setActiveTab('login')} className={`flex-1 py-4 text-sm font-bold transition-all border-b-2 ${activeTab === 'login' ? 'text-indigo-600 border-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}><T>Member Login</T></button>
+            <button onClick={() => setActiveTab('join')} className={`flex-1 py-3 text-sm font-bold transition-all border-b-2 ${activeTab === 'join' ? 'text-indigo-600 border-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}><T>Join Meeting</T></button>
+            <button onClick={() => setActiveTab('login')} className={`flex-1 py-3 text-sm font-bold transition-all border-b-2 ${activeTab === 'login' ? 'text-indigo-600 border-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}><T>Member Login</T></button>
         </div>
 
         {prefilledRoom && <div className="mx-7 mt-4 rounded-xl bg-indigo-50 p-3 text-xs text-indigo-800">{t('Invitation to meeting {id}. No account required.').replace('{id}',prefilledRoom)}</div>}
         {authError && <p role="alert" className="mx-8 mt-4 text-sm text-red-700">{t(authError)}</p>}
               {/* Form Section */}
-        <div className="p-8 pt-8">
-            <form dir={locale==='ar'?'rtl':'ltr'} onSubmit={handleLogin} className="space-y-6">
+        <div className="p-4 sm:p-6">
+            <form dir={locale==='ar'?'rtl':'ltr'} onSubmit={handleLogin} className="space-y-3">
             {activeTab === 'join' ? (
-                <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
+                <div className="space-y-3 animate-in slide-in-from-right-4 duration-300">
                     <div>
                         <div className="text-xs text-slate-500 mb-2">{t(directInvite?'Your invitation is ready. You can change your display name once inside the meeting.':'Enter the meeting ID. You can use a temporary guest name and change it in the meeting.')}</div>
 
                     </div>
                     <div>
                         <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">{t("Meeting ID")}</label>
-                        <input type="text" placeholder="12345678" value={meetingId} className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-sm text-slate-700 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-200 transition-all placeholder:text-slate-300" onChange={e => setMeetingId(e.target.value)} />
+                        <input type="text" placeholder="12345678" value={meetingId} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-sm text-slate-700 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-200 transition-all placeholder:text-slate-300" onChange={e => setMeetingId(e.target.value)} />
                     </div>
                     {!directInvite&&<label className="block text-xs font-bold text-slate-600">{t('Display name (optional)')}
                       <input type="text" maxLength={80} value={guestName} onChange={e=>setGuestName(e.target.value)} placeholder={generatedGuest.current} className="mt-2 w-full rounded-xl border border-slate-200 p-3"/>
@@ -201,20 +201,20 @@ const AuthScreen = ({ setUser, setView, prefilledRoom, inviteRoom, onGuestJoin }
                       <input type="password" autoComplete="off" maxLength={128} required value={guestPassword} onChange={e=>setGuestPassword(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 p-3"/>
                     </label>}
                     {!checkingMeeting&&!guestInfo&&/^[0-9]{8}$/.test(meetingId)&&<button type="button" onClick={()=>setLookupRetry(v=>v+1)} className="text-xs font-semibold text-indigo-700">{t("Check meeting again")}</button>}
-                    <button type="submit" disabled={loading||checkingMeeting||guestInfo?.room!==meetingId} className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition-all text-sm flex items-center justify-center mt-2 disabled:opacity-50">{t(checkingMeeting?'Checking invitation…':loading?'Joining…':'Join as guest')}</button>
+                    <button type="submit" disabled={loading||checkingMeeting||guestInfo?.room!==meetingId} className="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition-all text-sm flex items-center justify-center mt-2 disabled:opacity-50">{t(checkingMeeting?'Checking invitation…':loading?'Joining…':'Join as guest')}</button>
                 </div>
             ) : (
-                <div className="space-y-6 animate-in slide-in-from-left-4 duration-300">
+                <div className="space-y-3 animate-in slide-in-from-left-4 duration-300">
                     <div>
                         <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">{t("Username or Email")}</label>
-                        <input type="text" placeholder="admin or user@email.com" value={email} required className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-sm text-slate-700 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-200 transition-all placeholder:text-slate-300" onChange={e => setEmail(e.target.value)} />
+                        <input type="text" placeholder="admin or user@email.com" value={email} required className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-sm text-slate-700 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-200 transition-all placeholder:text-slate-300" onChange={e => setEmail(e.target.value)} />
                     </div>
                     <div>
                         <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2"><T>Password</T></label>
-                        <input type="password" placeholder="••••••••" value={password} required className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-sm text-slate-700 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-200 transition-all placeholder:text-slate-300" onChange={e => setPassword(e.target.value)} />
+                        <input type="password" placeholder="••••••••" value={password} required className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-sm text-slate-700 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-200 transition-all placeholder:text-slate-300" onChange={e => setPassword(e.target.value)} />
                     </div>
 {mfaPending&&<div className="rounded-xl border border-indigo-100 bg-indigo-50 p-4 space-y-2"><label className="block text-[10px] font-black uppercase tracking-widest text-indigo-800">{t("Authenticator or recovery code")}</label><input aria-label={t('Authenticator code')} type="text" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={30} required value={mfaCode} onChange={e=>setMfaCode(e.target.value.trim())} placeholder={t('6-digit code')} className="w-full rounded-lg border border-indigo-200 p-3 text-sm outline-none focus:border-indigo-600"/><p className="text-xs text-indigo-700">{t("Use the current six-digit code, or one unused recovery code.")}</p></div>}
-<button type="submit" disabled={loading||(mfaPending&&!mfaCode)} className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition-all text-sm flex items-center justify-center mt-2">{loading ? <Loader2 className="animate-spin" size={20}/> : t('Sign In')}</button>
+<button type="submit" disabled={loading||(mfaPending&&!mfaCode)} className="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition-all text-sm flex items-center justify-center mt-2">{loading ? <Loader2 className="animate-spin" size={20}/> : t('Sign In')}</button>
                 </div>
             )}
             </form>
@@ -237,7 +237,7 @@ const SSOLoginEntry=()=>{
       .catch(()=>{if(active)setState({enabled:false,loading:false})});
     return()=>{active=false};
   },[]);
-  return <div className="mt-8 border-t border-slate-100 pt-6">
+  return <div className="mt-4 border-t border-slate-100 pt-3">
     <button type="button" disabled={!state.enabled}
       onClick={()=>{if(state.enabled)window.location.assign('/api/auth/saml/start')}}
       className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white py-3.5 text-sm font-bold text-slate-700 disabled:cursor-not-allowed disabled:text-slate-400">
@@ -1433,11 +1433,11 @@ const Messenger = ({ startMeeting, users, currentUser }) => {
                 </div>
                 
                 {/* Chat Area */}
-                <div className="flex-1 flex flex-col relative" style={{backgroundColor:chatThemes[prefs.theme]||chatThemes.Quartz,backgroundImage:(chatBackgrounds[prefs.background]||chatBackgrounds.solid).backgroundImage,backgroundSize:(chatBackgrounds[prefs.background]||chatBackgrounds.solid).backgroundSize||"auto"}}>
+                <div className="flex-1 min-w-0 min-h-0 flex flex-col relative" style={{backgroundColor:chatThemes[prefs.theme]||chatThemes.Quartz,backgroundImage:(chatBackgrounds[prefs.background]||chatBackgrounds.solid).backgroundImage,backgroundSize:(chatBackgrounds[prefs.background]||chatBackgrounds.solid).backgroundSize||"auto"}}>
                     {selectedChat ? (
                         <>
                              {/* Chat Header */}
-                            <div className="h-16 px-6 border-b border-slate-200/60 flex justify-between items-center bg-white shadow-sm z-10 relative">
+                            <div className="min-h-16 shrink-0 px-2 sm:px-6 border-b border-slate-200/60 flex flex-wrap justify-between items-center bg-white shadow-sm z-10 relative">
                                 <div className="flex items-center gap-4">
                                     <div className="md:hidden"><UserAvatar name={selectedChat.name} src={selectedChat.avatar} className="w-8 h-8 text-[10px]"/></div>
                                     <div>
@@ -1498,10 +1498,10 @@ const Messenger = ({ startMeeting, users, currentUser }) => {
                             
                             <div className="flex-1 flex overflow-hidden">
                                 {/* Messages */}
-                                <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                                <div className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-6 space-y-4">
                                     {messages[selectedChat.id]?.map((msg, idx) => (
                                         <div key={idx} className={`flex ${msg.sender === 'me' ? 'justify-end' : 'justify-start'}`}>
-                                            <div className={`max-w-[70%] p-4 rounded-2xl text-[12px] font-medium leading-relaxed shadow-sm ${msg.sender === 'me' ? 'bg-indigo-600 text-white rounded-br-none' : 'bg-white border border-slate-100 text-slate-700 rounded-bl-none'}`}>
+                                            <div className={`max-w-[85%] sm:max-w-[70%] break-words p-3 sm:p-4 rounded-2xl text-[12px] font-medium leading-relaxed shadow-sm ${msg.sender === 'me' ? 'bg-indigo-600 text-white rounded-br-none' : 'bg-white border border-slate-100 text-slate-700 rounded-bl-none'}`}>
                                                 {msg.sender !== 'me' && selectedChat.members && <div className="text-[10px] font-bold text-indigo-600 mb-1">{msg.sender}</div>}
                                                 {msg.attachment
                                                   ? <div className="space-y-2">
@@ -1525,14 +1525,14 @@ const Messenger = ({ startMeeting, users, currentUser }) => {
                             
                             <div className="p-4 bg-white border-t border-slate-200/60">
                                 {uploadingAttachment&&<p role="status" className="mb-2 text-xs text-indigo-700">Uploading attachment…</p>}
-                                <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex gap-3 max-w-4xl mx-auto w-full">
-                                    <div className="flex-1 bg-slate-50 border border-slate-200 rounded-xl flex items-center px-2 focus-within:ring-2 focus-within:ring-indigo-50 focus-within:border-indigo-200 transition-all">
-                                        <input className="flex-1 px-3 py-3.5 bg-transparent border-none outline-none text-xs font-medium text-slate-700 placeholder:text-slate-400" placeholder="Type a message..." value={inputText} onChange={(e) => setInputText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&prefs.sendCtrlEnter){e.preventDefault();if(e.ctrlKey)sendMessage();}}}/>
+                                <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex gap-1 sm:gap-3 max-w-4xl mx-auto w-full">
+                                    <div className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl flex items-center px-1 sm:px-2 focus-within:ring-2 focus-within:ring-indigo-50 focus-within:border-indigo-200 transition-all">
+                                        <input className="flex-1 min-w-0 px-2 sm:px-3 py-3.5 bg-transparent border-none outline-none text-xs font-medium text-slate-700 placeholder:text-slate-400" placeholder="Type a message..." value={inputText} onChange={(e) => setInputText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&prefs.sendCtrlEnter){e.preventDefault();if(e.ctrlKey)sendMessage();}}}/>
                                         <input ref={attachmentInputRef} type="file" className="hidden" aria-label="Choose file or photo to send" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void uploadAttachment(file);}}/>
                                         <button type="button" disabled={uploadingAttachment} title="Attach photo or file" aria-label="Attach photo or file" onClick={()=>attachmentInputRef.current?.click()} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-40"><ImageIcon size={18}/></button>
                                         <button type="button" disabled={uploadingAttachment} title="Attach document" aria-label="Attach document" onClick={()=>attachmentInputRef.current?.click()} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-40"><UploadCloud size={18}/></button>
                                     </div>
-                                    <button type="submit" className="bg-indigo-600 w-12 h-12 flex items-center justify-center rounded-xl text-white shadow-lg shadow-indigo-100 hover:scale-105 active:scale-95 transition-all"><Send size={18}/></button>
+                                    <button type="submit" className="bg-indigo-600 shrink-0 w-10 sm:w-12 h-12 flex items-center justify-center rounded-xl text-white shadow-lg shadow-indigo-100 hover:scale-105 active:scale-95 transition-all"><Send size={18}/></button>
                                 </form>
                             </div>
                         </>
@@ -2132,7 +2132,7 @@ function App() {
 
   return (
     // ... existing layout code ...
-        <div className="h-screen w-full bg-[#f9fafb] flex font-sans text-slate-800 overflow-hidden selection:bg-indigo-100 selection:text-indigo-800 flex-col md:flex-row">
+        <div className="h-[100dvh] w-full bg-[#f9fafb] flex font-sans text-slate-800 overflow-hidden selection:bg-indigo-100 selection:text-indigo-800 flex-col md:flex-row">
             <CallNotifications user={user} onJoin={startMeeting} />
             {/* Profile Modal */}
           {showProfile && (
