@@ -1,0 +1,14 @@
+{
+  "name": "Nexus Workspace by Nova",
+  "short_name": "Nexus",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "/nexus-workspace-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
