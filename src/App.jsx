@@ -1265,14 +1265,15 @@ const Messenger = ({ startMeeting, users, currentUser }) => {
     const uploadAttachment=async file=>{
       if(!file||!selectedChat)return;
       if(selectedChat.members){setChatError('Group attachments are not enabled yet');return;}
-      if(file.size>10*1024*1024){setChatError('Files must be 10 MB or smaller');return;}
+      if(file.size===0||file.size>10*1024*1024){setChatError('Select a nonempty file up to 10 MB');return;}
       setChatError('');setUploadingAttachment(true);
       try{
         const form=new FormData();form.append('file',file,file.name);
         const res=await fetch('/api/messages/attachment?peer='+encodeURIComponent(selectedChat.id),{method:'POST',credentials:'same-origin',body:form});
         const payload=await res.json().catch(()=>({}));
-        if(!res.ok)throw new Error(payload.error||'Upload failed');
+        if(!res.ok)throw new Error(payload.error||`Upload failed (HTTP ${res.status})`);
         const m=payload.message;
+        if(!m?.id||!m?.attachment)throw new Error('The server did not confirm the attachment');
         setMessages(previous=>({...previous,[selectedChat.id]:[...(previous[selectedChat.id]||[]),{
           id:m.id,text:m.text,sender:'me',attachment:m.attachment,timestamp:m.created_at,time:formatMessageTime(m.created_at)
         }]}));
@@ -1523,10 +1524,11 @@ const Messenger = ({ startMeeting, users, currentUser }) => {
                             </div>
                             
                             <div className="p-4 bg-white border-t border-slate-200/60">
+                                {uploadingAttachment&&<p role="status" className="mb-2 text-xs text-indigo-700">Uploading attachment…</p>}
                                 <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex gap-1 sm:gap-3 max-w-4xl mx-auto w-full">
                                     <div className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl flex items-center px-1 sm:px-2 focus-within:ring-2 focus-within:ring-indigo-50 focus-within:border-indigo-200 transition-all">
                                         <input className="flex-1 min-w-0 px-2 sm:px-3 py-3.5 bg-transparent border-none outline-none text-xs font-medium text-slate-700 placeholder:text-slate-400" placeholder="Type a message..." value={inputText} onChange={(e) => setInputText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&prefs.sendCtrlEnter){e.preventDefault();if(e.ctrlKey)sendMessage();}}}/>
-                                        <input ref={attachmentInputRef} type="file" className="hidden" aria-label="Choose file or photo to send" onChange={e=>uploadAttachment(e.target.files?.[0])}/>
+                                        <input ref={attachmentInputRef} type="file" className="hidden" aria-label="Choose file or photo to send" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void uploadAttachment(file);}}/>
                                         <button type="button" disabled={uploadingAttachment} title="Attach photo or file" aria-label="Attach photo or file" onClick={()=>attachmentInputRef.current?.click()} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-40"><ImageIcon size={18}/></button>
                                         <button type="button" disabled={uploadingAttachment} title="Attach document" aria-label="Attach document" onClick={()=>attachmentInputRef.current?.click()} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-40"><UploadCloud size={18}/></button>
                                     </div>
