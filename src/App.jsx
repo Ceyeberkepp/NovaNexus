@@ -4,6 +4,7 @@ import {calendarWeekdays} from './calendar-locales.mjs';
 import {T,LanguageSelect,useLocale} from './LocaleProvider';
 import PersonalMeeting from './PersonalMeeting';
 import DesktopOverview from './DesktopOverview';
+import MobileOverview from './MobileOverview';
 import React, { useState, useEffect, useRef } from 'react';
 import MeetingRoom from './MeetingRoom';
 import {liveKitSignalingOrigin} from './meeting-origin.mjs';
@@ -2041,6 +2042,7 @@ function App() {
   const [view, setView] = useState('auth'); 
   const [mobileChatThread,setMobileChatThread]=useState(false);
   const [currentTab, setCurrentTab] = useState('dashboard');
+  const [mobileMore,setMobileMore]=useState(false);
   const [adminInitialTab,setAdminInitialTab] = useState('users');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [meetingRoom, setMeetingRoom] = useState(()=>/^\/[0-9]{8}\/?$/.test(window.location.pathname)?window.location.pathname.replaceAll('/',''):'');
@@ -2230,13 +2232,14 @@ function App() {
           {/* Main Content */}
           <main className={`flex-1 min-h-0 flex flex-col relative bg-white overflow-hidden h-full ${currentTab==='chats'&&mobileChatThread?'pb-0':'pb-20'} md:pb-0`}>
             <header className={`${currentTab==='chats'?'hidden md:flex':'flex'} h-16 items-center justify-between px-6 z-20 border-b border-slate-50 bg-white/80 backdrop-blur-sm sticky top-0 shrink-0`}>
-                <div className="md:hidden text-slate-800 font-black tracking-tighter text-lg uppercase flex items-center gap-2">
+                {currentTab==='dashboard'&&<div className="md:hidden flex min-w-0 items-center gap-3"><button aria-label="Open navigation" onClick={()=>setMobileMore(v=>!v)} className="p-2"><Menu size={24}/></button><img src={visibleSiteLogo||siteLogo||'/nexus-workspace-logo.svg'} alt={workspaceName} className="h-11 max-w-[140px] object-contain"/></div>}
+                <div className={`${currentTab==='dashboard'?'hidden':'flex'} md:hidden text-slate-800 font-black tracking-tighter text-lg uppercase items-center gap-2`}>
                     <div className="bg-gradient-to-br from-indigo-600 to-violet-600 p-2 rounded-xl text-white shadow-md"><Command size={16} /></div>
                     Nexus
                 </div>
                 <div className="hidden md:block text-[10px] font-bold text-slate-400 uppercase tracking-widest">{new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div>
                 <div className="flex items-center gap-3 sm:gap-6">
-                    <PresenceSelect status={presence[String(user?.id)]||'offline'} onChange={setStatus}/>
+                    <span className={currentTab==='dashboard'?'hidden md:inline-flex':'inline-flex'}><PresenceSelect status={presence[String(user?.id)]||'offline'} onChange={setStatus}/></span>
                     <button type="button" aria-label="Open my profile" onClick={() => setShowProfile(true)} className="flex items-center gap-3 bg-white pl-1.5 pr-4 py-1.5 rounded-full border border-slate-100 shadow-sm hover:shadow-md transition-all cursor-pointer group">
                         <span className="relative"><UserAvatar name={user?.name} src={user?.avatar} className="w-7 h-7"/><PresenceBadge status={presence[String(user?.id)]||'offline'} size="xs" className="absolute -bottom-1 -right-1"/></span>
                         <span className="text-[10px] font-black uppercase text-slate-700 group-hover:text-indigo-600 transition-colors hidden sm:block">{user?.name}</span>
@@ -2247,107 +2250,7 @@ function App() {
             <div className={`flex-1 ${currentTab === 'chats' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
                 {currentTab === 'dashboard' && (
                     <><div className="hidden md:block"><DesktopOverview startMeeting={startMeeting} meetingRoom={meetingRoom} setMeetingRoom={setMeetingRoom} user={user} users={usersWithPresence} setCurrentTab={setCurrentTab} Avatar={UserAvatar}/></div>
-                    <div className="md:hidden p-6 md:p-12 max-w-5xl mx-auto space-y-10">
-                        <div className="space-y-10">
-                        <header>
-                            <h1 className="text-3xl font-black text-slate-800 tracking-tight leading-tight mb-2">{dashboardT('Welcome back,')} <span className="text-indigo-600">{user?.name?.split(' ')[0]}.</span></h1>
-                            <p className="text-slate-400 text-[10px] font-bold uppercase tracking-[0.3em] flex items-center gap-2"><span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span> {dashboardT('Authenticated workspace')}</p>
-                        </header>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div className="bg-indigo-600 p-8 rounded-[2.5rem] text-white cursor-pointer shadow-xl shadow-indigo-200 transition-all hover:scale-[1.02] flex flex-col justify-between h-64 group relative overflow-hidden" onClick={() => startMeeting('unavailable')}>
-                                <div className="absolute top-0 right-0 p-8 opacity-10 group-hover:opacity-20 transition-opacity"><Video size={140}/></div>
-                                <div className="relative z-10"><div className="bg-white/20 w-12 h-12 rounded-xl flex items-center justify-center group-hover:rotate-90 transition-all duration-500 shadow-inner backdrop-blur-md mb-4"><Plus size={24} strokeWidth={3}/></div><h3 className="font-black text-2xl tracking-tighter">{dashboardT("Start Video Meeting")}</h3><p className="text-indigo-100 mt-2 text-[10px] uppercase font-bold tracking-widest opacity-80">{dashboardT("Audio • Video • Screen sharing • Up to 1000 participants")}</p></div>
-                            </div>
-                            <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200 shadow-sm flex flex-col justify-center h-64 relative overflow-hidden">
-                                <div className="relative z-10"><h3 className="font-black mb-6 text-slate-800 text-[10px] uppercase tracking-[0.3em] flex items-center gap-2"><LinkIcon size={14}/> {dashboardT('Join Session')}</h3><div className="flex flex-col sm:flex-row gap-3"><input placeholder={dashboardT("8-digit meeting number")} value={meetingRoom} onChange={e=>setMeetingRoom(e.target.value)} className="flex-1 px-6 py-4 bg-slate-50 border-none rounded-[1.5rem] text-xs outline-none shadow-inner focus:ring-4 focus:ring-indigo-50 transition-all font-bold" /><button onClick={() => startMeeting(meetingRoom)} disabled={!/^[0-9]{8}$/.test(meetingRoom)} className="bg-slate-900 text-white px-8 py-4 rounded-[1.5rem] font-black text-[10px] uppercase tracking-widest shadow-xl hover:bg-black hover:scale-105 transition-all disabled:opacity-50">{dashboardT("Connect")}</button></div></div>
-                            </div>
-                        </div>
-
-                        <PersonalMeeting startMeeting={startMeeting}/>
-                        {/* Recent Activity Section */}
-                        <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-sm overflow-hidden">
-                            <div className="p-8 border-b border-slate-50">
-                                <h3 className="font-bold text-slate-800 text-sm">{dashboardT("Recent Activity")}</h3><p className="text-xs text-slate-500 mt-2">{dashboardT("Activity reporting is not yet connected.")}</p>
-                            </div>
-                            <div className="p-2">
-                                <table className="w-full text-left">
-                                    <tbody className="divide-y divide-slate-50">
-                                        {[].map(activity => (
-                                            <tr key={activity.id} className="hover:bg-slate-50/50 transition-colors">
-                                                <td className="px-8 py-5">
-                                                    <div className="flex items-center gap-4">
-                                                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${activity.color}`}>
-                                                            {activity.icon}
-                                                        </div>
-                                                        <div>
-                                                            <div className="font-bold text-slate-700 text-xs">{activity.title}</div>
-                                                            <div className="text-[9px] text-slate-400 font-medium flex items-center gap-2">
-                                                                <span className="capitalize">{activity.type}</span> • {activity.time}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </td>
-                                                <td className="px-6 py-5 text-right">
-                                                    <div className="flex items-center justify-end gap-2">
-                                                        <span className="hidden sm:inline text-[9px] font-bold text-slate-400">{activity.user}</span>
-                                                        <UserAvatar name={activity.user} className="w-6 h-6 text-[8px]"/>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-
-                        {/* Team Directory Section - Box Layout */}
-                        <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-sm overflow-hidden">
-                            <div className="p-8 border-b border-slate-50 flex justify-between items-center">
-                                <h3 className="font-bold text-slate-800 text-sm">{dashboardT("Active Team Members")}</h3>
-                                <button disabled={user?.role!=='Admin'} title={dashboardT(user?.role==='Admin'?'Open Admin Users to create a member':'Administrator access required')} onClick={()=>setCurrentTab('admin')} className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-4 py-2 rounded-xl hover:bg-indigo-100 transition-colors flex items-center gap-2 disabled:opacity-40">
-                                    <UserPlus size={12}/> {dashboardT('Add Member')}
-                                </button>
-                            </div>
-                            <div className="p-2">
-                                <table className="w-full text-left">
-                                    <thead className="bg-slate-50/50 text-slate-400 font-bold uppercase text-[9px] tracking-widest">
-                                        <tr>
-                                            <th className="px-8 py-4 rounded-l-xl">{dashboardT("Identity")}</th>
-                                            <th className="px-6 py-4 hidden sm:table-cell">Role</th>
-                                            <th className="px-6 py-4 text-right rounded-r-xl">{dashboardT("Status")}</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-50">
-                                        {usersWithPresence.slice(0, 5).map(u => (
-                                            <tr key={u.id} className="hover:bg-slate-50/50 transition-colors group">
-                                                <td className="px-8 py-5">
-                                                    <div className="flex items-center gap-4">
-                                                        <UserAvatar name={u.name} src={u.avatar} className="w-10 h-10 text-[10px] shadow-sm"/>
-                                                        <div>
-                                                            <div className="font-bold text-slate-700 text-xs">{u.name}</div>
-                                                            <div className="text-[9px] text-slate-400 font-medium">{u.email}</div>
-                                                        </div>
-                                                    </div>
-                                                </td>
-                                                <td className="px-6 py-5 hidden sm:table-cell">
-                                                    <span className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-500 text-[9px] font-bold uppercase tracking-wider">{u.role}</span>
-                                                </td>
-                                                <td className="px-6 py-5 text-right">
-                                                    <div className="flex items-center justify-end gap-3">
-                                                        <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-slate-500"><PresenceBadge status={u.status||'offline'} size="xs"/>{dashboardT(u.status||'offline')}</span>
-                                                        <button aria-label={dashboardT('Call {name}').replace('{name}',()=>u.name||'')} onClick={()=>window.dispatchEvent(new CustomEvent('novanexus:call',{detail:{recipientId:u.id,name:u.name,audioOnly:true}}))} className="p-2 text-slate-300 hover:text-indigo-600 hover:bg-white rounded-lg transition-all opacity-0 group-hover:opacity-100">
-                                                            <Phone size={14}/>
-                                                        </button>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                        </div>
-                    </div>
+                    <div className="md:hidden"><MobileOverview user={user} users={usersWithPresence} startMeeting={startMeeting} meetingRoom={meetingRoom} setMeetingRoom={setMeetingRoom} setCurrentTab={setCurrentTab} Avatar={UserAvatar}/></div>
                     </>
                 )}
                 {currentTab === 'chats' && <Messenger startMeeting={startMeeting} users={usersWithPresence} currentUser={user} onThreadChange={setMobileChatThread} />}
@@ -2359,8 +2262,10 @@ function App() {
             </div>
           </main>
           
+          {mobileMore&&currentTab==='dashboard'&&<div className="md:hidden fixed inset-0 z-[70] bg-black/30 flex items-end" onClick={()=>setMobileMore(false)}><section role="dialog" aria-modal="true" aria-label="More navigation" onClick={e=>e.stopPropagation()} className="w-full rounded-t-3xl bg-white p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]"><div className="flex items-center justify-between mb-3"><h2 className="text-lg font-bold">More</h2><button aria-label="Close menu" onClick={()=>setMobileMore(false)}><X size={22}/></button></div>{[['schedule','Meetings'],['ai','AI Assistant'],['security','Account Security'],...(user?.role==='Admin'?[['admin','Admin']]:[])].map(([tab,label])=><button key={tab} className="block w-full border-b py-3 text-left" onClick={()=>{setMobileMore(false);setCurrentTab(tab)}}>{label}</button>)}<div className="py-3"><PresenceSelect status={presence[String(user?.id)]||'offline'} onChange={setStatus}/></div><button className="py-3 text-red-600" onClick={handleLogout}>Sign out</button></section></div>}
+          {currentTab==='dashboard'&&<nav aria-label="Dashboard navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 gap-1 rounded-t-2xl border border-slate-200 bg-white p-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg">{[[LayoutGrid,'Dashboard','dashboard'],[Video,'Meetings','schedule'],[MessageCircle,'Chat','chats'],[Phone,'Calls','calls'],[MoreVertical,'More','more']].map(([Icon,label,tab])=><button key={tab} onClick={()=>tab==='more'?setMobileMore(true):setCurrentTab(tab)} className={`flex min-w-0 flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-semibold ${tab==='dashboard'?'bg-indigo-100 text-indigo-700':'text-slate-600'}`}><Icon size={23}/>{label}</button>)}</nav>}
           {/* Mobile Navigation Bar */}
-          <div className={`${currentTab==='chats'&&mobileChatThread?'hidden':'flex'} md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-4 pb-6 justify-around items-center z-50 shadow-[0_-5px_20px_-5px_rgba(0,0,0,0.1)]`}>
+          <div className={`${currentTab==='dashboard'||(currentTab==='chats'&&mobileChatThread)?'hidden':'flex'} md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-4 pb-6 justify-around items-center z-50 shadow-[0_-5px_20px_-5px_rgba(0,0,0,0.1)]`}>
               <button onClick={() => setCurrentTab('dashboard')} className={`flex flex-col items-center gap-1 ${currentTab === 'dashboard' ? 'text-indigo-600' : 'text-slate-400'}`}>
                   <LayoutGrid size={24} />
                   <span className="text-[10px] font-bold"><T>Home</T></span>
