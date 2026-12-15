@@ -54,8 +54,13 @@ func (s *Server) messageAttachmentAPI(w http.ResponseWriter,r *http.Request) {
  if err=s.db.QueryRow(r.Context(),"SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND active=TRUE)",peer).Scan(&active);err!=nil||!active {
   fail(w,404,"Recipient not found");return
  }
- r.Body=http.MaxBytesReader(w,r.Body,maxMessageAttachmentBytes+1<<20)
+ // Allow a bounded upload window for mobile clients without changing other endpoints.
+ controller:=http.NewResponseController(w)
+ if err:=controller.SetReadDeadline(time.Now().Add(2*time.Minute));err!=nil&&err!=http.ErrNotSupported{fail(w,503,"Upload unavailable");return}
+ if err:=controller.SetWriteDeadline(time.Now().Add(2*time.Minute+15*time.Second));err!=nil&&err!=http.ErrNotSupported{fail(w,503,"Upload unavailable");return}
+ r.Body=http.MaxBytesReader(w,r.Body,maxMessageAttachmentBytes+(1<<20))
  if err=r.ParseMultipartForm(1<<20);err!=nil{fail(w,413,"File must be no larger than 10 MB");return}
+ if r.MultipartForm!=nil{defer r.MultipartForm.RemoveAll()}
  file,header,err:=r.FormFile("file")
  if err!=nil{fail(w,400,"Select a file to send");return}
  defer file.Close()
