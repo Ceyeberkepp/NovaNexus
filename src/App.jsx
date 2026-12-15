@@ -1166,11 +1166,35 @@ const VideoRoom = ({ roomId, user, onEnd }) => {
 };
 
 // --- ADMIN CONTROL ---
-const Messenger = ({ startMeeting, users, currentUser }) => {
+const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
     // ... existing Messenger code ...
     // Note: Re-pasting the Messenger component to ensure it's not lost if user copies this block
     const [selectedChat, setSelectedChat] = useState(null);
+    const [mobileQuery,setMobileQuery]=useState('');
+    const [mobileFilter,setMobileFilter]=useState('all');
+    const [threadQuery,setThreadQuery]=useState('');
+    const messageScroll=useRef(null);
+    const followLatest=useRef(true);
+    const forcePeer=useRef(null);
+    const [newMessages,setNewMessages]=useState(false);
+    const peerId=selectedChat?.id;
+    useEffect(()=>{onThreadChange?.(Boolean(peerId));return ()=>onThreadChange?.(false)},[peerId,onThreadChange]);
+    useEffect(()=>{followLatest.current=true;setNewMessages(false);setThreadQuery('');setShowSearch(false);setShowChatMenu(false);setShowPeopleMenu(false)},[peerId]);
+    const scrollLatest=()=>{const el=messageScroll.current;if(el)el.scrollTop=el.scrollHeight;followLatest.current=true;setNewMessages(false)};
+
     const [messages, setMessages] = useState({});
+    const lastMessageId=messages[peerId]?.at(-1)?.id;
+    useEffect(()=>{
+      if(!peerId)return;
+      if(followLatest.current||forcePeer.current===peerId){scrollLatest();forcePeer.current=null}
+      else setNewMessages(true);
+    },[peerId,lastMessageId]);
+    useEffect(()=>{
+      const viewport=window.visualViewport;
+      const resize=()=>{if(followLatest.current)scrollLatest()};
+      viewport?.addEventListener('resize',resize);
+      return ()=>viewport?.removeEventListener('resize',resize);
+    },[]);
     const [chatError, setChatError] = useState("");
     const attachmentInputRef=useRef(null);
     const [uploadingAttachment,setUploadingAttachment]=useState(false);
@@ -1255,6 +1279,7 @@ const Messenger = ({ startMeeting, users, currentUser }) => {
       setChatError("");
       try {
         const result=await postMessage(Number(selectedChat.id),inputText.trim());
+        forcePeer.current=selectedChat.id;
         setMessages(previous=>({...previous,[selectedChat.id]:[...(previous[selectedChat.id]||[]),{id:result.message.id,text:result.message.text,sender:"me",timestamp:result.message.created_at,time:formatMessageTime(result.message.created_at)}]}));
         lastSeenRef.current[Number(selectedChat.id)]=Math.max(lastSeenRef.current[Number(selectedChat.id)]||0,Number(result.message.id));
         setRecentMap(p=>({...p,[Number(selectedChat.id)]:Date.now()}));
@@ -1274,6 +1299,7 @@ const Messenger = ({ startMeeting, users, currentUser }) => {
         if(!res.ok)throw new Error(payload.error||`Upload failed (HTTP ${res.status})`);
         const m=payload.message;
         if(!m?.id||!m?.attachment)throw new Error('The server did not confirm the attachment');
+        forcePeer.current=selectedChat.id;
         setMessages(previous=>({...previous,[selectedChat.id]:[...(previous[selectedChat.id]||[]),{
           id:m.id,text:m.text,sender:'me',attachment:m.attachment,timestamp:m.created_at,time:formatMessageTime(m.created_at)
         }]}));
@@ -1307,6 +1333,11 @@ const Messenger = ({ startMeeting, users, currentUser }) => {
     const teamsList = groups.filter(g => g.type === 'Team');
     const groupsList = groups.filter(g => g.type === 'Group');
 
+    const mobileUsers=users.filter(u=>u.active!==false&&Number(u.id)!==Number(currentUser?.id))
+      .filter(u=>mobileFilter!=='favorites'||favorites.includes(u.id))
+      .filter(u=>mobileFilter!=='recent'||recentMap[u.id])
+      .filter(u=>[u.name,u.email].some(v=>String(v||'').toLowerCase().includes(mobileQuery.trim().toLowerCase())))
+      .sort((a,b)=>(recentMap[b.id]||0)-(recentMap[a.id]||0)||String(a.name).localeCompare(String(b.name)));
     const renderSidebarItem = (item, isUser = true) => (
         <div key={item.id} className={`p-2 md:p-3 rounded-xl cursor-pointer flex items-center justify-center md:justify-start transition-all ${selectedChat?.id === item.id ? 'bg-indigo-50 text-indigo-600 shadow-sm' : 'hover:bg-slate-50'}`} onClick={() => setSelectedChat(item)}>
             <div className="relative shrink-0">
@@ -1367,7 +1398,24 @@ const Messenger = ({ startMeeting, users, currentUser }) => {
 
             <div className="flex-1 flex min-h-0 overflow-hidden">
                 {/* Sidebar */}
-                <div className="w-20 md:w-80 border-r border-slate-100 bg-white overflow-y-auto flex flex-col z-20">
+                <div className={`${selectedChat?'hidden':'flex'} md:flex w-full md:w-80 border-r border-slate-100 bg-white overflow-y-auto flex-col z-20`}>
+                    <div className="md:hidden px-4 pt-4 pb-2 sticky top-0 bg-white z-10">
+                        <div className="flex items-center justify-between mb-4"><h1 className="text-2xl font-bold">Chat</h1><button type="button" aria-label="Chat settings" onClick={()=>setShowChatSettings(true)} className="p-3 text-indigo-600"><Settings size={22}/></button></div>
+                        <label className="flex items-center gap-2 rounded-xl bg-slate-100 px-3 py-2"><Search size={18}/><input aria-label="Search conversations" value={mobileQuery} onChange={e=>setMobileQuery(e.target.value)} placeholder="Search chats" className="min-w-0 flex-1 bg-transparent outline-none text-base"/></label>
+                        <div className="flex gap-2 py-3">{['all','recent','favorites'].map(f=><button key={f} type="button" aria-pressed={mobileFilter===f} onClick={()=>setMobileFilter(f)} className={`rounded-full px-3 py-2 text-sm capitalize ${mobileFilter===f?'bg-indigo-600 text-white':'bg-slate-100 text-slate-700'}`}>{f}</button>)}</div>
+                    </div>
+                    <div className="md:hidden px-3 pb-4">
+                        {mobileUsers.map(u=>{const last=messages[u.id]?.at(-1);return <div key={u.id} className="flex items-center border-b border-slate-100">
+                            <button type="button" onClick={()=>setSelectedChat(u)} className="min-w-0 flex-1 flex items-center gap-3 py-3 text-left">
+                                <span className="relative shrink-0"><UserAvatar name={u.name} src={u.avatar} className="w-12 h-12"/>{prefs.showPresence&&<PresenceBadge status={u.status||'offline'} className="absolute bottom-0 right-0"/>}</span>
+                                <span className="min-w-0 flex-1"><span className="block font-semibold truncate">{u.name}</span><span className="block text-sm text-slate-500 truncate">{last?.attachment?.name||last?.text||u.status||'offline'}</span></span>
+                                {recentMap[u.id]&&<span className="text-xs text-slate-500 shrink-0">{new Date(recentMap[u.id]).toLocaleDateString()}</span>}
+                            </button>
+                            <button type="button" aria-label={favorites.includes(u.id)?'Remove favorite':'Add favorite'} aria-pressed={favorites.includes(u.id)} onClick={()=>setFavorites(v=>v.includes(u.id)?v.filter(id=>id!==u.id):[...v,u.id])} className={`p-3 ${favorites.includes(u.id)?'text-indigo-600':'text-slate-400'}`}><Star size={18} fill={favorites.includes(u.id)?'currentColor':'none'}/></button>
+                        </div>})}
+                        {!mobileUsers.length&&<p className="p-4 text-sm text-slate-500">No matching conversations.</p>}
+                    </div>
+                    <div className="hidden md:block">
                     <div className="p-5 border-b border-slate-50 flex items-center justify-between sticky top-0 bg-white/95 backdrop-blur-sm z-10">
                         <h1 className="text-lg font-black text-slate-800 tracking-tight flex items-center gap-2">
                             Chats 
@@ -1430,16 +1478,18 @@ const Messenger = ({ startMeeting, users, currentUser }) => {
                             {teamsList.map(g => renderSidebarItem(g, false))}
                         </div>
                     )}
+                    </div>
                 </div>
                 
                 {/* Chat Area */}
-                <div className="flex-1 min-w-0 min-h-0 flex flex-col relative" style={{backgroundColor:chatThemes[prefs.theme]||chatThemes.Quartz,backgroundImage:(chatBackgrounds[prefs.background]||chatBackgrounds.solid).backgroundImage,backgroundSize:(chatBackgrounds[prefs.background]||chatBackgrounds.solid).backgroundSize||"auto"}}>
+                <div className={`${selectedChat?'flex':'hidden'} md:flex flex-1 min-w-0 min-h-0 flex-col relative`} style={{backgroundColor:chatThemes[prefs.theme]||chatThemes.Quartz,backgroundImage:(chatBackgrounds[prefs.background]||chatBackgrounds.solid).backgroundImage,backgroundSize:(chatBackgrounds[prefs.background]||chatBackgrounds.solid).backgroundSize||"auto"}}>
                     {selectedChat ? (
                         <>
                              {/* Chat Header */}
                             <div className="min-h-16 shrink-0 px-2 sm:px-6 border-b border-slate-200/60 flex flex-wrap justify-between items-center bg-white shadow-sm z-10 relative">
-                                <div className="flex items-center gap-4">
-                                    <div className="md:hidden"><UserAvatar name={selectedChat.name} src={selectedChat.avatar} className="w-8 h-8 text-[10px]"/></div>
+                                <div className="flex items-center gap-2 md:gap-4 min-w-0">
+                                    <button type="button" aria-label="Back to chats" onClick={()=>setSelectedChat(null)} className="md:hidden p-2 text-indigo-600 shrink-0"><ArrowRight size={22} className="rotate-180"/></button>
+                                    <div className="md:hidden shrink-0"><UserAvatar name={selectedChat.name} src={selectedChat.avatar} className="w-8 h-8 text-[10px]"/></div>
                                     <div>
                                         <span className="font-black text-slate-800 text-sm block">{selectedChat.name}</span>
                                         <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1">
@@ -1498,9 +1548,9 @@ const Messenger = ({ startMeeting, users, currentUser }) => {
                             
                             <div className="flex-1 flex overflow-hidden">
                                 {/* Messages */}
-                                <div className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-6 space-y-4">
-                                    {messages[selectedChat.id]?.map((msg, idx) => (
-                                        <div key={idx} className={`flex ${msg.sender === 'me' ? 'justify-end' : 'justify-start'}`}>
+                                <div ref={messageScroll} onScroll={e=>{const el=e.currentTarget;followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;if(followLatest.current)setNewMessages(false)}} className="flex-1 min-w-0 overflow-y-auto overscroll-contain p-3 sm:p-6 space-y-4">
+                                    {messages[selectedChat.id]?.filter(msg=>!threadQuery||String(msg.text||msg.attachment?.name||'').toLowerCase().includes(threadQuery.toLowerCase())).map((msg, idx) => (
+                                        <div key={msg.id||idx} className={`flex ${msg.sender === 'me' ? 'justify-end' : 'justify-start'}`}>
                                             <div className={`max-w-[85%] sm:max-w-[70%] break-words p-3 sm:p-4 rounded-2xl text-[12px] font-medium leading-relaxed shadow-sm ${msg.sender === 'me' ? 'bg-indigo-600 text-white rounded-br-none' : 'bg-white border border-slate-100 text-slate-700 rounded-bl-none'}`}>
                                                 {msg.sender !== 'me' && selectedChat.members && <div className="text-[10px] font-bold text-indigo-600 mb-1">{msg.sender}</div>}
                                                 {msg.attachment
@@ -1516,18 +1566,19 @@ const Messenger = ({ startMeeting, users, currentUser }) => {
                                 </div>
                                 {/* Search Sidebar */}
                                 {showSearch && (
-                                    <div className="w-80 bg-white border-l border-slate-100 flex flex-col animate-in slide-in-from-right duration-200">
-                                        <div className="h-16 px-4 border-b border-slate-100 flex items-center justify-between"><span className="text-xs font-bold text-slate-800">Find</span><button onClick={() => setShowSearch(false)}><X size={16} className="text-slate-400"/></button></div>
-                                        <div className="p-4"><input className="w-full bg-slate-50 border border-slate-200 rounded-md py-2 px-3 text-xs" placeholder="Search..." /></div>
+                                    <div className="absolute inset-0 z-20 md:static md:w-80 bg-white border-l border-slate-100 flex flex-col animate-in slide-in-from-right duration-200">
+                                        <div className="h-16 px-4 border-b border-slate-100 flex items-center justify-between"><span className="text-xs font-bold text-slate-800">Find</span><button onClick={() => {setShowSearch(false);setThreadQuery('')}}><X size={16} className="text-slate-400"/></button></div>
+                                        <div className="p-4"><input className="w-full bg-slate-50 border border-slate-200 rounded-md py-2 px-3 text-base md:text-xs" placeholder="Search..." value={threadQuery} onChange={e=>setThreadQuery(e.target.value)} /></div>
                                     </div>
                                 )}
                             </div>
                             
-                            <div className="p-4 bg-white border-t border-slate-200/60">
+                            {newMessages&&<button type="button" onClick={scrollLatest} className="self-center bg-indigo-600 text-white rounded-full px-4 py-2 text-sm">New messages ↓</button>}
+                            <div className="shrink-0 p-2 md:p-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-white border-t border-slate-200/60">
                                 {uploadingAttachment&&<p role="status" className="mb-2 text-xs text-indigo-700">Uploading attachment…</p>}
                                 <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex gap-1 sm:gap-3 max-w-4xl mx-auto w-full">
                                     <div className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl flex items-center px-1 sm:px-2 focus-within:ring-2 focus-within:ring-indigo-50 focus-within:border-indigo-200 transition-all">
-                                        <input className="flex-1 min-w-0 px-2 sm:px-3 py-3.5 bg-transparent border-none outline-none text-xs font-medium text-slate-700 placeholder:text-slate-400" placeholder="Type a message..." value={inputText} onChange={(e) => setInputText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&prefs.sendCtrlEnter){e.preventDefault();if(e.ctrlKey)sendMessage();}}}/>
+                                        <input className="flex-1 min-w-0 px-2 sm:px-3 py-3.5 bg-transparent border-none outline-none text-base md:text-xs font-medium text-slate-700 placeholder:text-slate-400" placeholder="Type a message..." value={inputText} onChange={(e) => setInputText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&prefs.sendCtrlEnter){e.preventDefault();if(e.ctrlKey)sendMessage();}}}/>
                                         <input ref={attachmentInputRef} type="file" className="hidden" aria-label="Choose file or photo to send" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void uploadAttachment(file);}}/>
                                         <button type="button" disabled={uploadingAttachment} title="Attach photo or file" aria-label="Attach photo or file" onClick={()=>attachmentInputRef.current?.click()} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-40"><ImageIcon size={18}/></button>
                                         <button type="button" disabled={uploadingAttachment} title="Attach document" aria-label="Attach document" onClick={()=>attachmentInputRef.current?.click()} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-40"><UploadCloud size={18}/></button>
@@ -1987,6 +2038,7 @@ function App() {
   const {t:dashboardT}=useLocale();
   const [user, setUser] = useState(null);
   const [view, setView] = useState('auth'); 
+  const [mobileChatThread,setMobileChatThread]=useState(false);
   const [currentTab, setCurrentTab] = useState('dashboard');
   const [adminInitialTab,setAdminInitialTab] = useState('users');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -2175,8 +2227,8 @@ function App() {
           </aside>
           
           {/* Main Content */}
-          <main className="flex-1 flex flex-col relative bg-white overflow-hidden h-full pb-20 md:pb-0">
-            <header className="h-16 flex items-center justify-between px-6 z-20 border-b border-slate-50 bg-white/80 backdrop-blur-sm sticky top-0 shrink-0">
+          <main className={`flex-1 min-h-0 flex flex-col relative bg-white overflow-hidden h-full ${currentTab==='chats'&&mobileChatThread?'pb-0':'pb-20'} md:pb-0`}>
+            <header className={`${currentTab==='chats'?'hidden md:flex':'flex'} h-16 items-center justify-between px-6 z-20 border-b border-slate-50 bg-white/80 backdrop-blur-sm sticky top-0 shrink-0`}>
                 <div className="md:hidden text-slate-800 font-black tracking-tighter text-lg uppercase flex items-center gap-2">
                     <div className="bg-gradient-to-br from-indigo-600 to-violet-600 p-2 rounded-xl text-white shadow-md"><Command size={16} /></div>
                     Nexus
@@ -2295,7 +2347,7 @@ function App() {
                         </div>
                     </div>
                 )}
-                {currentTab === 'chats' && <Messenger startMeeting={startMeeting} users={usersWithPresence} currentUser={user} />}
+                {currentTab === 'chats' && <Messenger startMeeting={startMeeting} users={usersWithPresence} currentUser={user} onThreadChange={setMobileChatThread} />}
                 {currentTab === 'calls' && <CallsPanel user={user} users={usersWithPresence} />}
                 {currentTab === 'security' && <AccountSecurity user={user} />}
                 {currentTab === 'schedule' && <SchedulePanel startMeeting={startMeeting} />}
@@ -2305,7 +2357,7 @@ function App() {
           </main>
           
           {/* Mobile Navigation Bar */}
-          <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-4 pb-6 flex justify-around items-center z-50 shadow-[0_-5px_20px_-5px_rgba(0,0,0,0.1)]">
+          <div className={`${currentTab==='chats'&&mobileChatThread?'hidden':'flex'} md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-4 pb-6 justify-around items-center z-50 shadow-[0_-5px_20px_-5px_rgba(0,0,0,0.1)]`}>
               <button onClick={() => setCurrentTab('dashboard')} className={`flex flex-col items-center gap-1 ${currentTab === 'dashboard' ? 'text-indigo-600' : 'text-slate-400'}`}>
                   <LayoutGrid size={24} />
                   <span className="text-[10px] font-bold"><T>Home</T></span>
