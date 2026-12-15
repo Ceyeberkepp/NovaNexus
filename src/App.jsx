@@ -3,6 +3,7 @@ import {calendarInvitation} from './calendar-invite.mjs';
 import {calendarWeekdays} from './calendar-locales.mjs';
 import {T,LanguageSelect,useLocale} from './LocaleProvider';
 import PersonalMeeting from './PersonalMeeting';
+import DesktopOverview from './DesktopOverview';
 import React, { useState, useEffect, useRef } from 'react';
 import MeetingRoom from './MeetingRoom';
 import {liveKitSignalingOrigin} from './meeting-origin.mjs';
@@ -2245,7 +2246,8 @@ function App() {
 
             <div className={`flex-1 ${currentTab === 'chats' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
                 {currentTab === 'dashboard' && (
-                    <div className="p-6 md:p-12 max-w-5xl mx-auto space-y-10">
+                    <><div className="hidden md:block"><DesktopOverview startMeeting={startMeeting} meetingRoom={meetingRoom} setMeetingRoom={setMeetingRoom} user={user} users={usersWithPresence} setCurrentTab={setCurrentTab} Avatar={UserAvatar}/></div>
+                    <div className="md:hidden p-6 md:p-12 max-w-5xl mx-auto space-y-10">
                         <div className="space-y-10">
                         <header>
                             <h1 className="text-3xl font-black text-slate-800 tracking-tight leading-tight mb-2">{dashboardT('Welcome back,')} <span className="text-indigo-600">{user?.name?.split(' ')[0]}.</span></h1>
@@ -2346,6 +2348,7 @@ function App() {
                         </div>
                         </div>
                     </div>
+                    </>
                 )}
                 {currentTab === 'chats' && <Messenger startMeeting={startMeeting} users={usersWithPresence} currentUser={user} onThreadChange={setMobileChatThread} />}
                 {currentTab === 'calls' && <CallsPanel user={user} users={usersWithPresence} />}
