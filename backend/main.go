@@ -188,6 +188,7 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/branding":publicBrandingAPI(s,w,r)
  case "/api/terms":s.termsAPI(w,r)
  case "/api/admin/branding":s.adminBrandingAPI(w,r)
+ case "/api/dashboard/health":s.dashboardHealthAPI(w,r)
  case "/api/health":if e:=s.db.Ping(r.Context());e!=nil{fail(w,503,"Database unavailable")}else{respond(w,200,map[string]any{"status":"ok"})}
  case "/api/meetings/create":s.createMeetingAPI(w,r)
  case "/api/meetings/personal":s.personalMeetingAPI(w,r)
