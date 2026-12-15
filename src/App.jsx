@@ -159,22 +159,22 @@ const AuthScreen = ({ setUser, setView, prefilledRoom, inviteRoom, onGuestJoin }
   };
 
   return (
-    <div className="h-screen w-full bg-[#f0f4f8] flex items-center justify-center p-4 font-sans text-slate-800 bg-gradient-to-br from-sky-200 via-indigo-100 to-purple-200">
+    <div className="nexus-auth-screen w-full font-sans text-slate-800 bg-gradient-to-br from-sky-200 via-indigo-100 to-purple-200">
       {/* Overlay */}
-      <div className="absolute inset-0 bg-white/40 backdrop-blur-3xl"></div>
+      <div className="pointer-events-none absolute inset-0 bg-white/40 backdrop-blur-3xl"></div>
 
-      <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-[400px] overflow-hidden relative z-10 animate-in fade-in zoom-in duration-300">
+      <div className="nexus-auth-card bg-white rounded-[2rem] shadow-2xl w-full overflow-hidden relative z-10 animate-in fade-in zoom-in duration-300">
         
         {/* Branding Header */}
-        <div className="pt-10 pb-6 text-center">
+        <div className="nexus-auth-brand pt-10 pb-6 text-center">
             {branding.login_logo
-              ? <img src={branding.login_logo} alt={branding.workspace_name||'Nexus Workspace'} className="mx-auto mb-5 block h-24 w-full max-w-[280px] object-contain"/>
-              : <img src="/nexus-workspace-logo.svg" alt="Nexus Workspace by Nova" className="mx-auto mb-5 block h-24 w-full max-w-[280px] object-contain"/>}
-            <p className="text-slate-500 text-sm font-medium">{t("Connect, Collaborate, Create.")}</p><div className="flex justify-center mt-3"><LanguageSelect/></div>
+              ? <img src={branding.login_logo} alt={branding.workspace_name||'Nexus Workspace'} className="nexus-auth-logo mx-auto mb-5 block h-24 w-full max-w-[280px] object-contain"/>
+              : <img src="/nexus-workspace-logo.svg" alt="Nexus Workspace by Nova" className="nexus-auth-logo mx-auto mb-5 block h-24 w-full max-w-[280px] object-contain"/>}
+            <p className="text-slate-500 text-sm font-medium">{t("Connect, Collaborate, Create.")}</p><div className="nexus-auth-language flex justify-center mt-3"><LanguageSelect/></div>
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-slate-100">
+        <div className="nexus-auth-tabs flex border-b border-slate-100">
             <button onClick={() => setActiveTab('join')} className={`flex-1 py-4 text-sm font-bold transition-all border-b-2 ${activeTab === 'join' ? 'text-indigo-600 border-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}><T>Join Meeting</T></button>
             <button onClick={() => setActiveTab('login')} className={`flex-1 py-4 text-sm font-bold transition-all border-b-2 ${activeTab === 'login' ? 'text-indigo-600 border-indigo-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}><T>Member Login</T></button>
         </div>
@@ -182,10 +182,10 @@ const AuthScreen = ({ setUser, setView, prefilledRoom, inviteRoom, onGuestJoin }
         {prefilledRoom && <div className="mx-7 mt-4 rounded-xl bg-indigo-50 p-3 text-xs text-indigo-800">{t('Invitation to meeting {id}. No account required.').replace('{id}',prefilledRoom)}</div>}
         {authError && <p role="alert" className="mx-8 mt-4 text-sm text-red-700">{t(authError)}</p>}
               {/* Form Section */}
-        <div className="p-8 pt-8">
+        <div className="nexus-auth-content p-8 pt-8">
             <form dir={locale==='ar'?'rtl':'ltr'} onSubmit={handleLogin} className="space-y-6">
             {activeTab === 'join' ? (
-                <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
+                <div className="nexus-auth-fields animate-in slide-in-from-right-4 duration-300">
                     <div>
                         <div className="text-xs text-slate-500 mb-2">{t(directInvite?'Your invitation is ready. You can change your display name once inside the meeting.':'Enter the meeting ID. You can use a temporary guest name and change it in the meeting.')}</div>
 
@@ -204,7 +204,7 @@ const AuthScreen = ({ setUser, setView, prefilledRoom, inviteRoom, onGuestJoin }
                     <button type="submit" disabled={loading||checkingMeeting||guestInfo?.room!==meetingId} className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition-all text-sm flex items-center justify-center mt-2 disabled:opacity-50">{t(checkingMeeting?'Checking invitation…':loading?'Joining…':'Join as guest')}</button>
                 </div>
             ) : (
-                <div className="space-y-6 animate-in slide-in-from-left-4 duration-300">
+                <div className="nexus-auth-fields animate-in slide-in-from-left-4 duration-300">
                     <div>
                         <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">{t("Username or Email")}</label>
                         <input type="text" placeholder="admin or user@email.com" value={email} required className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-sm text-slate-700 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-200 transition-all placeholder:text-slate-300" onChange={e => setEmail(e.target.value)} />
@@ -237,7 +237,7 @@ const SSOLoginEntry=()=>{
       .catch(()=>{if(active)setState({enabled:false,loading:false})});
     return()=>{active=false};
   },[]);
-  return <div className="mt-8 border-t border-slate-100 pt-6">
+  return <div className="nexus-auth-sso mt-8 border-t border-slate-100 pt-6">
     <button type="button" disabled={!state.enabled}
       onClick={()=>{if(state.enabled)window.location.assign('/api/auth/saml/start')}}
       className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white py-3.5 text-sm font-bold text-slate-700 disabled:cursor-not-allowed disabled:text-slate-400">
