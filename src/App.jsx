@@ -1228,6 +1228,13 @@ const Messenger = ({ startMeeting, users, currentUser }) => {
       return ()=>{active=false;clearInterval(timer)};
     },[selectedChat?.id,currentUser?.id,prefs.clock24,prefs.timezone,prefs.desktopNotifications,prefs.notificationSound]);
     const [inputText, setInputText] = useState('');
+    const [emojiOpen,setEmojiOpen]=useState(false);
+    const [emojiQuery,setEmojiQuery]=useState('');
+    const [emojiRecent,setEmojiRecent]=useState([]);
+    const emojiChoices=[['😀','smile happy'],['😂','laugh tears'],['😊','blush smile'],['😍','love heart eyes'],['😉','wink'],['😎','cool sunglasses'],['😢','sad cry'],['😡','angry'],['😮','surprise'],['🤔','thinking'],['❤️','heart love'],['👍','thumb up'],['👎','thumb down'],['👏','clap'],['🙌','celebrate'],['🙏','thanks pray'],['🎉','party'],['🔥','fire'],['✅','check'],['👋','wave']];
+    const [emojiTone,setEmojiTone]=useState('');
+    useEffect(()=>{setEmojiOpen(false);setEmojiQuery('');},[selectedChat?.id]);
+    const insertEmoji=value=>{setInputText(previous=>previous+value);setEmojiRecent(previous=>[value,...previous.filter(v=>v!==value)].slice(0,12));setEmojiOpen(false);};
     const [groups, setGroups] = useState([]);
     const [showCreateGroup, setShowCreateGroup] = useState(false);
     const [newGroupName, setNewGroupName] = useState('');
@@ -1525,9 +1532,15 @@ const Messenger = ({ startMeeting, users, currentUser }) => {
                             
                             <div className="p-4 bg-white border-t border-slate-200/60">
                                 {uploadingAttachment&&<p role="status" className="mb-2 text-xs text-indigo-700">Uploading attachment…</p>}
+                                {emojiOpen&&<section aria-label="Emoji picker" className="max-w-4xl mx-auto mb-2 rounded-xl border border-slate-200 p-2">
+                                    <div className="flex gap-2"><input aria-label="Search emojis" placeholder="Search emojis" value={emojiQuery} onChange={e=>setEmojiQuery(e.target.value)} className="min-w-0 flex-1 rounded border p-2 text-sm"/><select aria-label="Emoji skin tone" value={emojiTone} onChange={e=>setEmojiTone(e.target.value)}>{['','🏻','🏼','🏽','🏾','🏿'].map((tone,i)=><option key={i} value={tone}>{tone?'👍'+tone:'Default'}</option>)}</select></div>
+                                    {!emojiQuery&&emojiRecent.length>0&&<div className="flex flex-wrap gap-1 mt-2" aria-label="Recent emojis">{emojiRecent.map(value=><button type="button" key={value} onClick={()=>insertEmoji(value)} className="p-2 text-xl">{value}</button>)}</div>}
+                                    <div className="flex flex-wrap gap-1 mt-2">{emojiChoices.filter(([value,name])=>name.includes(emojiQuery.trim().toLowerCase())||value.includes(emojiQuery.trim())).map(([value,name])=>{const glyph=/^(👍|👎|👏|🙌|🙏|👋)$/.test(value)?value+emojiTone:value;return <button type="button" key={value} aria-label={name} onClick={()=>insertEmoji(glyph)} className="p-2 text-xl hover:bg-slate-100 rounded">{glyph}</button>;})}</div>
+                                </section>}
                                 <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex gap-1 sm:gap-3 max-w-4xl mx-auto w-full">
                                     <div className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl flex items-center px-1 sm:px-2 focus-within:ring-2 focus-within:ring-indigo-50 focus-within:border-indigo-200 transition-all">
                                         <input className="flex-1 min-w-0 px-2 sm:px-3 py-3.5 bg-transparent border-none outline-none text-xs font-medium text-slate-700 placeholder:text-slate-400" placeholder="Type a message..." value={inputText} onChange={(e) => setInputText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&prefs.sendCtrlEnter){e.preventDefault();if(e.ctrlKey)sendMessage();}}}/>
+                                        <button type="button" aria-label="Choose emoji" aria-expanded={emojiOpen} onClick={()=>setEmojiOpen(v=>!v)} className="p-2 text-lg shrink-0">😊</button>
                                         <input ref={attachmentInputRef} type="file" className="hidden" aria-label="Choose file or photo to send" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void uploadAttachment(file);}}/>
                                         <button type="button" disabled={uploadingAttachment} title="Attach photo or file" aria-label="Attach photo or file" onClick={()=>attachmentInputRef.current?.click()} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-40"><ImageIcon size={18}/></button>
                                         <button type="button" disabled={uploadingAttachment} title="Attach document" aria-label="Attach document" onClick={()=>attachmentInputRef.current?.click()} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-40"><UploadCloud size={18}/></button>
