@@ -46,6 +46,8 @@ func (s *Server) resumableUploadAPI(w http.ResponseWriter,r *http.Request){
    err=tx.QueryRow(ctx,"INSERT INTO attachment_uploads(id,owner_id,recipient_id,filename,total_bytes,expires_at) VALUES(gen_random_uuid(),$1,$2,$3,$4,NOW()+INTERVAL '24 hours') RETURNING id::text,expires_at",u.ID,req.Peer,safeAttachmentName(req.Name),req.Size).Scan(&id,&expiry)
    if err!=nil||tx.Commit(ctx)!=nil{fail(w,503,"Unable to reserve upload");return}
    respond(w,201,map[string]any{"id":id,"size":req.Size,"chunkBytes":resumableChunkBytes,"chunkCount":count,"expiresAt":expiry})
+  case "complete":
+   s.finalizeResumableUpload(w,r,u.ID,req.ID)
   case "cancel":
    tag,err:=s.db.Exec(ctx,"DELETE FROM attachment_uploads WHERE id::text=$1 AND owner_id=$2 AND completed_message_id IS NULL",req.ID,u.ID)
    if err!=nil{fail(w,503,"Upload unavailable");return}
