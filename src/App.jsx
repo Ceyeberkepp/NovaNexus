@@ -1254,6 +1254,49 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
       return ()=>{active=false;clearInterval(timer)};
     },[selectedChat?.id,currentUser?.id,prefs.clock24,prefs.timezone,prefs.desktopNotifications,prefs.notificationSound]);
     const [inputText, setInputText] = useState('');
+    const [reactionState,setReactionState]=useState({peer:null,items:[]});
+    const [reactionMenu,setReactionMenu]=useState(null);
+    const [reactionBusy,setReactionBusy]=useState(false);
+    const reactionRequest=useRef(0);
+    const reactionLock=useRef(false);
+    const reactionPeer=selectedChat&&!selectedChat.members?Number(selectedChat.id):null;
+    const reactionOptions=['👍','❤️','😂','😮','😢','🎉','🔥','👎'];
+    const refreshReactions=async(peer,signal)=>{
+      const seq=++reactionRequest.current;
+      const res=await fetch('/api/messages/reactions?peer='+encodeURIComponent(peer),{credentials:'same-origin',signal});
+      if(!res.ok)throw Error('Unable to load reactions');
+      const data=await res.json();
+      if(!signal?.aborted&&seq===reactionRequest.current)setReactionState({peer,items:Array.isArray(data.reactions)?data.reactions:[]});
+    };
+    useEffect(()=>{
+      setReactionMenu(null);
+      setReactionState({peer:reactionPeer,items:[]});
+      if(!reactionPeer)return;
+      const controller=new AbortController();
+      const refresh=()=>{if(!reactionLock.current)void refreshReactions(reactionPeer,controller.signal).catch(()=>{})};
+      refresh();const timer=setInterval(refresh,4000);
+      return()=>{controller.abort();clearInterval(timer);++reactionRequest.current;};
+    },[reactionPeer]);
+    const toggleReaction=async(messageId,emoji)=>{
+      if(!reactionPeer||reactionLock.current)return;
+      const peer=reactionPeer;
+      const active=!reactionState.items.some(item=>reactionState.peer===peer&&item.messageId===messageId&&item.emoji===emoji&&item.mine);
+      reactionLock.current=true;setReactionBusy(true);++reactionRequest.current;
+      try{
+        const res=await fetch('/api/messages/reactions',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({messageId,emoji,active})});
+        if(!res.ok)throw Error((await res.json().catch(()=>({}))).error||'Could not save reaction');
+        setReactionState(previous=>{
+          if(previous.peer!==peer)return previous;
+          const existing=previous.items.find(item=>item.messageId===messageId&&item.emoji===emoji);
+          const rest=previous.items.filter(item=>!(item.messageId===messageId&&item.emoji===emoji));
+          const count=Math.max(0,(existing?.count||0)+(active?1:-1));
+          return {peer,items:count?[...rest,{messageId,emoji,count,mine:active}]:rest};
+        });
+        setReactionMenu(null);
+      }catch(e){setChatError(e.message||'Reaction unavailable');}
+      finally{reactionLock.current=false;setReactionBusy(false);}
+    };
+
     const [groups, setGroups] = useState([]);
     const [showCreateGroup, setShowCreateGroup] = useState(false);
     const [newGroupName, setNewGroupName] = useState('');
@@ -1562,6 +1605,12 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
                                                     </div>
                                                   : msg.text}
                                                 <div className={`mt-1.5 text-[9px] font-bold uppercase tracking-wider opacity-70 text-right ${msg.sender === 'me' ? 'text-indigo-200' : 'text-slate-400'}`}>{msg.time}</div>
+                                                {!selectedChat.members&&Number.isSafeInteger(Number(msg.id))&&Number(msg.id)>0&&<div className="mt-2 flex flex-wrap items-center gap-1">
+                                                  {(reactionState.peer===reactionPeer?reactionState.items:[]).filter(item=>item.messageId===Number(msg.id)).map(item=><button type="button" key={item.emoji} aria-label={item.emoji+' '+item.count+' reactions'} aria-pressed={item.mine} disabled={reactionBusy} onClick={()=>toggleReaction(Number(msg.id),item.emoji)} className={'rounded-full border px-2 py-1 text-xs text-slate-800 '+(item.mine?'bg-indigo-100 border-indigo-400':'bg-white border-slate-200')}>{item.emoji} {item.count}</button>)}
+                                                  <button type="button" aria-label="Add reaction" aria-expanded={reactionMenu===Number(msg.id)} onClick={()=>setReactionMenu(v=>v===Number(msg.id)?null:Number(msg.id))} className="rounded-full bg-white/90 border border-slate-200 px-2 py-1 text-slate-700 text-xs">☺ +</button>
+                                                  {reactionMenu===Number(msg.id)&&<div role="group" aria-label="Choose message reaction" className="basis-full flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1">{reactionOptions.map(emoji=><button type="button" key={emoji} aria-label={'React '+emoji} disabled={reactionBusy} onClick={()=>toggleReaction(Number(msg.id),emoji)} className="rounded p-1.5 text-lg hover:bg-indigo-50">{emoji}</button>)}</div>}
+                                                </div>}
+
                                             </div>
                                         </div>
                                     ))}
