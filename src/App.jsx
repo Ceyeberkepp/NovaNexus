@@ -161,7 +161,7 @@ const AuthScreen = ({ setUser, setView, prefilledRoom, inviteRoom, onGuestJoin }
   };
 
   return (
-    <div className="relative min-h-[100dvh] w-full bg-[#f0f4f8] flex flex-col items-center justify-center p-3 sm:p-4 font-sans text-slate-800 bg-gradient-to-br from-sky-200 via-indigo-100 to-purple-200">
+    <div className="nexus-mobile-login relative min-h-[100dvh] w-full bg-[#f0f4f8] flex flex-col items-center justify-center p-3 sm:p-4 font-sans text-slate-800 bg-gradient-to-br from-sky-200 via-indigo-100 to-purple-200">
       {/* Overlay */}
       <div className="absolute inset-0 pointer-events-none bg-white/40 backdrop-blur-3xl"></div>
 
@@ -215,7 +215,7 @@ const AuthScreen = ({ setUser, setView, prefilledRoom, inviteRoom, onGuestJoin }
                         <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2"><T>Password</T></label>
                         <input type="password" placeholder="••••••••" value={password} required className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-sm text-slate-700 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-200 transition-all placeholder:text-slate-300" onChange={e => setPassword(e.target.value)} />
                     </div>
-{mfaPending&&<div className="rounded-xl border border-indigo-100 bg-indigo-50 p-4 space-y-2"><label className="block text-[10px] font-black uppercase tracking-widest text-indigo-800">{t("Authenticator or recovery code")}</label><input aria-label={t('Authenticator code')} type="text" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={30} required value={mfaCode} onChange={e=>setMfaCode(e.target.value.trim())} placeholder={t('6-digit code')} className="w-full rounded-lg border border-indigo-200 p-3 text-sm outline-none focus:border-indigo-600"/><p className="text-xs text-indigo-700">{t("Use the current six-digit code, or one unused recovery code.")}</p></div>}
+{mfaPending&&<div className="rounded-xl border border-indigo-100 bg-indigo-50 p-4 space-y-2"><label className="block text-[10px] font-black uppercase tracking-widest text-indigo-800">{t("Authenticator or recovery code")}</label><input aria-label={t('Authenticator code')} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={30} required value={mfaCode} onChange={e=>setMfaCode(e.target.value.trim())} placeholder={t('6-digit code')} className="w-full rounded-lg border border-indigo-200 p-3 text-sm outline-none focus:border-indigo-600"/><p className="text-xs text-indigo-700">{t("Use the current six-digit code, or one unused recovery code.")}</p></div>}
 <button type="submit" disabled={loading||(mfaPending&&!mfaCode)} className="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition-all text-sm flex items-center justify-center mt-2">{loading ? <Loader2 className="animate-spin" size={20}/> : t('Sign In')}</button>
                 </div>
             )}
@@ -2187,7 +2187,7 @@ function App() {
 
   return (
     // ... existing layout code ...
-        <div className="h-[100dvh] w-full bg-[#f9fafb] flex font-sans text-slate-800 overflow-hidden selection:bg-indigo-100 selection:text-indigo-800 flex-col md:flex-row">
+        <div className="nexus-app-shell h-[100dvh] w-full bg-[#f9fafb] flex font-sans text-slate-800 overflow-hidden selection:bg-indigo-100 selection:text-indigo-800 flex-col md:flex-row">
             <CallNotifications user={user} onJoin={startMeeting} />
             {/* Profile Modal */}
           {showProfile && (
@@ -2230,8 +2230,8 @@ function App() {
           </aside>
           
           {/* Main Content */}
-          <main className={`flex-1 min-h-0 flex flex-col relative bg-white overflow-hidden h-full ${currentTab==='chats'&&mobileChatThread?'pb-0':'pb-20'} md:pb-0`}>
-            <header className={`${currentTab==='chats'?'hidden md:flex':'flex'} h-16 items-center justify-between px-6 z-20 border-b border-slate-50 bg-white/80 backdrop-blur-sm sticky top-0 shrink-0`}>
+          <main className={`nexus-app-main flex-1 min-w-0 min-h-0 flex flex-col relative bg-white overflow-hidden h-full ${currentTab==='chats'&&mobileChatThread?'nexus-chat-thread pb-0':'pb-20'} md:pb-0`}>
+            <header className={`${currentTab==='chats'?'hidden md:flex':'flex'} h-16 items-center justify-between px-3 md:px-6 z-20 border-b border-slate-50 bg-white/80 backdrop-blur-sm sticky top-0 shrink-0`}>
                 {currentTab==='dashboard'&&<div className="md:hidden flex min-w-0 items-center gap-3"><button aria-label="Open navigation" onClick={()=>setMobileMore(v=>!v)} className="p-2"><Menu size={24}/></button><div className="flex h-12 w-[min(42vw,176px)] min-w-0 items-center justify-start overflow-visible"><img src={siteLogo||'/nexus-workspace-logo.svg'} alt={workspaceName} onError={e=>{if(e.currentTarget.getAttribute('src')!=='/nexus-workspace-logo.svg')e.currentTarget.src='/nexus-workspace-logo.svg'}} className="block h-full w-full object-contain object-left" style={{width:'100%',height:'100%',maxWidth:'100%',maxHeight:'100%',objectFit:'contain',objectPosition:'left center'}}/></div></div>}
                 <div className={`${currentTab==='dashboard'?'hidden':'flex'} md:hidden text-slate-800 font-black tracking-tighter text-lg uppercase items-center gap-2`}>
                     <div className="bg-gradient-to-br from-indigo-600 to-violet-600 p-2 rounded-xl text-white shadow-md"><Command size={16} /></div>
@@ -2247,7 +2247,7 @@ function App() {
                 </div>
             </header>
 
-            <div className={`flex-1 ${currentTab === 'chats' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+            <div className={`nexus-dashboard-scroll flex-1 min-w-0 min-h-0 ${currentTab === 'chats' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
                 {currentTab === 'dashboard' && (
                     <><div className="hidden md:block"><DesktopOverview startMeeting={startMeeting} meetingRoom={meetingRoom} setMeetingRoom={setMeetingRoom} user={user} users={usersWithPresence} setCurrentTab={setCurrentTab} Avatar={UserAvatar}/></div>
                     <div className="md:hidden"><MobileOverview user={user} users={usersWithPresence} startMeeting={startMeeting} meetingRoom={meetingRoom} setMeetingRoom={setMeetingRoom} setCurrentTab={setCurrentTab} Avatar={UserAvatar}/></div>
