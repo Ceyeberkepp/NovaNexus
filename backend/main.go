@@ -172,6 +172,7 @@ func acceptedBrowserOrigin(r *http.Request, secure bool) bool {
 
 // Only the authenticated attachment upload route accepts multipart bodies.
 func validAPIContentType(method,path,header string) bool {
+ if method=="PUT"&&path=="/api/messages/uploads/chunk"{kind,_,err:=mime.ParseMediaType(header);return err==nil&&kind=="application/octet-stream"}
  if method=="POST"&&path=="/api/messages/attachment"{
   kind,params,err:=mime.ParseMediaType(header)
   return err==nil&&kind=="multipart/form-data"&&params["boundary"]!=""
@@ -215,6 +216,9 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/messages/reactions":s.messageReactionsAPI(w,r)
  case "/api/messages/recent":s.recentMessagesAPI(w,r)
  case "/api/messages":s.messagesAPI(w,r)
+ case "/api/messages/uploads/download":s.resumableDownloadAPI(w,r)
+ case "/api/messages/uploads/chunk":s.resumableChunkAPI(w,r)
+ case "/api/messages/uploads":s.resumableUploadAPI(w,r)
  case "/api/messages/attachment":s.messageAttachmentAPI(w,r)
  case "/api/calendar":s.calendarAPI(w,r)
  case "/api/calendar/rsvp":s.calendarRSVPAPI(w,r)
@@ -258,6 +262,10 @@ func migrate(ctx context.Context,db *pgxpool.Pool) error {
   "CREATE TABLE IF NOT EXISTS direct_messages (id BIGSERIAL PRIMARY KEY,sender_id BIGINT NOT NULL REFERENCES users(id),recipient_id BIGINT NOT NULL REFERENCES users(id),body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 4000),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
   "CREATE TABLE IF NOT EXISTS message_attachments (message_id BIGINT PRIMARY KEY REFERENCES direct_messages(id) ON DELETE CASCADE,filename TEXT NOT NULL,content_type TEXT NOT NULL,content BYTEA NOT NULL,size_bytes INT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS message_reactions (message_id BIGINT NOT NULL REFERENCES direct_messages(id) ON DELETE CASCADE,user_id BIGINT NOT NULL REFERENCES users(id),emoji TEXT NOT NULL,PRIMARY KEY(message_id,user_id,emoji))",
+  "CREATE TABLE IF NOT EXISTS attachment_uploads (id UUID PRIMARY KEY,owner_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,recipient_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,filename TEXT NOT NULL,total_bytes BIGINT NOT NULL CHECK(total_bytes BETWEEN 1 AND 45000000000),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),expires_at TIMESTAMPTZ NOT NULL,completed_message_id BIGINT UNIQUE REFERENCES direct_messages(id) ON DELETE CASCADE,CHECK(owner_id<>recipient_id))",
+  "CREATE TABLE IF NOT EXISTS attachment_upload_chunks (upload_id UUID NOT NULL REFERENCES attachment_uploads(id) ON DELETE CASCADE,chunk_index INT NOT NULL CHECK(chunk_index>=0 AND chunk_index<5365),content BYTEA NOT NULL CHECK(octet_length(content) BETWEEN 1 AND 8388608),sha256 BYTEA NOT NULL CHECK(octet_length(sha256)=32),PRIMARY KEY(upload_id,chunk_index))",
+  "CREATE INDEX IF NOT EXISTS attachment_uploads_pending_owner_idx ON attachment_uploads(owner_id,expires_at) WHERE completed_message_id IS NULL",
+  "CREATE INDEX IF NOT EXISTS attachment_uploads_pending_expiry_idx ON attachment_uploads(expires_at) WHERE completed_message_id IS NULL",
   "CREATE INDEX IF NOT EXISTS direct_messages_pair_idx ON direct_messages(sender_id,recipient_id,id DESC)",
   "CREATE TABLE IF NOT EXISTS meeting_rooms (room VARCHAR(8) PRIMARY KEY CHECK(room ~ '^[0-9]{8}$'),owner_id BIGINT NOT NULL REFERENCES users(id),kind TEXT NOT NULL DEFAULT 'normal' CHECK(kind IN ('normal','call')),closed BOOLEAN NOT NULL DEFAULT FALSE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
   "ALTER TABLE meeting_rooms ADD COLUMN IF NOT EXISTS guest_password_hash TEXT NOT NULL DEFAULT ''",
