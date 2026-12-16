@@ -9,3 +9,18 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSyst
 .nexus-profile-scroll::-webkit-scrollbar-track{background:transparent;margin:12px 0}
 .nexus-profile-scroll::-webkit-scrollbar-thumb{background:#c7c3fa;border:2px solid white;border-radius:999px}
 .nexus-profile-scroll::-webkit-scrollbar-thumb:hover{background:#9185ef}
+
+/* iOS zooms focused controls below 16px, including in standalone mode.
+   Keep intentional accessibility zoom available; prevent layout overflow instead. */
+@media (max-width: 767px) {
+ html, body, #root { width: 100%; max-width: 100%; overflow-x: clip; }
+ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+ input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select { font-size: 16px; }
+ .nexus-mobile-login { padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom)); padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+ .nexus-mobile-login > div { min-width: 0; max-width: 100%; }
+ .nexus-mobile-login select { min-width: 0; max-width: 100%; }
+ .nexus-app-shell { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+ .nexus-app-main { min-width: 0; max-width: 100%; padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+ .nexus-app-main.nexus-chat-thread { padding-bottom: 0; }
+ .nexus-dashboard-scroll { min-width: 0; max-width: 100%; overflow-x: hidden; }
+}
