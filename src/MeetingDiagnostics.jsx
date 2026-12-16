@@ -1,5 +1,6 @@
 import {collectUplinkCounters,measureUplink,classifyUplink} from './nime-uplink.mjs';
 import {codecCounters,codecWorkload,codecPressure} from './nime-codec.mjs';
+import {probeNimeCapabilities} from './nime-capabilities.mjs';
 import {videoLatencyCounters,videoLatencyInterval} from './video-latency.mjs';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {RoomEvent,Track} from 'livekit-client';
@@ -15,6 +16,13 @@ const WATCHED=[
  RoomEvent.ConnectionStateChanged,RoomEvent.Reconnecting,RoomEvent.Reconnected
 ];
 export default function MeetingDiagnostics({room,expanded=false,onClose,preferredQuality,preferredFps,videoPriority,requestedRoute,transportPolicy,routeAttempt=0}){
+ const [codecCapabilities,setCodecCapabilities]=useState(null);
+ useEffect(()=>{
+  if(!expanded)return;
+  let active=true;
+  probeNimeCapabilities({sender:globalThis.RTCRtpSender,mediaCapabilities:globalThis.navigator?.mediaCapabilities}).then(result=>{if(active)setCodecCapabilities(result)}).catch(()=>{});
+  return()=>{active=false;};
+ },[expanded]);
  const [snapshot,setSnapshot]=useState(()=>summarizeRoom(room));
  const [errors,setErrors]=useState([]);
  const [videoStats,setVideoStats]=useState({});
@@ -157,6 +165,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
    {expanded&&<div className="nexus-media-diagnostics" role="dialog" aria-label="Meeting media diagnostics">
      <div className="nexus-drawer-head"><h2>Call health</h2><button type="button" onClick={onClose} aria-label="Close media diagnostics">✕</button></div>
      <div className="space-y-4 overflow-y-auto p-4 text-xs">
+       <div className="rounded-lg border border-zinc-700 p-3"><strong>NIME video capability probe (720p / 30 FPS)</strong><p className="text-zinc-400">Browser-reported capability hints only. Actual negotiated codec and hardware usage appear in live stream diagnostics below.</p>{codecCapabilities===null?<p>Capability information unavailable or measuring.</p>:codecCapabilities.length===0?<p>No recognized RTP video codecs reported.</p>:codecCapabilities.map(c=><p key={c.codec}>{c.codec.toUpperCase()} · {c.supported===null?'support unknown':c.supported?'supported':'configuration not supported'} · {c.smooth===null?'smoothness unknown':c.smooth?'smooth predicted':'smoothness not predicted'} · {c.powerEfficient===null?'efficiency unknown':c.powerEfficient?'power-efficient predicted':'not power-efficient predicted'}</p>)}</div>
        <p>Connection: <strong>{snapshot.connectionState}</strong>. {snapshot.remoteCount} remote participant(s).</p>
        <p>Requested at join: <strong>{requestedRoute==='relay-only'?'TURN only':requestedRoute==='relay'?'Prefer TURN':'Automatic'}</strong> · Active ICE policy: <strong>{transportPolicy||'all'}</strong> · Recovery attempt: {routeAttempt}</p>
        {requestedRoute==='relay'&&transportPolicy==='all'&&<p role="status" className="text-amber-300">TURN preference fell back to normal ICE selection. Relay performance has not been verified.</p>}
