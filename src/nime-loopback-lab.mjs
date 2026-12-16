@@ -65,7 +65,8 @@ export async function runLoopbackLab({codec='h264',acceleration='no-preference',
    if(stopped)return {status:'cancelled'};
    if(failure)throw failure;
    decoder.decode(chunk);
-   if(decoder.decodeQueueSize>=4)await decoder.flush();
+   // A decoder flush requires the next chunk to be a keyframe. Drain only at the end.
+   while(decoder.decodeQueueSize>=4&&!stopped&&!failure)await new Promise(resolve=>env.setTimeout(resolve,4));
    await new Promise(resolve=>env.setTimeout(resolve,0));
   }
   await decoder.flush();
