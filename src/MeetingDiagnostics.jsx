@@ -1,5 +1,6 @@
 import {collectUplinkCounters,measureUplink,classifyUplink} from './nime-uplink.mjs';
 import {codecCounters,codecWorkload,codecPressure} from './nime-codec.mjs';
+import {adviseCodec} from './nime-codec-advisor.mjs';
 import {probeNimeCapabilities} from './nime-capabilities.mjs';
 import {videoLatencyCounters,videoLatencyInterval} from './video-latency.mjs';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -199,6 +200,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
              {!p.isLocal&&Number.isFinite(video.playoutDelay)&&<p>Video jitter-buffer delay: {Math.round(video.playoutDelay)} ms</p>}
              {video.layers?.map((layer,i)=><p key={i}>RTP layer {i+1}: {layer.width&&layer.height?`${layer.width} × ${layer.height}`:'Resolution unavailable'} · {layer.fps===null?'FPS unavailable':`${Math.round(layer.fps)} FPS`}{layer.limitation?` · limitation: ${layer.limitation}`:''}{layer.packetsLost!==null?` · lost packets: ${layer.packetsLost}`:''}</p>)}
              {video.quality?.map(({interval,quality},i)=><p key={i}>Quality stream {i+1}: {interval?.bitrate!=null?Math.round(interval.bitrate/1000)+' kbps':'Bitrate unavailable'} · {interval?.loss!=null?(interval.loss*100).toFixed(1)+'% loss':'Loss unavailable'} · {interval?.rtt!=null?Math.round(interval.rtt*1000)+' ms RTT':'RTT unavailable'} · {quality.reason} ({quality.tier})</p>)}
+             {p.isLocal&&(()=>{const active=[...new Set((video.hardware||[]).map(h=>h.codec).filter(Boolean))];const advice=adviseCodec(codecCapabilities,active.length===1?active[0]:null);return <p>NIME codec advisory: {advice.candidate?'Consider '+advice.candidate.toUpperCase()+' in an isolated compatibility test at 720p/30 FPS. Remote and server support must be verified first.':advice.status==='retain-current'?'Retain the current codec.':'Insufficient evidence for a codec change.'} No automatic switching.</p>})()}
              <p>NIME {p.isLocal?'encoder':'decoder'} workload: {codecPressure(video.codecMetrics)}.</p>
              {video.codecMetrics?.map((m,i)=><p key={i}>Codec stream {i+1}: {m.fps.toFixed(1)} processed FPS · {m.msPerFrame.toFixed(2)} ms/frame (reported codec processing time).</p>)}
              {video.hardware?.map((h,i)=><p key={i}>Media engine {i+1}: {h.codec||'Codec unavailable'} · {h.implementation||'Implementation not reported'} · {h.powerEfficient===null?'Power efficiency unknown':h.powerEfficient?'Power-efficient path reported':'Non-power-efficient path reported'}{h.limitation?` · ${h.limitation} limitation`:''}</p>)}
