@@ -27,9 +27,13 @@ async function fingerprint(file){
  const first=file.slice(0,sample),last=file.slice(Math.max(0,file.size-sample));
  return digest(new Blob([JSON.stringify([file.name,file.size,file.lastModified]),first,last]));
 }
+export async function fetchTransferCapability(signal){
+ const result=await request(endpoint,{signal});
+ return {enabled:result.enabled===true,maxBytes:Number.isSafeInteger(result.maxBytes)&&result.maxBytes>0?Math.min(result.maxBytes,maxResumableBytes):0};
+}
 export async function uploadResumable(file,{userId,peer,signal,onProgress=()=>{},onSession=()=>{}}){
  if(!file||!Number.isSafeInteger(file.size)||file.size<=0||file.size>maxResumableBytes)throw Error('Select a nonempty file up to 45 GB');
- if(!crypto.subtle)throw Error('Secure HTTPS is required for large file transfers');
+ if(!globalThis.crypto?.subtle)throw Error('Secure HTTPS is required for large file transfers');
  const key='nexus.upload.v1.'+userId+'.'+peer+'.'+await fingerprint(file);
  let id;try{id=localStorage.getItem(key)}catch{}
  let session;
