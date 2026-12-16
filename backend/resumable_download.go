@@ -53,20 +53,26 @@ func (s *Server) resumableDownloadAPI(w http.ResponseWriter,r *http.Request){
  status:=200
  if partial{status=206;w.Header().Set("Content-Range",fmt.Sprintf("bytes %d-%d/%d",start,end,size))}
  if r.Method==http.MethodHead{w.WriteHeader(status);return}
+ started:=false
+ abortDownload:=func(){
+  if started{panic(http.ErrAbortHandler)}
+  for _,key:=range []string{"Content-Length","Content-Disposition","Content-Range","Content-Type","ETag"}{w.Header().Del(key)}
+  fail(w,503,"Attachment temporarily unavailable")
+ }
  controller:=http.NewResponseController(w)
  // Refresh the write deadline for each bounded chunk, without changing
  // server-wide deadlines or buffering the entire file.
  for index:=start/resumableChunkBytes;index<=end/resumableChunkBytes;index++{
   if ctx.Err()!=nil{return}
   var data,digest []byte
-  if err=s.db.QueryRow(ctx,"SELECT content,sha256 FROM attachment_upload_chunks WHERE upload_id=$1::uuid AND chunk_index=$2",id,index).Scan(&data,&digest);err!=nil{return}
+  if err=s.db.QueryRow(ctx,"SELECT content,sha256 FROM attachment_upload_chunks WHERE upload_id=$1::uuid AND chunk_index=$2",id,index).Scan(&data,&digest);err!=nil{abortDownload();return}
   offset,length,err:=resumableChunkBounds(size,index)
   sum:=sha256.Sum256(data)
-  if err!=nil||int64(len(data))!=length||!bytes.Equal(sum[:],digest){return}
-  if err=controller.SetWriteDeadline(time.Now().Add(2*time.Minute));err!=nil&&err!=http.ErrNotSupported{return}
+  if err!=nil||int64(len(data))!=length||!bytes.Equal(sum[:],digest){abortDownload();return}
+  if err=controller.SetWriteDeadline(time.Now().Add(2*time.Minute));err!=nil&&err!=http.ErrNotSupported{abortDownload();return}
   lo,hi:=int64(0),length
   if start>offset{lo=start-offset};if end+1<offset+length{hi=end+1-offset}
-  if index==start/resumableChunkBytes{w.WriteHeader(status)}
-  if _,err=w.Write(data[lo:hi]);err!=nil{return}
+  if !started{w.WriteHeader(status);started=true}
+  if _,err=w.Write(data[lo:hi]);err!=nil{panic(http.ErrAbortHandler)}
  }
 }
