@@ -1254,6 +1254,15 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
       return ()=>{active=false;clearInterval(timer)};
     },[selectedChat?.id,currentUser?.id,prefs.clock24,prefs.timezone,prefs.desktopNotifications,prefs.notificationSound]);
     const [inputText, setInputText] = useState('');
+    const [emojiOpen,setEmojiOpen]=useState(false);
+    const [emojiQuery,setEmojiQuery]=useState('');
+    const [emojiRecent,setEmojiRecent]=useState([]);
+    const [emojiTone,setEmojiTone]=useState('');
+    const emojiChoices=[['😀','smile happy'],['😂','laugh tears'],['😊','blush smile'],['😍','love heart eyes'],['😉','wink'],['😎','cool sunglasses'],['😢','sad cry'],['😡','angry'],['😮','surprise'],['🤔','thinking'],['❤️','heart love'],['👍','thumb up'],['👎','thumb down'],['👏','clap'],['🙌','celebrate'],['🙏','thanks pray'],['🎉','party'],['🔥','fire'],['✅','check'],['👋','wave'],['🤣','rolling laugh'],['🥰','affection'],['😭','crying'],['😅','sweat laugh'],['🤝','handshake'],['💯','hundred'],['🚀','rocket'],['💡','idea'],['👀','eyes'],['💜','purple heart'],['⭐','star'],['☕','coffee'],['🎂','birthday cake'],['🌎','earth'],['💻','computer'],['📅','calendar'],['📌','pin'],['⚠️','warning'],['❌','cross'],['💪','strong flex']];
+    useEffect(()=>{setEmojiOpen(false);setEmojiQuery('');},[selectedChat?.id]);
+    useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem('novanexus.emoji.recent.'+currentUser?.id)||'[]');setEmojiRecent(Array.isArray(saved)?saved.filter(v=>typeof v==='string'&&v.length<=24).slice(0,12):[]);}catch{setEmojiRecent([])}},[currentUser?.id]);
+    const insertEmoji=value=>{setInputText(previous=>previous+value);const next=[value,...emojiRecent.filter(v=>v!==value)].slice(0,12);setEmojiRecent(next);try{localStorage.setItem('novanexus.emoji.recent.'+currentUser?.id,JSON.stringify(next))}catch{}setEmojiOpen(false);};
+
     const [groups, setGroups] = useState([]);
     const [showCreateGroup, setShowCreateGroup] = useState(false);
     const [newGroupName, setNewGroupName] = useState('');
@@ -1578,10 +1587,17 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
                             {newMessages&&<button type="button" onClick={scrollLatest} className="self-center bg-indigo-600 text-white rounded-full px-4 py-2 text-sm">New messages ↓</button>}
                             <div className="shrink-0 p-2 md:p-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-white border-t border-slate-200/60">
                                 {uploadingAttachment&&<p role="status" className="mb-2 text-xs text-indigo-700">Uploading attachment…</p>}
+                                {emojiOpen&&<section aria-label="Emoji picker" onKeyDown={e=>{if(e.key==='Escape')setEmojiOpen(false)}} className="max-w-4xl mx-auto mb-2 rounded-xl border border-slate-200 bg-white p-2">
+                                    <div className="flex gap-2"><input aria-label="Search emojis" placeholder="Search emojis" value={emojiQuery} onChange={e=>setEmojiQuery(e.target.value)} className="min-w-0 flex-1 rounded border p-2 text-base"/><select aria-label="Emoji skin tone" className="max-w-28 rounded border p-1" value={emojiTone} onChange={e=>setEmojiTone(e.target.value)}>{['','🏻','🏼','🏽','🏾','🏿'].map((tone,i)=><option key={i} value={tone}>{tone?'👍'+tone:'Default'}</option>)}</select><button type="button" aria-label="Close emoji picker" onClick={()=>setEmojiOpen(false)} className="p-2"><X size={18}/></button></div>
+                                    <div className="max-h-[min(32dvh,240px)] overflow-y-auto overscroll-contain">
+                                    {!emojiQuery&&emojiRecent.length>0&&<div className="flex flex-wrap gap-1 mt-2" aria-label="Recent emojis">{emojiRecent.map(value=><button type="button" key={value} onClick={()=>insertEmoji(value)} className="p-2 text-xl">{value}</button>)}</div>}
+                                    <div className="grid grid-cols-6 sm:grid-cols-10 gap-1 mt-2">{emojiChoices.filter(([value,name])=>name.includes(emojiQuery.trim().toLowerCase())||value.includes(emojiQuery.trim())).map(([value,name])=>{const glyph=/^(👍|👎|👏|🙌|🙏|👋|💪)$/.test(value)?value+emojiTone:value;return <button type="button" key={value} aria-label={name} title={name} onClick={()=>insertEmoji(glyph)} className="p-2 text-xl hover:bg-slate-100 rounded">{glyph}</button>;})}</div></div>
+                                </section>}
                                 <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex gap-1 sm:gap-3 max-w-4xl mx-auto w-full">
                                     <div className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl flex items-center px-1 sm:px-2 focus-within:ring-2 focus-within:ring-indigo-50 focus-within:border-indigo-200 transition-all">
                                         <input className="flex-1 min-w-0 px-2 sm:px-3 py-3.5 bg-transparent border-none outline-none text-base md:text-xs font-medium text-slate-700 placeholder:text-slate-400" placeholder="Type a message..." value={inputText} onChange={(e) => setInputText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&prefs.sendCtrlEnter){e.preventDefault();if(e.ctrlKey)sendMessage();}}}/>
                                         <input ref={attachmentInputRef} type="file" className="hidden" aria-label="Choose file or photo to send" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void uploadAttachment(file);}}/>
+                                        <button type="button" aria-label="Choose emoji" title="Choose emoji" aria-expanded={emojiOpen} onClick={()=>setEmojiOpen(v=>!v)} className="p-1.5 text-lg shrink-0">😊</button>
                                         <button type="button" disabled={uploadingAttachment} title="Attach photo or file" aria-label="Attach photo or file" onClick={()=>attachmentInputRef.current?.click()} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-40"><ImageIcon size={18}/></button>
                                         <button type="button" disabled={uploadingAttachment} title="Attach document" aria-label="Attach document" onClick={()=>attachmentInputRef.current?.click()} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-40"><UploadCloud size={18}/></button>
                                     </div>
