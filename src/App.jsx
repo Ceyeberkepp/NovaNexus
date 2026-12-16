@@ -1,3 +1,4 @@
+import {uploadResumable,maxResumableBytes} from './resumable-attachments.mjs';
 import CalendarEventDialog from './CalendarEventDialog';
 import {calendarInvitation} from './calendar-invite.mjs';
 import {calendarWeekdays} from './calendar-locales.mjs';
@@ -1200,6 +1201,21 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
     const [chatError, setChatError] = useState("");
     const attachmentInputRef=useRef(null);
     const [uploadingAttachment,setUploadingAttachment]=useState(false);
+    const [uploadProgress,setUploadProgress]=useState(null);
+    const [pendingUpload,setPendingUpload]=useState(null);
+    const [cancelingUpload,setCancelingUpload]=useState(false);
+    const uploadController=useRef(null);
+    const uploadSession=useRef(null);
+    const uploadLock=useRef(false);
+    useEffect(()=>()=>{uploadController.current?.abort();},[]);
+    const pauseAttachment=()=>uploadController.current?.abort();
+    const discardAttachment=async()=>{
+      if(!pendingUpload||uploadLock.current||cancelingUpload)return;
+      setCancelingUpload(true);
+      try{await pendingUpload.cancel();setPendingUpload(null);setChatError('');}
+      catch(error){setChatError(error.message||'Unable to discard saved transfer');}
+      finally{setCancelingUpload(false);}
+    };
     const [prefs,setPrefs] = useState(()=>readChatPreferences(currentUser?.id||0));
     const [recentMap,setRecentMap] = useState({});
     const lastSeenRef=useRef({});
@@ -1343,22 +1359,34 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
     const uploadAttachment=async file=>{
       if(!file||!selectedChat)return;
       if(selectedChat.members){setChatError('Group attachments are not enabled yet');return;}
-      if(file.size===0||file.size>10*1024*1024){setChatError('Select a nonempty file up to 10 MB');return;}
-      setChatError('');setUploadingAttachment(true);
+      if(uploadLock.current||cancelingUpload)return;
+      if(pendingUpload&&(pendingUpload.peer!==Number(selectedChat.id)||pendingUpload.name!==file.name)){setChatError('Resume or discard the previous large transfer first.');return;}
+      if(file.size===0||file.size>maxResumableBytes){setChatError('Select a nonempty file up to 45 GB');return;}
+      const peer=Number(selectedChat.id);
+      const controller=new AbortController();
+      uploadController.current=controller;uploadSession.current=null;uploadLock.current=true;
+      setChatError('');setUploadingAttachment(true);setUploadProgress({uploaded:0,total:file.size});
       try{
-        const form=new FormData();form.append('file',file,file.name);
-        const res=await fetch('/api/messages/attachment?peer='+encodeURIComponent(selectedChat.id),{method:'POST',credentials:'same-origin',body:form});
-        const payload=await res.json().catch(()=>({}));
-        if(!res.ok)throw new Error(payload.error||`Upload failed (HTTP ${res.status})`);
-        const m=payload.message;
+        let m;
+        if(file.size>10*1024*1024){
+          try{m=await uploadResumable(file,{userId:currentUser.id,peer,signal:controller.signal,onProgress:setUploadProgress,onSession:value=>{uploadSession.current=value;setPendingUpload({...value,peer,name:file.name})}});}
+          catch(error){if(error.status===404&&!uploadSession.current)throw Error('Large transfers are not enabled on this server. Select a file up to 10 MB.');throw error;}
+        }else{
+          const form=new FormData();form.append('file',file,file.name);
+          const res=await fetch('/api/messages/attachment?peer='+encodeURIComponent(peer),{method:'POST',credentials:'same-origin',body:form,signal:controller.signal});
+          const payload=await res.json().catch(()=>({}));
+          if(!res.ok)throw new Error(payload.error||('Upload failed (HTTP '+res.status+')'));
+          m=payload.message;
+        }
         if(!m?.id||!m?.attachment)throw new Error('The server did not confirm the attachment');
+        if(file.size>10*1024*1024)setPendingUpload(previous=>previous?.id===uploadSession.current?.id?null:previous);
         forcePeer.current=selectedChat.id;
-        setMessages(previous=>({...previous,[selectedChat.id]:[...(previous[selectedChat.id]||[]),{
+        setMessages(previous=>({...previous,[peer]:[...(previous[peer]||[]).filter(item=>String(item.id)!==String(m.id)),{
           id:m.id,text:m.text,sender:'me',attachment:m.attachment,timestamp:m.created_at,time:formatMessageTime(m.created_at)
         }]}));
         setRecentMap(p=>({...p,[Number(selectedChat.id)]:Date.now()}));
-      }catch(error){setChatError(error.message||'Upload failed');}
-      finally{setUploadingAttachment(false);if(attachmentInputRef.current)attachmentInputRef.current.value='';}
+      }catch(error){setChatError(controller.signal.aborted?'Transfer paused. Select the same file in this conversation to retry.':error.message||'Upload failed');}
+      finally{uploadLock.current=false;uploadController.current=null;uploadSession.current=null;setUploadingAttachment(false);setUploadProgress(null);if(attachmentInputRef.current)attachmentInputRef.current.value='';}
     };
         const handleCreateGroup = () => {
         if(!newGroupName || selectedUsersForGroup.length === 0) return;
@@ -1634,7 +1662,8 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
                             
                             {newMessages&&<button type="button" onClick={scrollLatest} className="self-center bg-indigo-600 text-white rounded-full px-4 py-2 text-sm">New messages ↓</button>}
                             <div className="shrink-0 p-2 md:p-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-white border-t border-slate-200/60">
-                                {uploadingAttachment&&<p role="status" className="mb-2 text-xs text-indigo-700">Uploading attachment…</p>}
+                                {!uploadingAttachment&&pendingUpload&&<div className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50 p-2 text-xs text-indigo-800"><div className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 break-all">Saved transfer: {pendingUpload.name}</span><div className="flex gap-2"><button type="button" disabled={cancelingUpload||pendingUpload.peer!==Number(selectedChat.id)} onClick={()=>attachmentInputRef.current?.click()} className="rounded border border-indigo-200 px-2 py-1">Resume</button><button type="button" disabled={cancelingUpload} onClick={discardAttachment} className="rounded border border-rose-200 px-2 py-1 text-rose-700">{cancelingUpload?'Discarding…':'Discard'}</button></div></div></div>}
+                                {uploadingAttachment&&<div className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50 p-2 text-xs text-indigo-800"><div className="flex items-center justify-between gap-2"><span role="status">{uploadProgress?.total>10*1024*1024?'Uploading or verifying chunks… '+Math.floor(100*uploadProgress.uploaded/uploadProgress.total)+'%':'Uploading attachment…'}</span><button type="button" onClick={pauseAttachment} className="rounded border border-indigo-200 px-2 py-1">Pause</button></div>{uploadProgress?.total>10*1024*1024&&<progress aria-label="File transfer progress" max={uploadProgress.total} value={uploadProgress.uploaded} className="mt-2 w-full"/>}</div>}
                                 {emojiOpen&&<section aria-label="Emoji picker" onKeyDown={e=>{if(e.key==='Escape')setEmojiOpen(false)}} className="max-w-4xl mx-auto mb-2 rounded-xl border border-slate-200 bg-white p-2">
                                     <div className="flex gap-2"><input aria-label="Search emojis" placeholder="Search emojis" value={emojiQuery} onChange={e=>setEmojiQuery(e.target.value)} className="min-w-0 flex-1 rounded border p-2 text-base"/><select aria-label="Emoji skin tone" className="max-w-28 rounded border p-1" value={emojiTone} onChange={e=>setEmojiTone(e.target.value)}>{['','🏻','🏼','🏽','🏾','🏿'].map((tone,i)=><option key={i} value={tone}>{tone?'👍'+tone:'Default'}</option>)}</select><button type="button" aria-label="Close emoji picker" onClick={()=>setEmojiOpen(false)} className="p-2"><X size={18}/></button></div>
                                     <div className="max-h-[min(32dvh,240px)] overflow-y-auto overscroll-contain">
