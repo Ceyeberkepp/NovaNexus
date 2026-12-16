@@ -1,4 +1,5 @@
 import {collectUplinkCounters,measureUplink,classifyUplink} from './nime-uplink.mjs';
+import {codecCounters,codecWorkload,codecPressure} from './nime-codec.mjs';
 import {videoLatencyCounters,videoLatencyInterval} from './video-latency.mjs';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {RoomEvent,Track} from 'livekit-client';
@@ -24,6 +25,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
  const qualityRef=useRef({});
  const previousTracks=useRef({});
  const latencyRef=useRef({});
+ const codecRef=useRef({});
  const uplinkRef=useRef(null);
  const routeHistory=useRef([]);
  const [routeSamples,setRouteSamples]=useState([]);
@@ -46,7 +48,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
      if(Object.prototype.hasOwnProperty.call(previousTracks.current,key)&&remoteVideoTrackChanged(previousTracks.current[key],track)){
        delete lastFrames.current[key];
        delete healthRef.current[key];
-       delete qualityRef.current[key];delete latencyRef.current[key];
+       delete qualityRef.current[key];delete latencyRef.current[key];delete codecRef.current[key];
      }
    }
    previousTracks.current=currentTracks;
@@ -58,6 +60,9 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
      try{
        const report=await track.getRTCStatsReport();
        const stats=summarizeVideoRtpStats(report,!!p.isLocal);
+       const codecCurrent=codecCounters(report,!!p.isLocal);
+       const codecMetrics=codecWorkload(codecRef.current[key],codecCurrent);
+       if(live)codecRef.current[key]=codecCurrent;
        let measuredUplink=null;
        if(p.isLocal){
         const current=collectUplinkCounters(report);
@@ -91,7 +96,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
        const quality=Object.values(samples).map(({interval,quality})=>({interval,quality}));
        const capture=track.mediaStreamTrack?.getSettings?.()||{};
        const dimensions=Number.isFinite(capture.width)&&Number.isFinite(capture.height)?{width:capture.width,height:capture.height,fps:Number.isFinite(capture.frameRate)?capture.frameRate:null}:null;
-       return [key,stats?{...stats,measuredUplink,playoutDelay,quality,hardware,source,capture:p.isLocal?dimensions:null,received:p.isLocal?null:dimensions,availableOutgoingBitrate:Number.isFinite(pair?.availableOutgoingBitrate)?pair.availableOutgoingBitrate:null,publishedDimensions:publication?.dimensions?{width:publication.dimensions.width,height:publication.dimensions.height}:null,layers:videoQualityLayers(report,!!p.isLocal),ice:summarizeICETransport(report,p.isLocal?'outbound-rtp':'inbound-rtp'),deltaFrames:previous===undefined?null:Math.max(0,stats.frames-previous)}:null];
+       return [key,stats?{...stats,codecMetrics,measuredUplink,playoutDelay,quality,hardware,source,capture:p.isLocal?dimensions:null,received:p.isLocal?null:dimensions,availableOutgoingBitrate:Number.isFinite(pair?.availableOutgoingBitrate)?pair.availableOutgoingBitrate:null,publishedDimensions:publication?.dimensions?{width:publication.dimensions.width,height:publication.dimensions.height}:null,layers:videoQualityLayers(report,!!p.isLocal),ice:summarizeICETransport(report,p.isLocal?'outbound-rtp':'inbound-rtp'),deltaFrames:previous===undefined?null:Math.max(0,stats.frames-previous)}:null];
      }catch{return [key,null];}
    }));
    if(!live)return;
@@ -119,6 +124,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
    const selected=results.find(([,value])=>value?.ice);
    setIcePath(selected?.[1]?.ice||null);
    for(const key of Object.keys(qualityRef.current))if(!currentTracks[key])delete qualityRef.current[key];
+   for(const key of Object.keys(codecRef.current))if(!currentTracks[key])delete codecRef.current[key];
    }finally{sampling=false;}
   };
   sample();
@@ -184,6 +190,8 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
              {!p.isLocal&&Number.isFinite(video.playoutDelay)&&<p>Video jitter-buffer delay: {Math.round(video.playoutDelay)} ms</p>}
              {video.layers?.map((layer,i)=><p key={i}>RTP layer {i+1}: {layer.width&&layer.height?`${layer.width} × ${layer.height}`:'Resolution unavailable'} · {layer.fps===null?'FPS unavailable':`${Math.round(layer.fps)} FPS`}{layer.limitation?` · limitation: ${layer.limitation}`:''}{layer.packetsLost!==null?` · lost packets: ${layer.packetsLost}`:''}</p>)}
              {video.quality?.map(({interval,quality},i)=><p key={i}>Quality stream {i+1}: {interval?.bitrate!=null?Math.round(interval.bitrate/1000)+' kbps':'Bitrate unavailable'} · {interval?.loss!=null?(interval.loss*100).toFixed(1)+'% loss':'Loss unavailable'} · {interval?.rtt!=null?Math.round(interval.rtt*1000)+' ms RTT':'RTT unavailable'} · {quality.reason} ({quality.tier})</p>)}
+             <p>NIME {p.isLocal?'encoder':'decoder'} workload: {codecPressure(video.codecMetrics)}.</p>
+             {video.codecMetrics?.map((m,i)=><p key={i}>Codec stream {i+1}: {m.fps.toFixed(1)} processed FPS · {m.msPerFrame.toFixed(2)} ms/frame (reported codec processing time).</p>)}
              {video.hardware?.map((h,i)=><p key={i}>Media engine {i+1}: {h.codec||'Codec unavailable'} · {h.implementation||'Implementation not reported'} · {h.powerEfficient===null?'Power efficiency unknown':h.powerEfficient?'Power-efficient path reported':'Non-power-efficient path reported'}{h.limitation?` · ${h.limitation} limitation`:''}</p>)}
              <p>{video.deltaFrames===null?'Measuring new frames…':video.deltaFrames>0?video.deltaFrames+' new frames in the last sample':'No additional frames in the last sample'}</p>
            </div>;
