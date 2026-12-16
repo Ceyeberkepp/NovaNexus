@@ -17,7 +17,7 @@ const WATCHED=[
  RoomEvent.TrackMuted,RoomEvent.TrackUnmuted,
  RoomEvent.ConnectionStateChanged,RoomEvent.Reconnecting,RoomEvent.Reconnected
 ];
-export default function MeetingDiagnostics({room,expanded=false,onClose,preferredQuality,preferredFps,videoPriority,requestedRoute,transportPolicy,routeAttempt=0}){
+export default function MeetingDiagnostics({room,expanded=false,onClose,preferredQuality,preferredFps,videoPriority,requestedRoute,transportPolicy,routeAttempt=0,nimeComparisonSession}){
  const [codecCapabilities,setCodecCapabilities]=useState(null);
  useEffect(()=>{
   if(!expanded)return;
@@ -38,9 +38,10 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
  const codecRef=useRef({});
  const uplinkRef=useRef(null);
  const routeHistory=useRef([]);
- const routeCompareHistory=useRef([]);
+ const fallbackComparison=useRef({rows:[],sequence:0});
+ const comparisonSession=nimeComparisonSession||fallbackComparison.current;
  const routeCompareTrack=useRef({track:null,pair:null,sequence:0});
- const [routeComparison,setRouteComparison]=useState({status:'insufficient-comparable-samples'});
+ const [routeComparison,setRouteComparison]=useState(()=>compareNimeRoutes(comparisonSession.rows));
  const [routeSamples,setRouteSamples]=useState([]);
  useEffect(()=>{
   let live=true;
@@ -109,7 +110,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
        const quality=Object.values(samples).map(({interval,quality})=>({interval,quality}));
        const capture=track.mediaStreamTrack?.getSettings?.()||{};
        const dimensions=Number.isFinite(capture.width)&&Number.isFinite(capture.height)?{width:capture.width,height:capture.height,fps:Number.isFinite(capture.frameRate)?capture.frameRate:null}:null;
-       if(p.isLocal&&live){const previous=routeCompareTrack.current;const pairId=pair?.id??null;if(previous.track!==track||previous.pair!==pairId){routeCompareTrack.current={track,pair:pairId,sequence:previous.sequence+1};}}
+       if(p.isLocal&&live){const previous=routeCompareTrack.current;const pairId=pair?.id??null;if(previous.track!==track||previous.pair!==pairId){routeCompareTrack.current={track,pair:pairId,sequence:++comparisonSession.sequence};}}
        return [key,stats?{...stats,codecMetrics,measuredUplink,playoutDelay,quality,hardware,source,capture:p.isLocal?dimensions:null,received:p.isLocal?null:dimensions,availableOutgoingBitrate:Number.isFinite(pair?.availableOutgoingBitrate)?pair.availableOutgoingBitrate:null,publishedDimensions:publication?.dimensions?{width:publication.dimensions.width,height:publication.dimensions.height}:null,layers:videoQualityLayers(report,!!p.isLocal),ice:summarizeICETransport(report,p.isLocal?'outbound-rtp':'inbound-rtp'),deltaFrames:previous===undefined?null:Math.max(0,stats.frames-previous)}:null];
      }catch{return [key,null];}
    }));
@@ -129,8 +130,8 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
     const rtts=sample.rttMs.filter(Number.isFinite);
     const kind=v.ice.relayed?'relay':['srflx','prflx'].includes(v.ice.candidateType)?'direct':null;
     const row={atMs:Date.now(),kind,protocol:v.ice.protocol,relayProtocol:v.ice.relayProtocol,profile,pathKey:routeCompareTrack.current.pair?String(routeCompareTrack.current.sequence):null,measuredBps:measured?.bitrate,frames:measured?.frames,rttMs:rtts.length?Math.max(...rtts):null};
-    routeCompareHistory.current=[...routeCompareHistory.current.slice(-149),row];
-    setRouteComparison(compareNimeRoutes(routeCompareHistory.current));
+    comparisonSession.rows=[...comparisonSession.rows.slice(-149),row];
+    setRouteComparison(compareNimeRoutes(comparisonSession.rows));
    }
    const health={};
    for(const p of participants){
