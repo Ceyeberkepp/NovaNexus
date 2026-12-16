@@ -64,14 +64,16 @@ func (s *Server) resumableUploadAPI(w http.ResponseWriter,r *http.Request){
 func (s *Server) resumableUploadStatus(ctx context.Context,w http.ResponseWriter,id string,owner int64){
  tx,err:=s.db.BeginTx(ctx,pgx.TxOptions{IsoLevel:pgx.RepeatableRead,AccessMode:pgx.ReadOnly})
  if err!=nil{fail(w,503,"Upload unavailable");return};defer tx.Rollback(ctx)
- var size int64;var expiry time.Time
- err=tx.QueryRow(ctx,"SELECT total_bytes,expires_at FROM attachment_uploads WHERE id::text=$1 AND owner_id=$2 AND completed_message_id IS NULL AND expires_at>NOW()",id,owner).Scan(&size,&expiry)
+ var size int64;var expiry time.Time;var completed *int64
+ err=tx.QueryRow(ctx,"SELECT total_bytes,expires_at,completed_message_id FROM attachment_uploads WHERE id::text=$1 AND owner_id=$2 AND (completed_message_id IS NOT NULL OR expires_at>NOW())",id,owner).Scan(&size,&expiry,&completed)
  if err!=nil{fail(w,404,"Upload not found");return}
- rows,err:=tx.Query(ctx,"SELECT chunk_index FROM attachment_upload_chunks WHERE upload_id::text=$1 ORDER BY chunk_index",id)
+ count,_:=resumableChunkCount(size)
+ if completed!=nil{respond(w,200,map[string]any{"id":id,"size":size,"chunkBytes":resumableChunkBytes,"chunkCount":count,"completed":true});return}
+ rows,err:=tx.Query(ctx,"SELECT chunk_index,encode(sha256,'hex') FROM attachment_upload_chunks WHERE upload_id::text=$1 ORDER BY chunk_index",id)
  if err!=nil{fail(w,503,"Upload unavailable");return};defer rows.Close()
  chunks:=make([]int,0)
- for rows.Next(){var index int;if rows.Scan(&index)!=nil{fail(w,503,"Upload unavailable");return};chunks=append(chunks,index)}
+ hashes:=make(map[int]string)
+ for rows.Next(){var index int;var hash string;if rows.Scan(&index,&hash)!=nil{fail(w,503,"Upload unavailable");return};chunks=append(chunks,index);hashes[index]=hash}
  if rows.Err()!=nil{fail(w,503,"Upload unavailable");return}
- count,_:=resumableChunkCount(size)
- respond(w,200,map[string]any{"id":id,"size":size,"chunkBytes":resumableChunkBytes,"chunkCount":count,"received":chunks,"expiresAt":expiry})
+ respond(w,200,map[string]any{"id":id,"size":size,"chunkBytes":resumableChunkBytes,"chunkCount":count,"received":chunks,"hashes":hashes,"expiresAt":expiry})
 }
