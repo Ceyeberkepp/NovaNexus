@@ -216,6 +216,7 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/messages/reactions":s.messageReactionsAPI(w,r)
  case "/api/messages/recent":s.recentMessagesAPI(w,r)
  case "/api/messages":s.messagesAPI(w,r)
+ case "/api/messages/uploads/download":s.resumableDownloadAPI(w,r)
  case "/api/messages/uploads/chunk":s.resumableChunkAPI(w,r)
  case "/api/messages/uploads":s.resumableUploadAPI(w,r)
  case "/api/messages/attachment":s.messageAttachmentAPI(w,r)
