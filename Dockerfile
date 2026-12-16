@@ -5,7 +5,7 @@ RUN npm install --no-audit --no-fund
 COPY . .
 RUN npm run build
 # Rasterize the existing brand icon for iOS and Android home screens.
-RUN apk add --no-cache librsvg && \
+RUN apk add --no-cache librsvg-tools && \
     rsvg-convert --width 180 --height 180 --keep-aspect-ratio --background-color white --page-width 180 --page-height 180 --left 7 --top 0 public/nexus-workspace-icon.svg -o dist/nexus-touch-icon.png && \
     rsvg-convert --width 192 --height 192 --keep-aspect-ratio --background-color white --page-width 192 --page-height 192 --left 7 --top 0 public/nexus-workspace-icon.svg -o dist/nexus-icon-192.png && \
     rsvg-convert --width 512 --height 512 --keep-aspect-ratio --background-color white --page-width 512 --page-height 512 --left 20 --top 0 public/nexus-workspace-icon.svg -o dist/nexus-icon-512.png
