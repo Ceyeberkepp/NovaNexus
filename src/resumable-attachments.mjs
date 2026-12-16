@@ -45,17 +45,19 @@ export async function uploadResumable(file,{userId,peer,signal,onProgress=()=>{}
  }
  if(session.size!==file.size||session.chunkBytes!==chunkBytes||session.chunkCount!==Math.ceil(file.size/chunkBytes)||typeof id!=='string')throw Error('Invalid upload session');
  onSession({id,cancel:async()=>{await post('cancel',{id});try{localStorage.removeItem(key)}catch{}}});
+ if(session.completed){const result=await retry(()=>post('complete',{id},signal),signal);if(!result.message?.id||!result.message?.attachment)throw Error('Server did not confirm attachment');try{localStorage.removeItem(key)}catch{}onProgress({uploaded:file.size,total:file.size});return result.message;}
  const received=new Set(session.received||[]);
  let uploaded=0;
  for(let index=0;index<session.chunkCount;index++){
   if(signal?.aborted)throw signal.reason;
   const start=index*chunkBytes,end=Math.min(start+chunkBytes,file.size);
   const blob=file.slice(start,end);
-  // Re-submit even received chunks: the server compares their stored hashes.
-  // This prevents a sampled fingerprint match from silently mixing files.
+  // Hash local chunks before skipping them; a sampled fingerprint alone is insufficient.
   const checksum=await digest(blob);
-  await retry(()=>request(endpoint+'/chunk?id='+encodeURIComponent(id)+'&index='+index,{method:'PUT',headers:{'Content-Type':'application/octet-stream','X-Chunk-SHA256':checksum},body:blob,signal}),signal);
-  uploaded+=blob.size;onProgress({uploaded,total:file.size,verifiedPreviously:received.has(index)});
+  const verified=received.has(index)&&session.hashes?.[index]===checksum;
+  if(received.has(index)&&session.hashes?.[index]&&!verified)throw Error('The selected file differs from the saved upload. Cancel the saved transfer before starting again.');
+  if(!verified)await retry(()=>request(endpoint+'/chunk?id='+encodeURIComponent(id)+'&index='+index,{method:'PUT',headers:{'Content-Type':'application/octet-stream','X-Chunk-SHA256':checksum},body:blob,signal}),signal);
+  uploaded+=blob.size;onProgress({uploaded,total:file.size,verifiedPreviously:verified});
  }
  const result=await retry(()=>post('complete',{id},signal),signal);
  if(!result.message?.id||!result.message?.attachment)throw Error('Server did not confirm attachment');
