@@ -1,3 +1,4 @@
+import {uploadResumable,maxResumableBytes} from './resumable-attachments.mjs';
 import CalendarEventDialog from './CalendarEventDialog';
 import {calendarInvitation} from './calendar-invite.mjs';
 import {calendarWeekdays} from './calendar-locales.mjs';
@@ -1200,6 +1201,12 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
     const [chatError, setChatError] = useState("");
     const attachmentInputRef=useRef(null);
     const [uploadingAttachment,setUploadingAttachment]=useState(false);
+    const [uploadProgress,setUploadProgress]=useState(null);
+    const uploadController=useRef(null);
+    const uploadSession=useRef(null);
+    const uploadLock=useRef(false);
+    useEffect(()=>()=>{uploadController.current?.abort();},[]);
+    const pauseAttachment=()=>uploadController.current?.abort();
     const [prefs,setPrefs] = useState(()=>readChatPreferences(currentUser?.id||0));
     const [recentMap,setRecentMap] = useState({});
     const lastSeenRef=useRef({});
@@ -1335,22 +1342,32 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
     const uploadAttachment=async file=>{
       if(!file||!selectedChat)return;
       if(selectedChat.members){setChatError('Group attachments are not enabled yet');return;}
-      if(file.size===0||file.size>10*1024*1024){setChatError('Select a nonempty file up to 10 MB');return;}
-      setChatError('');setUploadingAttachment(true);
+      if(uploadLock.current)return;
+      if(file.size===0||file.size>maxResumableBytes){setChatError('Select a nonempty file up to 45 GB');return;}
+      const peer=Number(selectedChat.id);
+      const controller=new AbortController();
+      uploadController.current=controller;uploadSession.current=null;uploadLock.current=true;
+      setChatError('');setUploadingAttachment(true);setUploadProgress({uploaded:0,total:file.size});
       try{
-        const form=new FormData();form.append('file',file,file.name);
-        const res=await fetch('/api/messages/attachment?peer='+encodeURIComponent(selectedChat.id),{method:'POST',credentials:'same-origin',body:form});
-        const payload=await res.json().catch(()=>({}));
-        if(!res.ok)throw new Error(payload.error||`Upload failed (HTTP ${res.status})`);
-        const m=payload.message;
+        let m;
+        if(file.size>10*1024*1024){
+          try{m=await uploadResumable(file,{userId:currentUser.id,peer,signal:controller.signal,onProgress:setUploadProgress,onSession:value=>{uploadSession.current=value}});}
+          catch(error){if(error.status===404&&!uploadSession.current)throw Error('Large transfers are not enabled on this server. Select a file up to 10 MB.');throw error;}
+        }else{
+          const form=new FormData();form.append('file',file,file.name);
+          const res=await fetch('/api/messages/attachment?peer='+encodeURIComponent(peer),{method:'POST',credentials:'same-origin',body:form,signal:controller.signal});
+          const payload=await res.json().catch(()=>({}));
+          if(!res.ok)throw new Error(payload.error||('Upload failed (HTTP '+res.status+')'));
+          m=payload.message;
+        }
         if(!m?.id||!m?.attachment)throw new Error('The server did not confirm the attachment');
         forcePeer.current=selectedChat.id;
-        setMessages(previous=>({...previous,[selectedChat.id]:[...(previous[selectedChat.id]||[]),{
+        setMessages(previous=>({...previous,[peer]:[...(previous[peer]||[]).filter(item=>String(item.id)!==String(m.id)),{
           id:m.id,text:m.text,sender:'me',attachment:m.attachment,timestamp:m.created_at,time:formatMessageTime(m.created_at)
         }]}));
         setRecentMap(p=>({...p,[Number(selectedChat.id)]:Date.now()}));
-      }catch(error){setChatError(error.message||'Upload failed');}
-      finally{setUploadingAttachment(false);if(attachmentInputRef.current)attachmentInputRef.current.value='';}
+      }catch(error){setChatError(controller.signal.aborted?'Transfer paused. Select the same file in this conversation to retry.':error.message||'Upload failed');}
+      finally{uploadLock.current=false;uploadController.current=null;uploadSession.current=null;setUploadingAttachment(false);setUploadProgress(null);if(attachmentInputRef.current)attachmentInputRef.current.value='';}
     };
         const handleCreateGroup = () => {
         if(!newGroupName || selectedUsersForGroup.length === 0) return;
@@ -1626,7 +1643,7 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
                             
                             {newMessages&&<button type="button" onClick={scrollLatest} className="self-center bg-indigo-600 text-white rounded-full px-4 py-2 text-sm">New messages ↓</button>}
                             <div className="shrink-0 p-2 md:p-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-white border-t border-slate-200/60">
-                                {uploadingAttachment&&<p role="status" className="mb-2 text-xs text-indigo-700">Uploading attachment…</p>}
+                                {uploadingAttachment&&<div className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50 p-2 text-xs text-indigo-800"><div className="flex items-center justify-between gap-2"><span role="status">{uploadProgress?.total>10*1024*1024?'Uploading or verifying chunks… '+Math.floor(100*uploadProgress.uploaded/uploadProgress.total)+'%':'Uploading attachment…'}</span><button type="button" onClick={pauseAttachment} className="rounded border border-indigo-200 px-2 py-1">Pause</button></div>{uploadProgress?.total>10*1024*1024&&<progress aria-label="File transfer progress" max={uploadProgress.total} value={uploadProgress.uploaded} className="mt-2 w-full"/>}</div>}
                                 <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex gap-1 sm:gap-3 max-w-4xl mx-auto w-full">
                                     <div className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl flex items-center px-1 sm:px-2 focus-within:ring-2 focus-within:ring-indigo-50 focus-within:border-indigo-200 transition-all">
                                         <input className="flex-1 min-w-0 px-2 sm:px-3 py-3.5 bg-transparent border-none outline-none text-base md:text-xs font-medium text-slate-700 placeholder:text-slate-400" placeholder="Type a message..." value={inputText} onChange={(e) => setInputText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&prefs.sendCtrlEnter){e.preventDefault();if(e.ctrlKey)sendMessage();}}}/>
