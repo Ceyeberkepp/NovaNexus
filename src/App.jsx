@@ -1200,6 +1200,7 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
     },[]);
     const [chatError, setChatError] = useState("");
     const attachmentInputRef=useRef(null);
+    const gifInputRef=useRef(null);
     const [uploadingAttachment,setUploadingAttachment]=useState(false);
     const [uploadProgress,setUploadProgress]=useState(null);
     const [pendingUpload,setPendingUpload]=useState(null);
@@ -1313,6 +1314,15 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
       } catch(e){setChatError(e.message||"Message not sent");}
     };
     
+    const uploadLocalGif=async file=>{
+      if(!file)return;
+      if(file.size<6||file.size>10*1024*1024){setChatError('Select a GIF up to 10 MB');return;}
+      try{
+        const signature=await file.slice(0,6).text();
+        if(signature!=='GIF87a'&&signature!=='GIF89a'){setChatError('Select a valid GIF image');return;}
+        await uploadAttachment(file);
+      }catch{setChatError('Unable to read the GIF file');}
+    };
     const uploadAttachment=async file=>{
       if(!file||!selectedChat)return;
       if(selectedChat.members){setChatError('Group attachments are not enabled yet');return;}
@@ -1630,6 +1640,8 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
                                     <div className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl flex items-center px-1 sm:px-2 focus-within:ring-2 focus-within:ring-indigo-50 focus-within:border-indigo-200 transition-all">
                                         <input className="flex-1 min-w-0 px-2 sm:px-3 py-3.5 bg-transparent border-none outline-none text-base md:text-xs font-medium text-slate-700 placeholder:text-slate-400" placeholder="Type a message..." value={inputText} onChange={(e) => setInputText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&prefs.sendCtrlEnter){e.preventDefault();if(e.ctrlKey)sendMessage();}}}/>
                                         <input ref={attachmentInputRef} type="file" className="hidden" aria-label="Choose file or photo to send" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void uploadAttachment(file);}}/>
+                                        <input ref={gifInputRef} type="file" accept="image/gif,.gif" className="hidden" aria-label="Choose a GIF from your device" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void uploadLocalGif(file);}}/>
+                                        <button type="button" disabled={uploadingAttachment||cancelingUpload||!!selectedChat.members} aria-label="Send GIF from device" title="Send GIF from device" onClick={()=>gifInputRef.current?.click()} className="shrink-0 rounded border border-slate-300 px-1 py-0.5 text-[10px] font-bold text-slate-500 hover:text-indigo-600 disabled:opacity-40">GIF</button>
                                         <button type="button" aria-label="Choose emoji" title="Choose emoji" aria-expanded={emojiOpen} onClick={()=>setEmojiOpen(v=>!v)} className="p-1.5 text-lg shrink-0">😊</button>
                                         <button type="button" disabled={uploadingAttachment} title="Attach photo or file" aria-label="Attach photo or file" onClick={()=>attachmentInputRef.current?.click()} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-40"><ImageIcon size={18}/></button>
                                         <button type="button" disabled={uploadingAttachment} title="Attach document" aria-label="Attach document" onClick={()=>attachmentInputRef.current?.click()} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-40"><UploadCloud size={18}/></button>
