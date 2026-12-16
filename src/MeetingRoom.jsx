@@ -33,6 +33,8 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
   const camera=useMemo(()=>cameraOptions(prefs,preferMobileH264),[prefs.callQuality,prefs.callVideoDevice,prefs.callVideoPriority,prefs.callSingleStream,prefs.callFrameRate,preferMobileH264]);
 
   const routeTrialUsed=useRef(false);
+  // Keep anonymous comparison samples across a LiveKit token remount, not across meetings.
+  const nimeComparisonSession=useMemo(()=>({rows:[],sequence:0}),[roomId,preferenceId]);
   const learnedRelay=useRef(readNimeHint()&&navigator.connection?.type==='cellular');
   const routePolicy=(attempt)=>chooseNimePolicy({preference:prefs.callMediaRoute,attempt,learned:learnedRelay.current,network:navigator.connection?.type});
   const [showSettings,setShowSettings] = useState(false);
@@ -244,7 +246,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       <RememberLocalMedia stateRef={localMediaRef}/>
       <MeetingOutputPreference deviceId={prefs.callSpeakerDevice}/>
       {connection.waitingRoom&&<HostWaitingRoom roomId={roomId}/>}
-      <ConferenceStage requestedRoute={connection.requestedRoute} transportPolicy={connection.transportPolicy} routeAttempt={connection.routeAttempt||0} cameraPrefs={prefs} initialCameraEnabled={!!initialMedia.video} preferredQuality={prefs.callQuality} videoPriority={prefs.callVideoPriority} enhanceVideo={prefs.callVideoEnhance===true} aiEnhance={prefs.callAiEnhance===true} roomId={roomId} onEnd={leave} user={user} meetingView={meetingView} onViewChange={setMeetingView}/>
+      <ConferenceStage nimeComparisonSession={nimeComparisonSession} requestedRoute={connection.requestedRoute} transportPolicy={connection.transportPolicy} routeAttempt={connection.routeAttempt||0} cameraPrefs={prefs} initialCameraEnabled={!!initialMedia.video} preferredQuality={prefs.callQuality} videoPriority={prefs.callVideoPriority} enhanceVideo={prefs.callVideoEnhance===true} aiEnhance={prefs.callAiEnhance===true} roomId={roomId} onEnd={leave} user={user} meetingView={meetingView} onViewChange={setMeetingView}/>
       {appleMobile&&!audioOnly&&<MobileCameraRecovery/>}
       {!audioOnly&&<MobileBandwidthController prefs={prefs}/>}
       {!audioOnly&&<AudioCongestionGuard/>}
