@@ -172,6 +172,7 @@ func acceptedBrowserOrigin(r *http.Request, secure bool) bool {
 
 // Only the authenticated attachment upload route accepts multipart bodies.
 func validAPIContentType(method,path,header string) bool {
+ if method=="PUT"&&path=="/api/messages/uploads/chunk"{kind,_,err:=mime.ParseMediaType(header);return err==nil&&kind=="application/octet-stream"}
  if method=="POST"&&path=="/api/messages/attachment"{
   kind,params,err:=mime.ParseMediaType(header)
   return err==nil&&kind=="multipart/form-data"&&params["boundary"]!=""
@@ -215,6 +216,7 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/messages/reactions":s.messageReactionsAPI(w,r)
  case "/api/messages/recent":s.recentMessagesAPI(w,r)
  case "/api/messages":s.messagesAPI(w,r)
+ case "/api/messages/uploads/chunk":s.resumableChunkAPI(w,r)
  case "/api/messages/uploads":s.resumableUploadAPI(w,r)
  case "/api/messages/attachment":s.messageAttachmentAPI(w,r)
  case "/api/calendar":s.calendarAPI(w,r)
