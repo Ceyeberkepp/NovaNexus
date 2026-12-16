@@ -14,9 +14,16 @@ import (
 func resumableUploadsEnabled() bool {return os.Getenv("NEXUS_RESUMABLE_UPLOADS")=="true"}
 
 func (s *Server) resumableUploadAPI(w http.ResponseWriter,r *http.Request){
- if !resumableUploadsEnabled(){fail(w,404,"Not available");return}
  u,err:=s.who(r);if err!=nil{fail(w,401,"Sign in required");return}
  if u.MustChange{fail(w,403,"Password change required");return}
+ if r.Method==http.MethodGet&&r.URL.Query().Get("id")==""{
+  quota,err:=strconv.ParseInt(os.Getenv("NEXUS_RESUMABLE_QUOTA_BYTES"),10,64)
+  enabled:=resumableUploadsEnabled()&&err==nil&&quota>0
+  var maximum int64=0
+  if enabled{maximum=45000000000;if quota<maximum{maximum=quota}}
+  respond(w,200,map[string]any{"enabled":enabled,"maxBytes":maximum});return
+ }
+ if !resumableUploadsEnabled(){fail(w,404,"Not available");return}
  ctx:=r.Context()
  switch r.Method{
  case http.MethodPost:

@@ -1,4 +1,4 @@
-import {uploadResumable,maxResumableBytes} from './resumable-attachments.mjs';
+import {uploadResumable,maxResumableBytes,fetchTransferCapability} from './resumable-attachments.mjs';
 import CalendarEventDialog from './CalendarEventDialog';
 import {calendarInvitation} from './calendar-invite.mjs';
 import {calendarWeekdays} from './calendar-locales.mjs';
@@ -1369,6 +1369,9 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
       try{
         let m;
         if(file.size>10*1024*1024){
+          const capability=await fetchTransferCapability(controller.signal);
+          if(!capability.enabled)throw Error('Large transfers are disabled. Select a file up to 10 MB.');
+          if(file.size>capability.maxBytes)throw Error('File exceeds the configured server transfer limit ('+Math.floor(capability.maxBytes/1000000)+' MB).');
           try{m=await uploadResumable(file,{userId:currentUser.id,peer,signal:controller.signal,onProgress:setUploadProgress,onSession:value=>{uploadSession.current=value;setPendingUpload({...value,peer,name:file.name})}});}
           catch(error){if(error.status===404&&!uploadSession.current)throw Error('Large transfers are not enabled on this server. Select a file up to 10 MB.');throw error;}
         }else{
