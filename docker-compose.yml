@@ -24,6 +24,8 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://novanexus:${DB_PASSWORD:?Set DB_PASSWORD}@db:5432/novanexus
+      NEXUS_RESUMABLE_UPLOADS: ${NEXUS_RESUMABLE_UPLOADS:-false}
+      NEXUS_RESUMABLE_QUOTA_BYTES: ${NEXUS_RESUMABLE_QUOTA_BYTES:-0}
       NODE_ENV: production
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Set a unique random temporary administrator password}
       PORT: 3000
