@@ -1202,11 +1202,20 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
     const attachmentInputRef=useRef(null);
     const [uploadingAttachment,setUploadingAttachment]=useState(false);
     const [uploadProgress,setUploadProgress]=useState(null);
+    const [pendingUpload,setPendingUpload]=useState(null);
+    const [cancelingUpload,setCancelingUpload]=useState(false);
     const uploadController=useRef(null);
     const uploadSession=useRef(null);
     const uploadLock=useRef(false);
     useEffect(()=>()=>{uploadController.current?.abort();},[]);
     const pauseAttachment=()=>uploadController.current?.abort();
+    const discardAttachment=async()=>{
+      if(!pendingUpload||uploadLock.current||cancelingUpload)return;
+      setCancelingUpload(true);
+      try{await pendingUpload.cancel();setPendingUpload(null);setChatError('');}
+      catch(error){setChatError(error.message||'Unable to discard saved transfer');}
+      finally{setCancelingUpload(false);}
+    };
     const [prefs,setPrefs] = useState(()=>readChatPreferences(currentUser?.id||0));
     const [recentMap,setRecentMap] = useState({});
     const lastSeenRef=useRef({});
@@ -1342,7 +1351,8 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
     const uploadAttachment=async file=>{
       if(!file||!selectedChat)return;
       if(selectedChat.members){setChatError('Group attachments are not enabled yet');return;}
-      if(uploadLock.current)return;
+      if(uploadLock.current||cancelingUpload)return;
+      if(pendingUpload&&(pendingUpload.peer!==Number(selectedChat.id)||pendingUpload.name!==file.name)){setChatError('Resume or discard the previous large transfer first.');return;}
       if(file.size===0||file.size>maxResumableBytes){setChatError('Select a nonempty file up to 45 GB');return;}
       const peer=Number(selectedChat.id);
       const controller=new AbortController();
@@ -1351,7 +1361,7 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
       try{
         let m;
         if(file.size>10*1024*1024){
-          try{m=await uploadResumable(file,{userId:currentUser.id,peer,signal:controller.signal,onProgress:setUploadProgress,onSession:value=>{uploadSession.current=value}});}
+          try{m=await uploadResumable(file,{userId:currentUser.id,peer,signal:controller.signal,onProgress:setUploadProgress,onSession:value=>{uploadSession.current=value;setPendingUpload({...value,peer,name:file.name})}});}
           catch(error){if(error.status===404&&!uploadSession.current)throw Error('Large transfers are not enabled on this server. Select a file up to 10 MB.');throw error;}
         }else{
           const form=new FormData();form.append('file',file,file.name);
@@ -1361,6 +1371,7 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
           m=payload.message;
         }
         if(!m?.id||!m?.attachment)throw new Error('The server did not confirm the attachment');
+        if(file.size>10*1024*1024)setPendingUpload(previous=>previous?.id===uploadSession.current?.id?null:previous);
         forcePeer.current=selectedChat.id;
         setMessages(previous=>({...previous,[peer]:[...(previous[peer]||[]).filter(item=>String(item.id)!==String(m.id)),{
           id:m.id,text:m.text,sender:'me',attachment:m.attachment,timestamp:m.created_at,time:formatMessageTime(m.created_at)
@@ -1643,6 +1654,7 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
                             
                             {newMessages&&<button type="button" onClick={scrollLatest} className="self-center bg-indigo-600 text-white rounded-full px-4 py-2 text-sm">New messages ↓</button>}
                             <div className="shrink-0 p-2 md:p-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-white border-t border-slate-200/60">
+                                {!uploadingAttachment&&pendingUpload&&<div className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50 p-2 text-xs text-indigo-800"><div className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 break-all">Saved transfer: {pendingUpload.name}</span><div className="flex gap-2"><button type="button" disabled={cancelingUpload||pendingUpload.peer!==Number(selectedChat.id)} onClick={()=>attachmentInputRef.current?.click()} className="rounded border border-indigo-200 px-2 py-1">Resume</button><button type="button" disabled={cancelingUpload} onClick={discardAttachment} className="rounded border border-rose-200 px-2 py-1 text-rose-700">{cancelingUpload?'Discarding…':'Discard'}</button></div></div></div>}
                                 {uploadingAttachment&&<div className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50 p-2 text-xs text-indigo-800"><div className="flex items-center justify-between gap-2"><span role="status">{uploadProgress?.total>10*1024*1024?'Uploading or verifying chunks… '+Math.floor(100*uploadProgress.uploaded/uploadProgress.total)+'%':'Uploading attachment…'}</span><button type="button" onClick={pauseAttachment} className="rounded border border-indigo-200 px-2 py-1">Pause</button></div>{uploadProgress?.total>10*1024*1024&&<progress aria-label="File transfer progress" max={uploadProgress.total} value={uploadProgress.uploaded} className="mt-2 w-full"/>}</div>}
                                 <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex gap-1 sm:gap-3 max-w-4xl mx-auto w-full">
                                     <div className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl flex items-center px-1 sm:px-2 focus-within:ring-2 focus-within:ring-indigo-50 focus-within:border-indigo-200 transition-all">
