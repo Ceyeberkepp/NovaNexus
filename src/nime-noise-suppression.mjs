@@ -19,7 +19,7 @@ function fft(re,im,inverse=false){
 export function createNoiseSuppressor({channels=1,strength=0.8}={}){
  if(![1,2].includes(channels)||!Number.isFinite(strength)||strength<0||strength>1)throw Error('Invalid noise suppression configuration');
  const size=960,window=Float64Array.from({length:N},(_,i)=>Math.sin(Math.PI*(i+.5)/N));
- const states=Array.from({length:channels},()=>({input:[],output:Array(H).fill(0),overlap:new Float64Array(H),noise:new Float64Array(N/2+1),calibrated:0}));
+ const states=Array.from({length:channels},()=>({input:[],output:Array(N).fill(0),overlap:new Float64Array(H),noise:new Float64Array(N/2+1),calibrated:0}));
  let blocks=0,calibrationBlocks=0;
  function process(pcm,{noiseOnly=false}={}){
   if(!(pcm instanceof Float32Array)||pcm.length!==size*channels||typeof noiseOnly!=='boolean')throw Error('Invalid PCM block');
@@ -33,7 +33,7 @@ export function createNoiseSuppressor({channels=1,strength=0.8}={}){
     for(let k=0;k<=N/2;k++){
      const power=re[k]*re[k]+im[k]*im[k];
      if(noiseOnly)st.noise[k]=st.calibrated===0?power:0.9*st.noise[k]+0.1*power;
-     const gain=st.calibrated&&!noiseOnly?Math.max(0.12,Math.sqrt(Math.max(0,1-strength*Math.min(1,st.noise[k]/Math.max(power,1e-12))))):1;
+     const gain=st.calibrated&&!noiseOnly?Math.max(0.12,Math.sqrt(Math.max(0,1-strength*st.noise[k]/Math.max(power,1e-12)))):1;
      re[k]*=gain;im[k]*=gain;
      if(k>0&&k<N/2){re[N-k]*=gain;im[N-k]*=gain;}
     }
@@ -47,5 +47,5 @@ export function createNoiseSuppressor({channels=1,strength=0.8}={}){
   blocks++;if(noiseOnly)calibrationBlocks++;
   return out;
  }
- return {process,report:()=>({blocks,calibrationBlocks,calibrated:states.every(s=>s.calibrated>0),algorithm:'spectral-subtraction-dsp',windowSamples:N})};
+ return {process,report:()=>({blocks,calibrationBlocks,calibrated:states.every(s=>s.calibrated>0),algorithm:'spectral-subtraction-dsp',windowSamples:N,algorithmicDelaySamples:N})};
 }
