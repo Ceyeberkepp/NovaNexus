@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {makeParity,recoverParity} from './nime-fec-xor.mjs';
+test('recovers variable length single loss',()=>{const a=[new Uint8Array([1,2]),new Uint8Array([3]),new Uint8Array([4,5,6])];const p=makeParity(a);for(let i=0;i<a.length;i++){const b=a.slice();b[i]=null;assert.deepEqual(recoverParity(b,p),{index:i,data:a[i]});}assert.equal(recoverParity([null,null,a[2]],p),null);});
