@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {createLayerSelector} from './nime-layer-selection.mjs';
+test('slow upgrades and immediate downgrade protect bandwidth',()=>{const s=createLayerSelector();assert.equal(s.update(5000000).layer,null);s.update(5000000);assert.equal(s.update(5000000).layer,'low');for(let i=0;i<3;i++)s.update(5000000);assert.equal(s.update(5000000).layer,'mid');assert.equal(s.update(100000).layer,null);});
