@@ -22,11 +22,11 @@ import '@livekit/components-styles';
 
 // The built-in conference controls provide microphone, camera, screen sharing,
 // active-speaker layouts, in-room chat and a real leave button.
-export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=false,audioOnly=false,initialConnection=null}) {
-  const [permissionReady,setPermissionReady]=useState(hostStart);
+export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=false,audioOnly=false,initialConnection=null,resume=false,onJoined}) {
+  const [permissionReady,setPermissionReady]=useState(hostStart||resume);
   const [maxParticipants,setMaxParticipants] = useState(1000);
   const preferenceId=initialConnection?.guest?0:(user?.id||0);
-  const [prefs,setPrefs] = useState(()=>{const saved=readChatPreferences(preferenceId);return initialConnection?.guest&&autoJoin?{...saved,callCamEnabled:false,callMicEnabled:false}:saved;});
+  const [prefs,setPrefs] = useState(()=>{const saved=readChatPreferences(preferenceId);return resume||initialConnection?.guest&&autoJoin?{...saved,callCamEnabled:false,callMicEnabled:false}:saved;});
   // iPadOS can advertise a desktop user agent; detect touch-capable Apple tablets too.
   const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const preferMobileH264=preferHardwareH264();
@@ -213,6 +213,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       onConnected={()=>{
         if(activeTokenRef.current!==connection.token)return;
         connectedRef.current=true;
+        onJoined?.();
         recoveryPendingRef.current=false;
         // A short-lived ICE connection is not proof of stability. Do not
         // reset the retry budget until the call stays up for 30 seconds.
