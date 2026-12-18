@@ -140,7 +140,7 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
        <label className="block text-sm">Group name<input className={input} value={groupForm.name} minLength={2} maxLength={100} required onChange={e=>setGroupForm({...groupForm,name:e.target.value})}/></label>
        <label className="block text-sm">Description<textarea className={input} maxLength={500} value={groupForm.description} onChange={e=>setGroupForm({...groupForm,description:e.target.value})}/></label>
        <button disabled={loading} className={btn}>Create group</button>
-       <p className="text-xs text-slate-500">Group membership is stored in PostgreSQL. Custom permissions and group messaging require separate authorization before they can be enabled.</p>
+       <p className="text-xs text-slate-500">Create a group, then configure its permissions and membership below. System role groups are managed through the Users tab.</p>
      </form>
      <div className="space-y-4">{groups.map(g=><GroupEditor key={g.id} group={g} users={users} busy={loading} execute={execute}/>)}
       {groups.length===0&&<div className="rounded-2xl bg-white p-7 border text-sm text-slate-500">No groups have been created yet.</div>}
@@ -235,16 +235,17 @@ function UserRow({user,busy,update,onReset}){
  const [role,setRole]=useState(user.role);
  const [username,setUsername]=useState(user.username||'');
  const [editing,setEditing]=useState(false);
+ const protectedOwner=String(user.email||"").toLowerCase()==="admin@local.invalid";
  useEffect(()=>{setName(user.name);setRole(user.role);setUsername(user.username||'')},[user.name,user.role]);
  async function save(){await update(user,{name,role,username});setEditing(false);}
  const initials=String(user.name||'U').split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase();
  return <tr className="border-b border-slate-50 align-middle hover:bg-indigo-50/20">
   <td className="p-5"><div className="flex items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-xs font-black text-white">{initials}</span><div>{editing?<input aria-label={'Name '+user.email} className={input} minLength={2} maxLength={120} value={name} onChange={e=>setName(e.target.value)}/>:<div className="text-xs font-bold text-slate-800">{user.name}</div>}<div className="mt-1 text-[10px] text-slate-400">{user.email}{user.username?` · @${user.username}`:""}</div>{editing&&<input aria-label={"Username "+user.email} className={input+" mt-2"} minLength={3} maxLength={32} pattern="[a-z0-9_-]{3,32}" value={username} onChange={e=>setUsername(e.target.value.toLowerCase())}/>}</div></div></td>
-  <td className="p-5">{editing?<select aria-label={'Role '+user.email} className={input} value={role} onChange={e=>setRole(e.target.value)}><option>Regular</option><option>Admin</option></select>:<span className={'rounded-lg px-3 py-1.5 text-[9px] font-black uppercase '+(user.role==='Admin'?'bg-purple-50 text-purple-600':'bg-slate-100 text-slate-500')}>{user.role}</span>}</td>
+  <td className="p-5">{editing?<select aria-label={'Role '+user.email} className={input} value={role} onChange={e=>setRole(e.target.value)}><option>Regular</option><option>Manager</option><option>Team Lead</option><option>Admin</option></select>:<span className={'rounded-lg px-3 py-1.5 text-[9px] font-black uppercase '+(user.role==='Admin'?'bg-purple-50 text-purple-600':'bg-slate-100 text-slate-500')}>{user.role}</span>}{protectedOwner&&<span className="block text-xs font-semibold text-indigo-600 mt-1">Protected owner</span>}</td>
   <td className="p-5"><span className={'text-[10px] font-bold '+(user.active===false?'text-rose-600':'text-green-600')}>{user.active===false?'Disabled':'Enabled'}</span></td>
   <td className="p-5"><div className="flex flex-wrap gap-3">
-   {editing?<><button disabled={busy||name.trim().length<2} className="text-xs font-black text-indigo-600" onClick={save}><T>Save</T></button><button className="text-xs text-slate-500" onClick={()=>{setEditing(false);setName(user.name);setRole(user.role);setUsername(user.username||'')}}><T>Cancel</T></button></>:<button className="text-xs font-black text-indigo-600" disabled={busy} onClick={()=>setEditing(true)} aria-label={'Edit '+user.name}><Edit2 size={16}/></button>}
-   <button disabled={busy||user.active===false} title="Reset password" className="text-indigo-700 text-xs font-bold" onClick={()=>onReset(user)}>Reset password</button><button disabled={busy} className={'text-xs font-bold '+(user.active===false?'text-green-700':'text-rose-600')} onClick={()=>{if(window.confirm((user.active===false?'Enable ':'Disable ')+user.email+'?'))update(user,{active:user.active===false})}}>{user.active===false?'Enable':'Disable'}</button>
+   {protectedOwner?<span className="text-xs text-slate-500">Owner account protected</span>:<>{editing?<><button disabled={busy||name.trim().length<2} className="text-xs font-black text-indigo-600" onClick={save}><T>Save</T></button><button className="text-xs text-slate-500" onClick={()=>{setEditing(false);setName(user.name);setRole(user.role);setUsername(user.username||'')}}><T>Cancel</T></button></>:<button className="text-xs font-black text-indigo-600" disabled={busy} onClick={()=>setEditing(true)} aria-label={'Edit '+user.name}><Edit2 size={16}/></button>}
+   <button disabled={busy||user.active===false} title="Reset password" className="text-indigo-700 text-xs font-bold" onClick={()=>onReset(user)}>Reset password</button><button disabled={busy} className={'text-xs font-bold '+(user.active===false?'text-green-700':'text-rose-600')} onClick={()=>{if(window.confirm((user.active===false?'Enable ':'Disable ')+user.email+'?'))update(user,{active:user.active===false})}}>{user.active===false?'Enable':'Disable'}</button></>}
   </div></td>
  </tr>;
 }
@@ -253,8 +254,18 @@ function GroupEditor({group,users,busy,execute}){
  const [name,setName]=useState(group.name);
  const [description,setDescription]=useState(group.description);
  const [userId,setUserId]=useState('');
+ const [permissions,setPermissions]=useState({membersView:group.members_view!==false,managerManageMembers:group.manager_manage_members===true,leadManageMembers:group.lead_manage_members===true});
+ useEffect(()=>setPermissions({membersView:group.members_view!==false,managerManageMembers:group.manager_manage_members===true,leadManageMembers:group.lead_manage_members===true}),[group.members_view,group.manager_manage_members,group.lead_manage_members]);
  useEffect(()=>{setName(group.name);setDescription(group.description)},[group.name,group.description]);
  async function mutate(body,method='PATCH'){await execute(()=>adminRequest('groups',{method,body:JSON.stringify({...body,groupID:group.id})}));}
+ if(group.system_role)return <div className="rounded-2xl bg-white border p-6 space-y-3">
+   <div className="flex items-center justify-between"><h3 className="font-bold">{group.name}</h3><span className="rounded-full bg-indigo-50 px-3 py-1 text-xs text-indigo-700">System role</span></div>
+   <p className="text-sm text-slate-600">{group.description}</p>
+   <div className="text-sm font-semibold">Permissions</div>
+   <ul className="text-sm text-slate-600 list-disc pl-5"><li>{group.system_role==='Admin'?'Full workspace administration':'Standard workspace access'}</li>{['Manager','Team Lead'].includes(group.system_role)&&<li>Manage regular members of assigned groups when enabled in group permissions</li>}<li>{group.system_role==='Admin'?'Manage groups and account roles, except the protected owner':'No workspace-wide administrator access'}</li></ul>
+   <div className="border-t pt-3 text-sm font-semibold">Members ({group.members.length})</div><div className="flex flex-wrap gap-2">{group.members.map(id=><span key={id} className="rounded-full bg-slate-100 px-3 py-2 text-xs">{users.find(u=>u.id===id)?.name||('User '+id)}</span>)}</div>
+   <p className="text-xs text-slate-500">Change a user's role in Users to move them between these groups.</p>
+ </div>;
  return <div className="rounded-2xl bg-white border p-6 space-y-4">
    <div className="flex justify-between gap-4"><h3 className="font-bold">{group.name}</h3><button disabled={busy} className="text-sm font-semibold text-rose-700" onClick={()=>{if(window.confirm('Delete group '+group.name+'?'))mutate({},'DELETE')}}>Delete</button></div>
    <div className="grid md:grid-cols-2 gap-3">
@@ -262,6 +273,10 @@ function GroupEditor({group,users,busy,execute}){
      <label className="text-sm">Description<input className={input} maxLength={500} value={description} onChange={e=>setDescription(e.target.value)}/></label>
    </div>
    <button disabled={busy} className="text-indigo-700 font-semibold text-sm" onClick={()=>mutate({name,description})}>Save group details</button>
+   <section className="border-t pt-4 space-y-3"><h4 className="font-semibold text-sm">Permissions</h4>
+     {[['membersView','View group members','Allow assigned members to view the roster.'],['managerManageMembers','Managers can manage members','Allow assigned Managers to add and remove Regular users only.'],['leadManageMembers','Team leads can manage members','Allow assigned Team Leads to add and remove Regular users only.']].map(([key,label,detail])=><label key={key} className="flex items-start gap-3 rounded-lg border border-slate-100 p-3"><input type="checkbox" checked={permissions[key]} onChange={e=>setPermissions(v=>({...v,[key]:e.target.checked}))}/><span><strong className="block text-sm">{label}</strong><small className="text-slate-500">{detail}</small></span></label>)}
+     <button type="button" className={btn} disabled={busy} onClick={()=>mutate({action:'permissions',...permissions})}>Save permissions</button>
+   </section>
    <div className="border-t pt-4"><h4 className="font-semibold text-sm mb-3">Members ({group.members.length})</h4>
      <div className="flex flex-wrap gap-2 mb-4">{group.members.map(id=>{const u=users.find(x=>x.id===id);return <div key={id} className="flex items-center rounded-full bg-slate-100 px-3 py-2 text-xs">{u?.name||('User '+id)}<button className="ml-2 text-rose-700 font-bold" aria-label={'Remove '+(u?.name||id)} disabled={busy} onClick={()=>mutate({userID:id,action:'remove_member'})}>×</button></div>})}</div>
      <div className="flex flex-wrap gap-2"><select className={input+' max-w-xs'} aria-label="Select member" value={userId} onChange={e=>setUserId(e.target.value)}><option value="">Select a user</option>{users.filter(u=>u.active!==false&&!group.members.includes(u.id)).map(u=><option value={u.id} key={u.id}>{u.name} ({u.email})</option>)}</select><button className={btn} disabled={busy||!userId} onClick={async()=>{await mutate({userID:Number(userId),action:'add_member'});setUserId('')}}>Add member</button></div>

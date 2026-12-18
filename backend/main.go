@@ -295,7 +295,7 @@ func migrate(ctx context.Context,db *pgxpool.Pool) error {
   "CREATE INDEX IF NOT EXISTS calendar_events_owner_date_idx ON calendar_events(owner_id,event_date,event_time)",
  }
  for _,query:=range statements {if _,e:=db.Exec(ctx,query);e!=nil{return e}}
- return nil
+ return migrateRoleGroups(ctx,db)
 }
 func main() {
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
