@@ -207,6 +207,7 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/calls":s.callsAPI(w,r)
  case "/api/presence":s.presenceAPI(w,r)
  case "/api/meetings/token":s.meetingTokenAPI(w,r)
+ case "/api/meetings/moderation":s.meetingModerationAPI(w,r)
  case "/api/meetings/avatars":s.meetingAvatarsAPI(w,r)
  case "/api/meetings/guest-token":s.guestMeetingTokenAPI(w,r)
  case "/api/meetings/guest-info":s.guestMeetingInfoAPI(w,r)
@@ -215,6 +216,7 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/meetings/waiting/cancel":s.cancelMeetingWaitingAPI(w,r)
  case "/api/messages/reactions":s.messageReactionsAPI(w,r)
  case "/api/messages/recent":s.recentMessagesAPI(w,r)
+ case "/api/messages/unread":s.unreadMessagesAPI(w,r)
  case "/api/messages":s.messagesAPI(w,r)
  case "/api/messages/uploads/download":s.resumableDownloadAPI(w,r)
  case "/api/messages/uploads/chunk":s.resumableChunkAPI(w,r)
@@ -260,6 +262,8 @@ func migrate(ctx context.Context,db *pgxpool.Pool) error {
   "CREATE TABLE IF NOT EXISTS workspace_groups (id BIGSERIAL PRIMARY KEY,name TEXT NOT NULL UNIQUE,description TEXT NOT NULL DEFAULT '')",
   "CREATE TABLE IF NOT EXISTS group_members (group_id BIGINT NOT NULL REFERENCES workspace_groups(id) ON DELETE CASCADE,user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,PRIMARY KEY(group_id,user_id))",
   "CREATE TABLE IF NOT EXISTS direct_messages (id BIGSERIAL PRIMARY KEY,sender_id BIGINT NOT NULL REFERENCES users(id),recipient_id BIGINT NOT NULL REFERENCES users(id),body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 4000),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
+  "CREATE TABLE IF NOT EXISTS message_read_cursors (user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,peer_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,last_read_id BIGINT NOT NULL CHECK(last_read_id>0),PRIMARY KEY(user_id,peer_id))",
+  "CREATE INDEX IF NOT EXISTS direct_messages_recipient_sender_idx ON direct_messages(recipient_id,sender_id,id)",
   "CREATE TABLE IF NOT EXISTS message_attachments (message_id BIGINT PRIMARY KEY REFERENCES direct_messages(id) ON DELETE CASCADE,filename TEXT NOT NULL,content_type TEXT NOT NULL,content BYTEA NOT NULL,size_bytes INT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS message_reactions (message_id BIGINT NOT NULL REFERENCES direct_messages(id) ON DELETE CASCADE,user_id BIGINT NOT NULL REFERENCES users(id),emoji TEXT NOT NULL,PRIMARY KEY(message_id,user_id,emoji))",
   "CREATE TABLE IF NOT EXISTS attachment_uploads (id UUID PRIMARY KEY,owner_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,recipient_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,filename TEXT NOT NULL,total_bytes BIGINT NOT NULL CHECK(total_bytes BETWEEN 1 AND 45000000000),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),expires_at TIMESTAMPTZ NOT NULL,completed_message_id BIGINT UNIQUE REFERENCES direct_messages(id) ON DELETE CASCADE,CHECK(owner_id<>recipient_id))",
@@ -359,3 +363,4 @@ func main() {
  log.Println("NovaNexus Go API starting");log.Fatal(srv.ListenAndServe())
 }
 func fallback(v,otherwise string) string {if v==""{return otherwise};return v}
+
