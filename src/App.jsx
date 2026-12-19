@@ -13,6 +13,7 @@ import {liveKitSignalingOrigin} from './meeting-origin.mjs';
 import CallNotifications from './CallNotifications';
 import WorkspaceGroups from './WorkspaceGroups';
 import useUnreadMessages from './useUnreadMessages';
+import {saveMeetingResume,readMeetingResume,clearMeetingResume} from './meeting-resume.mjs';
 import {usePresence} from './usePresence';
 import {PresenceBadge,PresenceSelect} from './PresenceBadge';
 import CallsPanel from './CallsPanel';
@@ -2191,7 +2192,7 @@ function App() {
     (async () => {
       try {
         const data = await getSession();
-        if (active) { setUser(data.user); const requestedRoom=/^\/([0-9]{8})\/?$/.exec(window.location.pathname)?.[1]||new URLSearchParams(window.location.search).get('room');setView(data.user.must_change_password ? 'change-password' : data.user.terms_required ? 'terms' : (requestedRoom&&/^[0-9]{8}$/.test(requestedRoom)?'meeting':'dashboard')); }
+        if (active) { setUser(data.user); const requestedRoom=/^\/([0-9]{8})\/?$/.exec(window.location.pathname)?.[1]||new URLSearchParams(window.location.search).get('room');if(!data.user.must_change_password&&!data.user.terms_required&&requestedRoom){try{const resume=readMeetingResume(window.sessionStorage,{room:requestedRoom,userId:Number(data.user.id)});if(resume)setMeetingOptions(resume);}catch{}} setView(data.user.must_change_password ? 'change-password' : data.user.terms_required ? 'terms' : (requestedRoom&&/^[0-9]{8}$/.test(requestedRoom)?'meeting':'dashboard')); }
       } catch (error) {
         console.error('Authentication service unavailable', error);
       } finally {
@@ -2223,6 +2224,7 @@ function App() {
           hostStart=true;
         }catch(error){window.alert(error.message||'Unable to create meeting');return;}
       }
+      try{clearMeetingResume(window.sessionStorage);}catch{}
       setMeetingOptions({autoJoin:hostStart||!!options.autoJoin,hostStart,audioOnly:!!options.audioOnly,callId:options.callId||null});
       setMeetingRoom(id);
       window.history.pushState({},'', '/'+id);
@@ -2245,12 +2247,14 @@ function App() {
   };
 
   const handleLogout = async () => {
+    try{clearMeetingResume(window.sessionStorage);}catch{}
     try { await signOut(); }
     finally { setView('auth'); setUser(null); setUsers([]); }
   };
   
   // Clean handle end call to manage guest vs user redirection
   const handleMeetingEnd = () => {
+      try{clearMeetingResume(window.sessionStorage);}catch{}
       if(meetingOptions.callId){
         fetch('/api/calls',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'end',callId:meetingOptions.callId})}).catch(()=>{});
       }
@@ -2270,7 +2274,7 @@ function App() {
   if (view === 'change-password') return <ChangeInitialPassword onComplete={() => {setUser(null);setView('auth');}} />;
   if (user?.terms_required||view === 'terms') return <TermsConsent onAccepted={(updated)=>{setUser(updated);setView('dashboard')}} onSignOut={async()=>{try{await signOut()}finally{setUser(null);setView('auth')}}}/>;
   if (view === 'auth') return <AuthScreen setUser={setUser} setView={setView} prefilledRoom={meetingRoom} inviteRoom={/^\/([0-9]{8})\/?$/.exec(window.location.pathname)?.[1]||new URLSearchParams(window.location.search).get('room')} onGuestJoin={handleGuestJoin} />;
-  if (view === 'meeting') return <>{unread.total>0&&<div role="status" className="fixed top-[max(8px,env(safe-area-inset-top))] right-2 z-[70] rounded-full bg-indigo-700 px-3 py-1 text-xs font-semibold text-white pointer-events-none">{unread.total>99?'99+':unread.total} unread messages</div>}<MeetingRoom roomId={meetingRoom} user={user} onEnd={handleMeetingEnd} autoJoin={meetingOptions.autoJoin} hostStart={meetingOptions.hostStart===true} audioOnly={meetingOptions.audioOnly} initialConnection={guestConnection} /></>; 
+  if (view === 'meeting') return <>{unread.total>0&&<div role="status" className="fixed top-[max(8px,env(safe-area-inset-top))] right-2 z-[70] rounded-full bg-indigo-700 px-3 py-1 text-xs font-semibold text-white pointer-events-none">{unread.total>99?'99+':unread.total} unread messages</div>}<MeetingRoom roomId={meetingRoom} user={user} onEnd={handleMeetingEnd} resume={meetingOptions.resume===true} onJoined={()=>{if(!user?.isGuest){try{saveMeetingResume(window.sessionStorage,{room:meetingRoom,userId:Number(user?.id),audioOnly:meetingOptions.audioOnly,callId:meetingOptions.callId});}catch{}}}} autoJoin={meetingOptions.autoJoin} hostStart={meetingOptions.hostStart===true} audioOnly={meetingOptions.audioOnly} initialConnection={guestConnection} /></>; 
 
   return (
     // ... existing layout code ...
