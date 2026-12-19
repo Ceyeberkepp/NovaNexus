@@ -38,6 +38,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
   const learnedRelay=useRef(readNimeHint()&&navigator.connection?.type==='cellular');
   const routePolicy=(attempt)=>chooseNimePolicy({preference:prefs.callMediaRoute,attempt,learned:learnedRelay.current,network:navigator.connection?.type});
   const [showSettings,setShowSettings] = useState(false);
+  const [showMeetingOptions,setShowMeetingOptions]=useState(false);
   const [meetingView,setMeetingView] = useState('gallery');
   const [activeBreakoutId,setActiveBreakoutId] = useState(0);
   const switchingRef=useRef(false);
@@ -246,12 +247,12 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       <RememberLocalMedia stateRef={localMediaRef}/>
       <MeetingOutputPreference deviceId={prefs.callSpeakerDevice}/>
       {connection.waitingRoom&&<HostWaitingRoom roomId={roomId}/>}
-      <ConferenceStage isHost={connection.isHost===true} activeBreakoutId={activeBreakoutId} nimeComparisonSession={nimeComparisonSession} requestedRoute={connection.requestedRoute} transportPolicy={connection.transportPolicy} routeAttempt={connection.routeAttempt||0} cameraPrefs={prefs} initialCameraEnabled={!!initialMedia.video} preferredQuality={prefs.callQuality} videoPriority={prefs.callVideoPriority} enhanceVideo={prefs.callVideoEnhance===true} aiEnhance={prefs.callAiEnhance===true} roomId={roomId} onEnd={leave} user={user} meetingView={meetingView} onViewChange={setMeetingView}/>
+      <ConferenceStage onOpenMeetingOptions={()=>setShowMeetingOptions(true)} isHost={connection.isHost===true} activeBreakoutId={activeBreakoutId} nimeComparisonSession={nimeComparisonSession} requestedRoute={connection.requestedRoute} transportPolicy={connection.transportPolicy} routeAttempt={connection.routeAttempt||0} cameraPrefs={prefs} initialCameraEnabled={!!initialMedia.video} preferredQuality={prefs.callQuality} videoPriority={prefs.callVideoPriority} enhanceVideo={prefs.callVideoEnhance===true} aiEnhance={prefs.callAiEnhance===true} roomId={roomId} onEnd={leave} user={user} meetingView={meetingView} onViewChange={setMeetingView}/>
       {appleMobile&&!audioOnly&&<MobileCameraRecovery/>}
       {!audioOnly&&<MobileBandwidthController prefs={prefs}/>}
       {!audioOnly&&<AudioCongestionGuard/>}
       {!audioOnly&&<NimeRouteController allowTrial={!routeTrialUsed.current&&!initialConnection?.guest&&(!connection.waitingRoom||connection.isHost)} prefs={prefs} transportPolicy={connection.transportPolicy} onTrial={()=>{if(routeTrialUsed.current||!connectedRef.current)return;routeTrialUsed.current=true;learnedRelay.current=false;retryAttemptsRef.current=0;recoverConnection('NIME is testing an alternate relay route. Normal ICE will be restored if relay fails.',true);}}/>}
-      <MeetingExtras guestDisplayName={guestDisplayName} onGuestNameChange={setGuestDisplayName} shareUrl={shareUrl} roomId={roomId} maxParticipants={connection.maxParticipants} user={user} isHost={connection.isHost} hostSecurity={connection.waitingRoom===true} onOpenSettings={()=>setShowSettings(true)} onSwitchBreakout={switchBreakout} activeBreakoutId={activeBreakoutId} meetingView={meetingView} onViewChange={setMeetingView}/>
+      <MeetingExtras expanded={showMeetingOptions} onClose={()=>setShowMeetingOptions(false)} guestDisplayName={guestDisplayName} onGuestNameChange={setGuestDisplayName} shareUrl={shareUrl} roomId={roomId} maxParticipants={connection.maxParticipants} user={user} isHost={connection.isHost} hostSecurity={connection.waitingRoom===true} onOpenSettings={()=>setShowSettings(true)} onSwitchBreakout={switchBreakout} activeBreakoutId={activeBreakoutId} meetingView={meetingView} onViewChange={setMeetingView}/>
       {showSettings&&<ConnectedSettings userId={preferenceId} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
     </LiveKitRoom>
     {error&&<div role="alert" className="fixed bottom-6 left-6 z-50 bg-red-800 text-white p-3 rounded-lg">{error}</div>}

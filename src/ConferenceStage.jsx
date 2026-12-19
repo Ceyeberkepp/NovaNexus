@@ -49,7 +49,7 @@ function useMeetingAvatars(participants,user){
  },[ids,local,user?.isGuest]);
  return participant=>participant.isLocal||String(participant.identity)===local?profileImage(user?.avatar):photos[String(participant.identity)]||'';
 }
-export default function ConferenceStage({roomId,onEnd,user,isHost=false,activeBreakoutId=0,meetingView='gallery',onViewChange,cameraPrefs,initialCameraEnabled,preferredQuality,videoPriority,enhanceVideo=false,aiEnhance=false,requestedRoute,transportPolicy,routeAttempt,nimeComparisonSession}){
+export default function ConferenceStage({onOpenMeetingOptions,roomId,onEnd,user,isHost=false,activeBreakoutId=0,meetingView='gallery',onViewChange,cameraPrefs,initialCameraEnabled,preferredQuality,videoPriority,enhanceVideo=false,aiEnhance=false,requestedRoute,transportPolicy,routeAttempt,nimeComparisonSession}){
  const {t:tr}=useLocale();
  const room=useRoomContext();
  const {isScreenShareEnabled}=useLocalParticipant();
@@ -68,6 +68,7 @@ export default function ConferenceStage({roomId,onEnd,user,isHost=false,activeBr
  const [focusShare,setFocusShare]=useState(false);
  const [mobileLayout,setMobileLayout]=useState(()=>window.matchMedia('(max-width:800px), (max-width:1100px) and (orientation:landscape) and (pointer:coarse)').matches);
  useEffect(()=>{const mq=window.matchMedia('(max-width:800px), (max-width:1100px) and (orientation:landscape) and (pointer:coarse)');const sync=()=>setMobileLayout(mq.matches);mq.addEventListener?.('change',sync);return()=>mq.removeEventListener?.('change',sync)},[]);
+ useEffect(()=>{const orientation=window.matchMedia('(orientation: portrait)');const reset=()=>{setFocusShare(false);};orientation.addEventListener?.('change',reset);window.addEventListener('orientationchange',reset);return()=>{orientation.removeEventListener?.('change',reset);window.removeEventListener('orientationchange',reset);};},[]);
  const [fullscreenError,setFullscreenError]=useState('');
  useEffect(()=>{const update=()=>setFullscreen(document.fullscreenElement===stageRef.current);document.addEventListener('fullscreenchange',update);return()=>document.removeEventListener('fullscreenchange',update)},[]);
  async function toggleFullscreen(){
@@ -244,7 +245,7 @@ export default function ConferenceStage({roomId,onEnd,user,isHost=false,activeBr
      </div><div className="nexus-toolbar-cluster nexus-toolbar-people">
      <button aria-label={tr("Meeting chat")} aria-pressed={drawer==='chat'} className={'nexus-meeting-control nexus-dock-secondary '+(drawer==='chat'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='chat'?'':'chat')}><MessageCircle size={19}/></button>
      <button aria-label={tr("Participants")} aria-pressed={drawer==='people'} className={'nexus-meeting-control nexus-dock-secondary '+(drawer==='people'?'nexus-active':'')} onClick={()=>setDrawer(d=>d==='people'?'':'people')}><Users size={19}/></button>
-     <button aria-label={tr("More meeting options")} className="nexus-meeting-control nexus-dock-more" onClick={()=>window.dispatchEvent(new Event('novanexus:meeting-more'))}><MoreVertical size={19}/></button>
+     <button aria-label={tr("More meeting options")} className="nexus-meeting-control nexus-dock-more" onClick={onOpenMeetingOptions}><MoreVertical size={19}/></button>
      </div><button aria-label={tr("End meeting")} title={tr("End meeting")} onClick={leave} className="nexus-end-call"><PhoneOff size={19}/><span><T>Leave</T></span></button>
    </footer>
  </div>;
