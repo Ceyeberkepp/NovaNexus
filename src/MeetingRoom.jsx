@@ -247,7 +247,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       <RememberLocalMedia stateRef={localMediaRef}/>
       <MeetingOutputPreference deviceId={prefs.callSpeakerDevice}/>
       {connection.waitingRoom&&<HostWaitingRoom roomId={roomId}/>}
-      <ConferenceStage onOpenMeetingOptions={()=>setShowMeetingOptions(true)} nimeComparisonSession={nimeComparisonSession} requestedRoute={connection.requestedRoute} transportPolicy={connection.transportPolicy} routeAttempt={connection.routeAttempt||0} cameraPrefs={prefs} initialCameraEnabled={!!initialMedia.video} preferredQuality={prefs.callQuality} videoPriority={prefs.callVideoPriority} enhanceVideo={prefs.callVideoEnhance===true} aiEnhance={prefs.callAiEnhance===true} roomId={roomId} onEnd={leave} user={user} meetingView={meetingView} onViewChange={setMeetingView}/>
+      <ConferenceStage onOpenMeetingOptions={()=>setShowMeetingOptions(true)} isHost={connection.isHost===true} activeBreakoutId={activeBreakoutId} nimeComparisonSession={nimeComparisonSession} requestedRoute={connection.requestedRoute} transportPolicy={connection.transportPolicy} routeAttempt={connection.routeAttempt||0} cameraPrefs={prefs} initialCameraEnabled={!!initialMedia.video} preferredQuality={prefs.callQuality} videoPriority={prefs.callVideoPriority} enhanceVideo={prefs.callVideoEnhance===true} aiEnhance={prefs.callAiEnhance===true} roomId={roomId} onEnd={leave} user={user} meetingView={meetingView} onViewChange={setMeetingView}/>
       {appleMobile&&!audioOnly&&<MobileCameraRecovery/>}
       {!audioOnly&&<MobileBandwidthController prefs={prefs}/>}
       {!audioOnly&&<AudioCongestionGuard/>}
@@ -329,3 +329,4 @@ function RememberLocalMedia({stateRef}){
  },[room,stateRef]);
  return null;
 }
+

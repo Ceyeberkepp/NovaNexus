@@ -207,6 +207,7 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/calls":s.callsAPI(w,r)
  case "/api/presence":s.presenceAPI(w,r)
  case "/api/meetings/token":s.meetingTokenAPI(w,r)
+ case "/api/meetings/moderation":s.meetingModerationAPI(w,r)
  case "/api/meetings/avatars":s.meetingAvatarsAPI(w,r)
  case "/api/meetings/guest-token":s.guestMeetingTokenAPI(w,r)
  case "/api/meetings/guest-info":s.guestMeetingInfoAPI(w,r)
@@ -362,3 +363,4 @@ func main() {
  log.Println("NovaNexus Go API starting");log.Fatal(srv.ListenAndServe())
 }
 func fallback(v,otherwise string) string {if v==""{return otherwise};return v}
+
