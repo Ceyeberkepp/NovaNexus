@@ -12,6 +12,7 @@ import MeetingRoom from './MeetingRoom';
 import {liveKitSignalingOrigin} from './meeting-origin.mjs';
 import CallNotifications from './CallNotifications';
 import WorkspaceGroups from './WorkspaceGroups';
+import useUnreadMessages from './useUnreadMessages';
 import {usePresence} from './usePresence';
 import {PresenceBadge,PresenceSelect} from './PresenceBadge';
 import CallsPanel from './CallsPanel';
@@ -79,9 +80,9 @@ const UserAvatar = ({ name, src, className, onClick }) => {
   );
 };
 
-const NavItem = ({ icon, label, active, onClick, collapsed }) => (
+const NavItem = ({ icon, label, active, onClick, collapsed, unread=0 }) => (
   <button onClick={onClick} className={`w-full flex items-center ${collapsed ? 'justify-center' : 'px-4'} py-3 rounded-xl transition-all mb-1 ${active ? 'bg-indigo-50 text-indigo-600 shadow-sm font-bold' : 'text-slate-400 hover:bg-slate-50'}`}>
-    {React.cloneElement(icon, { size: 18 })}
+    <span className="relative">{React.cloneElement(icon, { size: 18 })}{unread>0&&<span aria-label={unread+" unread messages"} className="absolute -top-2 -right-2 rounded-full bg-rose-600 px-1 text-[9px] text-white">{unread>99?"99+":unread}</span>}</span>
     {!collapsed && <span className="ml-3 text-[11px] font-black uppercase tracking-wider"><T>{label}</T></span>}
   </button>
 );
@@ -1171,7 +1172,7 @@ const VideoRoom = ({ roomId, user, onEnd }) => {
 };
 
 // --- ADMIN CONTROL ---
-const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
+const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByPeer={}, refreshUnread }) => {
     // ... existing Messenger code ...
     // Note: Re-pasting the Messenger component to ensure it's not lost if user copies this block
     const [selectedChat, setSelectedChat] = useState(null);
@@ -1222,6 +1223,7 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
     const [prefs,setPrefs] = useState(()=>readChatPreferences(currentUser?.id||0));
     const [recentMap,setRecentMap] = useState({});
     const lastSeenRef=useRef({});
+    const markedRead=useRef({});
     const formatMessageTime=createdAt=>new Date(createdAt).toLocaleTimeString([],{
       hour:'2-digit',minute:'2-digit',hour12:!prefs.clock24,
       ...(prefs.timezone==='UTC'?{timeZone:'UTC'}:{})
@@ -1248,6 +1250,12 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
           if(!active)return;
           const list=data.messages||[];
           const newest=Math.max(0,...list.map(m=>Number(m.id)));
+          const inboundThrough=Math.max(0,...list.filter(m=>Number(m.sender)!==Number(currentUser?.id)).map(m=>Number(m.id)));
+          if(document.visibilityState==='visible'&&followLatest.current&&inboundThrough>(markedRead.current[peer]||0)){
+            const read=await fetch('/api/messages/unread',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({peer,through:inboundThrough})}).catch(()=>null);
+            if(!active)return;
+            if(read?.ok){markedRead.current[peer]=Math.max(markedRead.current[peer]||0,inboundThrough);refreshUnread?.();}
+          }
           const lastSeen=lastSeenRef.current[peer];
           if(lastSeen!==undefined&&newest>lastSeen){
             const inbound=list.find(m=>Number(m.id)>lastSeen&&Number(m.sender)!==Number(currentUser?.id));
@@ -1419,7 +1427,7 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
                 )}
             </div>
             <div className="ml-3 hidden md:block overflow-hidden">
-                <span className="text-[12px] font-bold block text-slate-800 truncate">{isUser&&prefs.nameDisplay==='email'?item.email:item.name}</span>
+                <span className="text-[12px] font-bold block text-slate-800 truncate">{isUser&&unreadByPeer[item.id]>0&&<span className="mr-1 rounded-full bg-rose-600 px-1.5 text-[10px] text-white" aria-label={unreadByPeer[item.id]+" unread messages"}>{unreadByPeer[item.id]>99?"99+":unreadByPeer[item.id]}</span>}{isUser&&prefs.nameDisplay==='email'?item.email:item.name}</span>
                 <span className="text-[10px] text-slate-400 font-medium truncate capitalize">{isUser ? `${item.status||'offline'} · ${item.role}` : `${item.members.length} members`}</span>
             </div>
         </div>
@@ -1475,7 +1483,7 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange }) => {
                             <button type="button" onClick={()=>setSelectedChat(u)} className="min-w-0 flex-1 flex items-center gap-3 py-3 text-left">
                                 <span className="relative shrink-0"><UserAvatar name={u.name} src={u.avatar} className="w-12 h-12"/>{prefs.showPresence&&<PresenceBadge status={u.status||'offline'} className="absolute bottom-0 right-0"/>}</span>
                                 <span className="min-w-0 flex-1"><span className="block font-semibold truncate">{u.name}</span><span className="block text-sm text-slate-500 truncate">{last?.attachment?.name||last?.text||u.status||'offline'}</span></span>
-                                {recentMap[u.id]&&<span className="text-xs text-slate-500 shrink-0">{new Date(recentMap[u.id]).toLocaleDateString()}</span>}
+                                {unreadByPeer[u.id]>0&&<span className="rounded-full bg-rose-600 px-2 py-0.5 text-xs text-white" aria-label={unreadByPeer[u.id]+" unread messages"}>{unreadByPeer[u.id]>99?"99+":unreadByPeer[u.id]}</span>}{recentMap[u.id]&&<span className="text-xs text-slate-500 shrink-0">{new Date(recentMap[u.id]).toLocaleDateString()}</span>}
                             </button>
                             <button type="button" aria-label={favorites.includes(u.id)?'Remove favorite':'Add favorite'} aria-pressed={favorites.includes(u.id)} onClick={()=>setFavorites(v=>v.includes(u.id)?v.filter(id=>id!==u.id):[...v,u.id])} className={`p-3 ${favorites.includes(u.id)?'text-indigo-600':'text-slate-400'}`}><Star size={18} fill={favorites.includes(u.id)?'currentColor':'none'}/></button>
                         </div>})}
@@ -2120,6 +2128,7 @@ function App() {
   const [view, setView] = useState('auth'); 
   const [mobileChatThread,setMobileChatThread]=useState(false);
   const [currentTab, setCurrentTab] = useState('dashboard');
+  const unread=useUnreadMessages(user,{notify:view==='meeting'||currentTab!=='chats'});
   const [mobileMore,setMobileMore]=useState(false);
   const [adminInitialTab,setAdminInitialTab] = useState('users');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -2261,7 +2270,7 @@ function App() {
   if (view === 'change-password') return <ChangeInitialPassword onComplete={() => {setUser(null);setView('auth');}} />;
   if (user?.terms_required||view === 'terms') return <TermsConsent onAccepted={(updated)=>{setUser(updated);setView('dashboard')}} onSignOut={async()=>{try{await signOut()}finally{setUser(null);setView('auth')}}}/>;
   if (view === 'auth') return <AuthScreen setUser={setUser} setView={setView} prefilledRoom={meetingRoom} inviteRoom={/^\/([0-9]{8})\/?$/.exec(window.location.pathname)?.[1]||new URLSearchParams(window.location.search).get('room')} onGuestJoin={handleGuestJoin} />;
-  if (view === 'meeting') return <MeetingRoom roomId={meetingRoom} user={user} onEnd={handleMeetingEnd} autoJoin={meetingOptions.autoJoin} hostStart={meetingOptions.hostStart===true} audioOnly={meetingOptions.audioOnly} initialConnection={guestConnection} />; 
+  if (view === 'meeting') return <>{unread.total>0&&<div role="status" className="fixed top-[max(8px,env(safe-area-inset-top))] right-2 z-[70] rounded-full bg-indigo-700 px-3 py-1 text-xs font-semibold text-white pointer-events-none">{unread.total>99?'99+':unread.total} unread messages</div>}<MeetingRoom roomId={meetingRoom} user={user} onEnd={handleMeetingEnd} autoJoin={meetingOptions.autoJoin} hostStart={meetingOptions.hostStart===true} audioOnly={meetingOptions.audioOnly} initialConnection={guestConnection} /></>; 
 
   return (
     // ... existing layout code ...
@@ -2293,7 +2302,7 @@ function App() {
               <nav className="px-3 space-y-1">
                 <NavItem icon={<LayoutGrid />} label="Overview" active={currentTab === 'dashboard'} onClick={() => setCurrentTab('dashboard')} collapsed={sidebarCollapsed} />
                 <NavItem icon={<Users />} label="Groups" active={currentTab === 'groups'} onClick={() => setCurrentTab('groups')} collapsed={sidebarCollapsed} />
-                <NavItem icon={<MessageCircle />} label="Chat" active={currentTab === 'chats'} onClick={() => setCurrentTab('chats')} collapsed={sidebarCollapsed} />
+                <NavItem icon={<MessageCircle />} label="Chat" unread={unread.total} active={currentTab === 'chats'} onClick={() => setCurrentTab('chats')} collapsed={sidebarCollapsed} />
                 <NavItem icon={<Phone />} label="Calls" active={currentTab === 'calls'} onClick={() => setCurrentTab('calls')} collapsed={sidebarCollapsed} />
                 <NavItem icon={<Calendar />} label="Schedule" active={currentTab === 'schedule'} onClick={() => setCurrentTab('schedule')} collapsed={sidebarCollapsed} />
                 <NavItem icon={<Sparkles />} label="AI Assistant" active={currentTab === 'ai'} onClick={() => setCurrentTab('ai')} collapsed={sidebarCollapsed} />
@@ -2333,7 +2342,7 @@ function App() {
                     </>
                 )}
                 {currentTab === 'groups' && <WorkspaceGroups user={user} users={usersWithPresence} />}
-                {currentTab === 'chats' && <Messenger startMeeting={startMeeting} users={usersWithPresence} currentUser={user} onThreadChange={setMobileChatThread} />}
+                {currentTab === 'chats' && <Messenger startMeeting={startMeeting} users={usersWithPresence} currentUser={user} onThreadChange={setMobileChatThread} unreadByPeer={unread.byPeer} refreshUnread={unread.refresh} />}
                 {currentTab === 'calls' && <CallsPanel user={user} users={usersWithPresence} />}
                 {currentTab === 'security' && <AccountSecurity user={user} />}
                 {currentTab === 'schedule' && <SchedulePanel startMeeting={startMeeting} />}
@@ -2343,7 +2352,7 @@ function App() {
           </main>
           
           {mobileMore&&currentTab==='dashboard'&&<div className="md:hidden fixed inset-0 z-[70] bg-black/30 flex items-end" onClick={()=>setMobileMore(false)}><section role="dialog" aria-modal="true" aria-label="More navigation" onClick={e=>e.stopPropagation()} className="w-full rounded-t-3xl bg-white p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]"><div className="flex items-center justify-between mb-3"><h2 className="text-lg font-bold">More</h2><button aria-label="Close menu" onClick={()=>setMobileMore(false)}><X size={22}/></button></div>{[['schedule','Meetings'],['groups','Groups'],['ai','AI Assistant'],['security','Account Security'],...(user?.role==='Admin'?[['admin','Admin']]:[])].map(([tab,label])=><button key={tab} className="block w-full border-b py-3 text-left" onClick={()=>{setMobileMore(false);setCurrentTab(tab)}}>{label}</button>)}<div className="py-3"><PresenceSelect status={presence[String(user?.id)]||'offline'} onChange={setStatus}/></div><button className="py-3 text-red-600" onClick={handleLogout}>Sign out</button></section></div>}
-          {currentTab==='dashboard'&&<nav aria-label="Dashboard navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 gap-1 rounded-t-2xl border border-slate-200 bg-white p-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg">{[[LayoutGrid,'Dashboard','dashboard'],[Video,'Meetings','schedule'],[MessageCircle,'Chat','chats'],[Phone,'Calls','calls'],[MoreVertical,'More','more']].map(([Icon,label,tab])=><button key={tab} onClick={()=>tab==='more'?setMobileMore(true):setCurrentTab(tab)} className={`flex min-w-0 flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-semibold ${tab==='dashboard'?'bg-indigo-100 text-indigo-700':'text-slate-600'}`}><Icon size={23}/>{label}</button>)}</nav>}
+          {currentTab==='dashboard'&&<nav aria-label="Dashboard navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 gap-1 rounded-t-2xl border border-slate-200 bg-white p-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg">{[[LayoutGrid,'Dashboard','dashboard'],[Video,'Meetings','schedule'],[MessageCircle,'Chat','chats'],[Phone,'Calls','calls'],[MoreVertical,'More','more']].map(([Icon,label,tab])=><button key={tab} onClick={()=>tab==='more'?setMobileMore(true):setCurrentTab(tab)} className={`flex min-w-0 flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-semibold ${tab==='dashboard'?'bg-indigo-100 text-indigo-700':'text-slate-600'}`}><span className="relative"><Icon size={23}/>{tab==="chats"&&unread.total>0&&<span className="absolute -top-1 -right-2 rounded-full bg-rose-600 px-1 text-[9px] text-white">{unread.total>99?"99+":unread.total}</span>}</span>{label}</button>)}</nav>}
           {/* Mobile Navigation Bar */}
           <div className={`${currentTab==='dashboard'||(currentTab==='chats'&&mobileChatThread)?'hidden':'flex'} md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-4 pb-6 justify-around items-center z-50 shadow-[0_-5px_20px_-5px_rgba(0,0,0,0.1)]`}>
               <button onClick={() => setCurrentTab('dashboard')} className={`flex flex-col items-center gap-1 ${currentTab === 'dashboard' ? 'text-indigo-600' : 'text-slate-400'}`}>
@@ -2351,7 +2360,7 @@ function App() {
                   <span className="text-[10px] font-bold"><T>Home</T></span>
               </button>
               <button onClick={() => setCurrentTab('chats')} className={`flex flex-col items-center gap-1 ${currentTab === 'chats' ? 'text-indigo-600' : 'text-slate-400'}`}>
-                  <MessageCircle size={24} />
+                  <span className="relative"><MessageCircle size={24} />{unread.total>0&&<span className="absolute -top-1 -right-2 rounded-full bg-rose-600 px-1 text-[9px] text-white">{unread.total>99?"99+":unread.total}</span>}</span>
                   <span className="text-[10px] font-bold"><T>Chat</T></span>
               </button>
               <button onClick={() => setCurrentTab('calls')} className={`flex flex-col items-center gap-1 ${currentTab === 'calls' ? 'text-indigo-600' : 'text-slate-400'}`}><Phone size={24}/><span className="text-[10px] font-bold"><T>Calls</T></span></button>
