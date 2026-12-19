@@ -12,6 +12,7 @@ import {selectStage,localSharePreviewAllowed} from './meeting-stage.mjs';
 import {desiredReceiveTier} from './media-quality.mjs';
 import MobileAudioOutput from './MobileAudioOutput';
 import {profileImage,avatarInitials,workspaceParticipantIds} from './meeting-avatars.mjs';
+import MeetingModeration, {UnmuteRequestNotice} from './MeetingModeration';
 import './conference.css';
 
 // All participant tiles come from authenticated LiveKit tracks, never demo state.
@@ -48,7 +49,7 @@ function useMeetingAvatars(participants,user){
  },[ids,local,user?.isGuest]);
  return participant=>participant.isLocal||String(participant.identity)===local?profileImage(user?.avatar):photos[String(participant.identity)]||'';
 }
-export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery',onViewChange,cameraPrefs,initialCameraEnabled,preferredQuality,videoPriority,enhanceVideo=false,aiEnhance=false,requestedRoute,transportPolicy,routeAttempt,nimeComparisonSession}){
+export default function ConferenceStage({roomId,onEnd,user,isHost=false,activeBreakoutId=0,meetingView='gallery',onViewChange,cameraPrefs,initialCameraEnabled,preferredQuality,videoPriority,enhanceVideo=false,aiEnhance=false,requestedRoute,transportPolicy,routeAttempt,nimeComparisonSession}){
  const {t:tr}=useLocale();
  const room=useRoomContext();
  const {isScreenShareEnabled}=useLocalParticipant();
@@ -219,11 +220,12 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
    </div>
    {drawer&&<aside className="nexus-meeting-drawer">
      <div className="nexus-drawer-head"><h2>{tr(drawer==='chat'?'Meeting chat':'Participants')}</h2><button aria-label={tr("Close meeting panel")} onClick={()=>setDrawer('')}><X size={18}/></button></div>
-     {drawer==='chat'?<div className="nexus-real-chat"><Chat/></div>:<div className="nexus-real-roster">{participants.map(p=><div key={p.sid||p.identity} className="nexus-roster-person"><ProfileAvatar name={p.name||p.identity} src={avatarFor(p)} className="nexus-roster-avatar"/><div><strong>{p.name||p.identity||'Member'}</strong><p>{tr(p.isLocal?'You':'Connected')}{handRaised(p)?' · '+tr('Hand raised'):''}</p></div>{handRaised(p)&&<Hand className="nexus-roster-hand" size={17} aria-label={tr("Hand raised")}/>}</div>)}</div>}
+     {drawer==='chat'?<div className="nexus-real-chat"><Chat/></div>:<div className="nexus-real-roster">{participants.map(p=><div key={p.sid||p.identity} className="nexus-roster-person"><ProfileAvatar name={p.name||p.identity} src={avatarFor(p)} className="nexus-roster-avatar"/><div><strong>{p.name||p.identity||'Member'}</strong><p>{tr(p.isLocal?'You':'Connected')}{handRaised(p)?' · '+tr('Hand raised'):''}</p></div>{handRaised(p)&&<Hand className="nexus-roster-hand" size={17} aria-label={tr("Hand raised")}/>} {isHost&&!p.isLocal&&<MeetingModeration key={p.sid||p.identity} participant={p} roomId={roomId} breakoutId={activeBreakoutId} raised={handRaised(p)}/>}</div>)}</div>}
    </aside>}
    <MeetingDiagnostics nimeComparisonSession={nimeComparisonSession} requestedRoute={requestedRoute} transportPolicy={transportPolicy} routeAttempt={routeAttempt} room={room} preferredQuality={preferredQuality} preferredFps={cameraPrefs?.callFrameRate} videoPriority={videoPriority} expanded={showDiagnostics} onClose={()=>setShowDiagnostics(false)}/>
    {raisedCount>0&&<button type="button" className="nexus-hand-summary" onClick={()=>setDrawer(d=>d==='people'?'':'people')}><Hand size={16}/>{raisedCount} {raisedCount===1?'hand':'hands'} raised</button>}
    {shareNotice&&<div className="nexus-media-warning" style={{pointerEvents:"auto"}} role="status">{shareNotice} <button type="button" onClick={()=>setShareNotice("")} aria-label={tr("Dismiss sharing notice")}>×</button></div>}
+   <UnmuteRequestNotice room={room}/>
    {handError&&<p className="nexus-hand-error" role="alert">{handError}</p>}
    <footer className="nexus-float-toolbar" role="toolbar" aria-label={tr("Meeting controls")}>
      <div className="nexus-toolbar-cluster nexus-toolbar-media">
@@ -247,3 +249,4 @@ export default function ConferenceStage({roomId,onEnd,user,meetingView='gallery'
    </footer>
  </div>;
 }
+
