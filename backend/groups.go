@@ -42,7 +42,7 @@ func (s *Server) adminGroupsAPI(w http.ResponseWriter,r *http.Request){
  }
  if c.Action=="permissions"{
   if r.Method!="PATCH"||c.GroupID<=0||c.MembersView==nil||c.ManagerManageMembers==nil||c.LeadManageMembers==nil{fail(w,400,"All permission fields required");return}
-  result,e:=s.db.Exec(r.Context(),"UPDATE workspace_groups SET members_view=$2,manager_manage_members=$3,lead_manage_members=$4,group_chat_enabled=CASE WHEN $2 THEN group_chat_enabled ELSE FALSE END WHERE id=$1 AND system_role IS NULL",c.GroupID,*c.MembersView,*c.ManagerManageMembers,*c.LeadManageMembers)
+  result,e:=s.db.Exec(r.Context(),"UPDATE workspace_groups SET members_view=$2,manager_manage_members=$3,lead_manage_members=$4 WHERE id=$1 AND system_role IS NULL",c.GroupID,*c.MembersView,*c.ManagerManageMembers,*c.LeadManageMembers)
   if e!=nil||result.RowsAffected()!=1{fail(w,400,"Permission update failed");return}
   s.audit(r,actor.ID,"group.permissions",strconv.FormatInt(c.GroupID,10));respond(w,200,map[string]any{"ok":true});return
  }
