@@ -1,12 +1,9 @@
-# Workspace group conversations
+# Sidebar Groups and Admin Groups are independent
 
-Group text chat is separate from direct messages. It uses the existing authenticated workspace identity and stores messages in PostgreSQL.
+**Groups** in the Workspace sidebar is the private collaboration area. Any initialized account can create a collaboration group. Its creator is the group owner and can add or remove active users. Members can leave; the owner cannot leave until a future ownership-transfer feature is implemented.
 
-- Open **Groups → Group Conversations**.
-- An administrator may enable text chat for a custom group with roster visibility enabled. System-role groups are excluded.
-- Only current members of the enabled group can read or send messages; administrator access alone does not grant conversation access.
-- Disabling chat or hiding the roster blocks subsequent messages and reads. Restoring the roster does not re-enable chat automatically.
-- Current members can read the most recent 100 stored messages, including messages sent before they joined. Removing a member revokes further server access; disabling chat retains history, while deleting the group deletes its conversation.
-- Text only. Attachments, history pagination, group-specific unread indicators, moderation, message retention policies and real-device validation remain separate work.
+Membership and messages use dedicated PostgreSQL tables (`collaboration_groups`, `collaboration_group_members`, `collaboration_group_messages`). A workspace Admin has no implicit access: they must be added like anybody else. New members can read the latest 100 messages; removing a member revokes subsequent reads and sends. Text message retry is idempotent.
 
-The new CI smoke test creates a temporary group and validates real database persistence, message retry idempotency, role checks, membership revocation, roster visibility and default-disabled policy. No media settings are modified.
+**Admin → Groups** remains the pre-existing security and role administration interface. Its memberships and permissions are not changed, copied or used to authorize collaboration. No RBAC migration or destructive conversion of prior data is performed.
+
+Group attachments, unread badges, ownership transfer, group deletion, and history pagination are still pending. The CI integration checks independent memberships, persistence and authorization. Media configuration is unchanged.
