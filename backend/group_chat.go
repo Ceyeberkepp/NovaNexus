@@ -64,7 +64,7 @@ func (s *Server) groupChatsAPI(w http.ResponseWriter,r *http.Request){
   var active bool
   if err=tx.QueryRow(ctx,"SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND active)",req.UserID).Scan(&active);err!=nil{fail(w,503,"User unavailable");return}
   if !active{fail(w,404,"Active user not found");return}
-  _,err=tx.Exec(ctx,"INSERT INTO collaboration_group_members(group_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING",req.GroupID,req.UserID)
+  _,err=tx.Exec(ctx,"INSERT INTO collaboration_group_members(group_id,user_id,last_read_id) SELECT $1,$2,COALESCE(MAX(id),0) FROM collaboration_group_messages WHERE group_id=$1 ON CONFLICT DO NOTHING",req.GroupID,req.UserID)
  }else{
   _,err=tx.Exec(ctx,"DELETE FROM collaboration_group_members WHERE group_id=$1 AND user_id=$2",req.GroupID,req.UserID)
  }
@@ -84,8 +84,11 @@ func (s *Server) groupChatMessagesAPI(w http.ResponseWriter,r *http.Request){
  // The same membership and permission rows remain locked until the read or
  // write finishes. A concurrent removal or permission change cannot slip in.
  var member int64
+ // Serialize sends within one group so a read cursor cannot skip a late-committing older message ID.
+ lockClause:=" FOR SHARE OF g,m,u"
+ if r.Method=="POST"{lockClause=" FOR UPDATE OF g FOR SHARE OF m,u"}
  err=tx.QueryRow(ctx,`SELECT m.user_id FROM collaboration_groups g JOIN collaboration_group_members m ON m.group_id=g.id
- JOIN users u ON u.id=m.user_id AND u.active WHERE g.id=$1 AND m.user_id=$2 FOR SHARE OF g,m,u`,group,actor.ID).Scan(&member)
+ JOIN users u ON u.id=m.user_id AND u.active WHERE g.id=$1 AND m.user_id=$2`+lockClause,group,actor.ID).Scan(&member)
  if errors.Is(err,pgx.ErrNoRows){fail(w,403,"Group conversation access denied");return}
  if err!=nil{fail(w,503,"Group conversations unavailable");return}
  if r.Method=="GET"{
