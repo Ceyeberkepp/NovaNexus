@@ -15,6 +15,9 @@ request "$member" "$api" | python3 -c 'import json,sys; assert any(g["id"]==int(
 request "$admin" "$api" | python3 -c 'import json,sys; assert not any(g["id"]==int(sys.argv[1]) for g in json.load(sys.stdin)["groups"])' "$group"
 test "$(code -b "$admin" "$url")" = 403
 test "$(code -b "$admin" -X PATCH -d "{\"groupID\":$group,\"userID\":1,\"action\":\"add_member\"}" "$api")" = 403
+# A nonmember (even an admin) cannot be made owner, and ownership cannot be self-transferred.
+test "$(code -b "$member" -X PATCH -d "{\"groupID\":$group,\"userID\":1,\"action\":\"transfer_owner\"}" "$api")" = 404
+test "$(code -b "$member" -X PATCH -d "{\"groupID\":$group,\"userID\":$second_id,\"action\":\"transfer_owner\"}" "$api")" = 403
 request "$member" -X PATCH -d "{\"groupID\":$group,\"userID\":1,\"action\":\"add_member\"}" "$api" | grep -q true
 payload='{"text":"Actual persisted collaboration message","nonce":"group-ci-message-001"}'
 first=$(request "$member" -d "$payload" "$url" | python3 -c 'import sys,json;print(json.load(sys.stdin)["message"]["id"])')
@@ -33,6 +36,17 @@ request "$admin" "$unread" | python3 -c 'import sys,json; assert any(g["group"]=
 request "$admin" -d "{\"group\":$group,\"through\":$next}" "$unread" | grep -q true
 request "$admin" "$url" | python3 -c 'import json,sys; a=json.load(sys.stdin)["messages"]; assert len(a)==2 and a[0]["text"]=="Actual persisted collaboration message"'
 test "$(code -b "$admin" -X PATCH -d "{\"groupID\":$group,\"userID\":$second_id,\"action\":\"remove_member\"}" "$api")" = 403
+# Members cannot seize ownership; the current owner can transfer it to an active member.
+test "$(code -b "$admin" -X PATCH -d "{\"groupID\":$group,\"userID\":1,\"action\":\"transfer_owner\"}" "$api")" = 403
+request "$member" -X PATCH -d "{\"groupID\":$group,\"userID\":1,\"action\":\"transfer_owner\"}" "$api" | grep -q true
+request "$admin" "$api" | python3 -c 'import json,sys; g=next(g for g in json.load(sys.stdin)["groups"] if g["id"]==int(sys.argv[1])); assert g["owner"]==1 and int(sys.argv[2]) in g["members"]' "$group" "$second_id"
+test "$(code -b "$member" -X PATCH -d "{\"groupID\":$group,\"userID\":1,\"action\":\"remove_member\"}" "$api")" = 403
+test "$(code -b "$admin" -X PATCH -d "{\"groupID\":$group,\"userID\":1,\"action\":\"leave\"}" "$api")" = 403
+request "$member" "$url" | python3 -c 'import json,sys; assert len(json.load(sys.stdin)["messages"])==2'
+request "$member" -X PATCH -d "{\"groupID\":$group,\"userID\":$second_id,\"action\":\"leave\"}" "$api" | grep -q true
+test "$(code -b "$member" "$url")" = 403
+request "$admin" -X PATCH -d "{\"groupID\":$group,\"userID\":$second_id,\"action\":\"add_member\"}" "$api" | grep -q true
+request "$admin" -X PATCH -d "{\"groupID\":$group,\"userID\":$second_id,\"action\":\"transfer_owner\"}" "$api" | grep -q true
 request "$member" -X PATCH -d "{\"groupID\":$group,\"userID\":1,\"action\":\"remove_member\"}" "$api" | grep -q true
 test "$(code -b "$admin" "$url")" = 403
 test "$(code -b "$admin" -d "{\"group\":$group,\"through\":$next}" "$unread")" = 403
