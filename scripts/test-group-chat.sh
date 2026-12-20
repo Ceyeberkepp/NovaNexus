@@ -20,10 +20,23 @@ payload='{"text":"Actual persisted collaboration message","nonce":"group-ci-mess
 first=$(request "$member" -d "$payload" "$url" | python3 -c 'import sys,json;print(json.load(sys.stdin)["message"]["id"])')
 second=$(request "$member" -d "$payload" "$url" | python3 -c 'import sys,json;print(json.load(sys.stdin)["message"]["id"])')
 test "$first" = "$second"
-request "$admin" "$url" | python3 -c 'import json,sys; a=json.load(sys.stdin)["messages"]; assert len(a)==1 and a[0]["text"]=="Actual persisted collaboration message"'
+unread="$base/api/collaboration/groups/unread"
+test "$(code "$unread")" = 401
+request "$admin" "$unread" | python3 -c 'import sys,json; d=json.load(sys.stdin); assert any(g["group"]==int(sys.argv[1]) and g["count"]==1 for g in d["groups"])' "$group"
+request "$member" "$unread" | python3 -c 'import sys,json; assert not any(g["group"]==int(sys.argv[1]) for g in json.load(sys.stdin)["groups"])' "$group"
+test "$(code -b "$admin" -d "{\"group\":$group,\"through\":9223372036854775807}" "$unread")" = 404
+request "$admin" -d "{\"group\":$group,\"through\":$first}" "$unread" | grep -q true
+request "$admin" "$unread" | python3 -c 'import sys,json; assert not any(g["group"]==int(sys.argv[1]) for g in json.load(sys.stdin)["groups"])' "$group"
+next=$(request "$member" -d '{"text":"New unread group message","nonce":"group-ci-message-002"}' "$url" | python3 -c 'import json,sys;print(json.load(sys.stdin)["message"]["id"])')
+request "$admin" -d "{\"group\":$group,\"through\":$first}" "$unread" | grep -q true
+request "$admin" "$unread" | python3 -c 'import sys,json; assert any(g["group"]==int(sys.argv[1]) and g["count"]==1 for g in json.load(sys.stdin)["groups"])' "$group"
+request "$admin" -d "{\"group\":$group,\"through\":$next}" "$unread" | grep -q true
+request "$admin" "$url" | python3 -c 'import json,sys; a=json.load(sys.stdin)["messages"]; assert len(a)==2 and a[0]["text"]=="Actual persisted collaboration message"'
 test "$(code -b "$admin" -X PATCH -d "{\"groupID\":$group,\"userID\":$second_id,\"action\":\"remove_member\"}" "$api")" = 403
 request "$member" -X PATCH -d "{\"groupID\":$group,\"userID\":1,\"action\":\"remove_member\"}" "$api" | grep -q true
 test "$(code -b "$admin" "$url")" = 403
+test "$(code -b "$admin" -d "{\"group\":$group,\"through\":$next}" "$unread")" = 403
+request "$admin" "$unread" | python3 -c 'import sys,json; assert not any(g["group"]==int(sys.argv[1]) for g in json.load(sys.stdin)["groups"])' "$group"
 request "$admin" "$base/api/admin/groups" | python3 -c 'import json,sys; assert not any(g["name"]=="Collaboration CI" for g in json.load(sys.stdin)["groups"])'
 request "$member" "$api" | python3 -c 'import json,sys; assert not any(g["name"]=="Test Group" for g in json.load(sys.stdin)["groups"])'
 echo 'Private collaboration groups, membership and RBAC separation verified'
