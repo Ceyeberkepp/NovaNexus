@@ -27,6 +27,17 @@ export default function AccountSecurity({user,embedded=false}){
  const [recovery,setRecovery]=useState([]);
  const [notice,setNotice]=useState('');
  const [busy,setBusy]=useState(false);
+ const [mailToken,setMailToken]=useState('');
+ const [mailNotice,setMailNotice]=useState('');
+ async function mailIntegration(action){
+  setMailNotice('');setMailToken('');
+  try{
+   const response=await fetch('/api/integrations/mail/settings',{method:action==='create'?'POST':'DELETE',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(action==='create'?{password,code}:{})});
+   const data=await response.json();if(!response.ok)throw Error(data.error||'Integration request failed');
+   if(action==='create'){setMailToken(data.token);setMailNotice('Copy this 30-day Nova Mail scheduling token into your webmail connection settings. It is shown once.');setPassword('');setCode('');}
+   else setMailNotice('Nova Mail integration revoked.');
+  }catch(e){setMailNotice(e.message);}
+ }
  useEffect(()=>{mfaRequest().then(data=>setEnabled(data.enabled)).catch(e=>setNotice(e.message))},[user?.id]);
  async function perform(action){
   setBusy(true);setNotice('');
@@ -62,6 +73,16 @@ export default function AccountSecurity({user,embedded=false}){
      </>}
      <p className="text-xs leading-relaxed text-slate-500">MFA protects your sign-in after your password. It uses locally verified authenticator codes, and recovery codes are single-use. Keep recovery codes offline or in a password manager. MFA verification is required again when creating a new session.</p>
     </div>
+   </div>
+   <div className="mt-5 rounded-2xl border border-slate-100 bg-white p-6">
+    <h2 className="text-xl font-black text-slate-900">Nova Mail integration</h2>
+    <p className="mt-2 text-sm text-slate-500">Allow Nova Mail to schedule Nexus meetings for this account only. Enter your current password and authenticator code above before generating the scoped token.</p>
+    <div className="mt-4 flex flex-wrap gap-3">
+     <button disabled={!password||(enabled&&!code)} className="rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-40" onClick={()=>mailIntegration('create')}>Generate scheduling token</button>
+     <button className="rounded-xl border px-4 py-3 text-sm font-bold" onClick={()=>mailIntegration('revoke')}>Revoke token</button>
+    </div>
+    {mailNotice&&<p role="status" className="mt-3 text-sm">{mailNotice}</p>}
+    {mailToken&&<div className="mt-3 break-all"><code>{mailToken}</code><button className="ml-3 underline" onClick={()=>navigator.clipboard.writeText(mailToken)}>Copy</button><button className="ml-3 underline" onClick={()=>setMailToken('')}>Hide</button></div>}
    </div>
   </div>
  </section>;

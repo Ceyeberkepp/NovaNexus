@@ -201,6 +201,8 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/admin/branding":s.adminBrandingAPI(w,r)
  case "/api/dashboard/health":s.dashboardHealthAPI(w,r)
  case "/api/health":if e:=s.db.Ping(r.Context());e!=nil{fail(w,503,"Database unavailable")}else{respond(w,200,map[string]any{"status":"ok"})}
+ case "/api/integrations/mail/settings":s.mailIntegrationSettings(w,r)
+ case "/api/integrations/mail/create":s.mailIntegrationCreate(w,r)
  case "/api/meetings/create":s.createMeetingAPI(w,r)
  case "/api/meetings/personal":s.personalMeetingAPI(w,r)
  case "/api/meetings/breakouts":s.breakoutAPI(w,r)
@@ -240,6 +242,8 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
 func migrate(ctx context.Context,db *pgxpool.Pool) error {
  statements:=[]string{
   "CREATE TABLE IF NOT EXISTS users (id BIGSERIAL PRIMARY KEY,name TEXT NOT NULL,email TEXT NOT NULL UNIQUE,password_hash TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('Admin','Regular')),active BOOLEAN NOT NULL DEFAULT TRUE,must_change_password BOOLEAN NOT NULL DEFAULT FALSE)",
+  "CREATE TABLE IF NOT EXISTS mail_integration_tokens(owner_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,token_hash TEXT UNIQUE NOT NULL,expires_at TIMESTAMPTZ NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS mail_integration_requests(owner_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,request_id TEXT NOT NULL,event_id BIGINT NOT NULL,room TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,request_id))",
   "ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE",
   "ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT",
   "UPDATE users SET username = CASE WHEN email='admin@local.invalid' THEN 'admin' ELSE 'user'||id::text END WHERE username IS NULL",
