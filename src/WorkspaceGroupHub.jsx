@@ -1,6 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {MessageCircle,RefreshCw,Send} from 'lucide-react';
-import WorkspaceGroups from './WorkspaceGroups';
 
 async function groupRequest(path,options={}){
  const res=await fetch(path,{credentials:'same-origin',cache:'no-store',...options});
@@ -14,53 +13,54 @@ function nonce(){
 export default function WorkspaceGroupHub(props){
  return <GroupHub key={String(props.user?.id)} {...props}/>;
 }
-function GroupHub({user,users}){
- const [tab,setTab]=useState('membership');
- return <div>
-  <nav aria-label="Group sections" className="flex gap-2 px-4 pt-4 md:px-8">
-   {[['membership','My Groups'],['conversations','Group Conversations']].map(([id,label])=><button type="button" key={id} aria-pressed={tab===id} onClick={()=>setTab(id)} className={'rounded-lg px-3 py-2 text-sm font-semibold '+(tab===id?'bg-indigo-100 text-indigo-700':'text-slate-600 hover:bg-slate-100')}>{label}</button>)}
-  </nav>
-  {tab==='membership'?<WorkspaceGroups user={user} users={users}/>:<GroupChatDirectory user={user}/>}
- </div>;
-}
-function GroupChatDirectory({user}){
+function GroupHub({user,users=[]}){
  const [groups,setGroups]=useState([]),[selected,setSelected]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(true),[loaded,setLoaded]=useState(false);
+ const [name,setName]=useState(''),[description,setDescription]=useState(''),[member,setMember]=useState('');
  const operation=useRef(null);
- async function run(group,enabled){
-  if(operation.current)return;
-  const controller=new AbortController();operation.current=controller;
-  setBusy(true);setError('');
-  let saved=false;
+ async function run(method,body){
+  if(operation.current)return false;
+  const controller=new AbortController();operation.current=controller;setBusy(true);setError('');
+  let saved=false,created=null;
   try{
-   if(group){
-    await groupRequest('/api/admin/groups/chat',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({groupID:group.id,enabled}),signal:controller.signal});
-    saved=true;
+   if(method){
+    const result=await groupRequest('/api/collaboration/groups',{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});
+    saved=true;if(method==='POST')created=result.id;
    }
-   const data=await groupRequest('/api/groups/chats',{signal:controller.signal});
+   const data=await groupRequest('/api/collaboration/groups',{signal:controller.signal});
    if(!Array.isArray(data.groups))throw Error('Invalid group response');
-   if(!controller.signal.aborted){setGroups(data.groups);setLoaded(true);setSelected(id=>data.groups.some(g=>g.id===id&&g.canChat)?id:null);}
-  }catch(e){if(!controller.signal.aborted){
-   // Fail closed on permission updates or directory fetch failures.
-   setGroups([]);setSelected(null);setLoaded(false);
-   setError(saved?'Permission saved, but groups could not be refreshed. Refresh to continue.':e.message);
-  }}finally{if(operation.current===controller){operation.current=null;setBusy(false);}}
+   if(!controller.signal.aborted){setGroups(data.groups);setLoaded(true);setSelected(id=>data.groups.some(g=>g.id===(created??id))?(created??id):null);}
+   return true;
+  }catch(e){if(!controller.signal.aborted){setError(saved?'Change saved, but groups could not be refreshed. Refresh to continue.':e.message);setGroups([]);setSelected(null);setLoaded(false);}return saved;}
+  finally{if(operation.current===controller){operation.current=null;setBusy(false);}}
  }
  useEffect(()=>{run();return()=>{const current=operation.current;operation.current=null;current?.abort();};},[]);
- const current=groups.find(g=>g.id===selected&&g.canChat);
+ const current=groups.find(g=>g.id===selected);
+ const owns=current&&Number(current.owner)===Number(user.id);
+ const memberIds=new Set((current?.members||[]).map(Number));
+ const candidates=users.filter(u=>u.active!==false&&!memberIds.has(Number(u.id)));
+ const display=id=>users.find(u=>Number(u.id)===Number(id))?.name||'Member '+id;
+ const button='rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:opacity-50';
  return <section className="p-4 md:p-8 space-y-4">
-  <div className="flex flex-wrap justify-between items-center gap-2"><h1 className="text-2xl font-bold flex gap-2 items-center"><MessageCircle size={24}/> Group Conversations</h1><button type="button" disabled={busy} onClick={()=>run()} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm disabled:opacity-50"><RefreshCw size={15}/>Refresh</button></div>
+  <div className="flex flex-wrap justify-between items-center gap-2"><div><h1 className="text-2xl font-bold flex gap-2 items-center"><MessageCircle size={24}/> Groups</h1><p className="text-sm text-slate-500">Create private collaboration groups and chat with your team.</p></div><button type="button" disabled={busy} onClick={()=>run()} className={button}><RefreshCw size={15} className="inline mr-1"/>Refresh</button></div>
   {error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
-  {busy&&!loaded&&<p role="status" className="text-sm text-slate-500">Loading conversations…</p>}
-  {loaded&&!groups.length&&<p className="text-sm text-slate-500">No enabled group conversations are available.</p>}
-  <div className="grid gap-3 lg:grid-cols-[minmax(220px,1fr)_minmax(0,2fr)]">
-   <div className="space-y-2">
-    {groups.map(group=><article key={group.id} className="rounded-xl border border-slate-200 p-3 space-y-2">
-     <div className="flex items-center justify-between gap-2"><h2 className="font-semibold break-words min-w-0">{group.name}</h2>{group.canChat&&<button type="button" aria-pressed={selected===group.id} onClick={()=>setSelected(group.id)} className={'shrink-0 rounded-lg px-3 py-2 text-sm '+(selected===group.id?'bg-indigo-600 text-white':'bg-indigo-50 text-indigo-700')}>Open</button>}</div>
-     {user?.role==='Admin'&&<><p className="text-xs text-slate-500">{!group.rosterVisible?'Roster hidden — chat unavailable.':group.enabled?(group.canChat?'Chat enabled':'Enabled; group membership required to read or send.'):'Chat disabled'}</p>
-      <button type="button" disabled={busy||(!group.enabled&&!group.rosterVisible)} onClick={()=>run(group,!group.enabled)} className="rounded border px-3 py-1.5 text-xs font-semibold disabled:opacity-50">{group.enabled?'Disable chat':'Enable chat'}</button></>}
-    </article>)}
+  {busy&&!loaded&&<p role="status" className="text-sm text-slate-500">Loading groups…</p>}
+  <div className="grid gap-4 lg:grid-cols-[minmax(250px,1fr)_minmax(0,2fr)]">
+   <div className="space-y-3">
+    <form className="border rounded-xl p-3 space-y-2" onSubmit={async e=>{e.preventDefault();if(await run('POST',{name,description})){setName('');setDescription('');}}}>
+     <h2 className="font-semibold">Create group</h2><input aria-label="Group name" placeholder="Group name" required minLength={2} maxLength={100} value={name} onChange={e=>setName(e.target.value)} className="w-full rounded-lg border p-2 text-base"/>
+     <input aria-label="Description" placeholder="Description (optional)" maxLength={500} value={description} onChange={e=>setDescription(e.target.value)} className="w-full rounded-lg border p-2 text-base"/>
+     <button type="submit" disabled={busy||name.trim().length<2} className="bg-indigo-600 rounded-lg text-white px-3 py-2 text-sm disabled:opacity-50">Create</button>
+    </form>
+    {loaded&&!groups.length&&<p className="text-sm text-slate-500">You haven't joined any collaboration groups.</p>}
+    {groups.map(g=><button key={g.id} type="button" aria-pressed={g.id===selected} className={'block w-full text-left rounded-lg border p-3 '+(g.id===selected?'border-indigo-500 bg-indigo-50':'border-slate-200')} onClick={()=>{setSelected(g.id);setMember('');}}><strong className="block break-words">{g.name}</strong><small className="text-slate-500">{g.members.length} members</small></button>)}
    </div>
-   {current?<GroupConversation key={String(current.id)} group={current} user={user}/>:<div className="rounded-xl border border-slate-200 p-5 text-sm text-slate-500">Select an available group to open its conversation.{user?.role==='Admin'?' Chat requires explicit enablement, visible roster and group membership.':''}</div>}
+   {current?<div className="space-y-3 min-w-0">
+    <details className="border rounded-xl p-3"><summary className="font-semibold cursor-pointer">Members ({current.members.length})</summary>
+      <ul className="space-y-1 mt-3">{current.members.map(id=><li key={id} className="flex justify-between gap-2 items-center text-sm"><span>{display(id)}{Number(id)===Number(current.owner)?' · Owner':''}</span>{owns&&Number(id)!==Number(current.owner)&&<button type="button" className={button+' text-rose-700'} disabled={busy} onClick={()=>run('PATCH',{groupID:current.id,userID:Number(id),action:'remove_member'})}>Remove</button>}</li>)}</ul>
+      {owns?<div className="flex flex-wrap gap-2 mt-3"><select aria-label="Add group member" value={member} onChange={e=>setMember(e.target.value)} className="min-w-0 border rounded-lg p-2"><option value="">Select member</option>{candidates.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select><button type="button" disabled={busy||!member} className={button} onClick={async()=>{if(await run('PATCH',{groupID:current.id,userID:Number(member),action:'add_member'}))setMember('');}}>Add member</button></div>:<button type="button" disabled={busy} className={button+' mt-3 text-rose-700'} onClick={()=>{if(window.confirm('Leave this group?'))run('PATCH',{groupID:current.id,userID:Number(user.id),action:'leave'});}}>Leave group</button>}
+    </details>
+    <GroupConversation key={String(current.id)} group={current} user={user}/>
+   </div>:<div className="border rounded-xl p-5 text-sm text-slate-500">Select or create a collaboration group.</div>}
   </div>
  </section>;
 }
@@ -68,7 +68,7 @@ function GroupChatDirectory({user}){
 function GroupConversation({group,user}){
  const [messages,setMessages]=useState([]),[draft,setDraft]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true),[sending,setSending]=useState(false),[denied,setDenied]=useState(false);
  const lifecycle=useRef(null),sendLock=useRef(false),draftNonce=useRef(null),bottom=useRef(null),revision=useRef(0);
- const url='/api/groups/chat/messages?group='+encodeURIComponent(group.id);
+ const url='/api/collaboration/groups/messages?group='+encodeURIComponent(group.id);
  useEffect(()=>{
   const controller=new AbortController();lifecycle.current=controller;
   let timer;
