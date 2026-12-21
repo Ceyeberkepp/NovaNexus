@@ -183,6 +183,8 @@ jobs:
           curl -fsS -b /tmp/nova-cookie2 -H "Content-Type: application/json" -d '{"name":"Test Group","description":"Integration"}' "$base/api/admin/groups" | grep -q id
           curl -fsS -b /tmp/nova-cookie2 "$base/api/admin/groups" | grep -q "Test Group"
           curl -fsS -b /tmp/nova-cookie2 "$base/api/admin/logs" | grep -q settings.updated
+      - name: Verify real group conversations and permission revocation
+        run: bash scripts/test-group-chat.sh
       - name: Verify Workspace Apps approval and personal shortcuts
         run: |
           node --test src/workspace-app-catalog.test.mjs
