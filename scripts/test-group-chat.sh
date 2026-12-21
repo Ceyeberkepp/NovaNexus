@@ -53,4 +53,11 @@ test "$(code -b "$admin" -d "{\"group\":$group,\"through\":$next}" "$unread")" =
 request "$admin" "$unread" | python3 -c 'import sys,json; assert not any(g["group"]==int(sys.argv[1]) for g in json.load(sys.stdin)["groups"])' "$group"
 request "$admin" "$base/api/admin/groups" | python3 -c 'import json,sys; assert not any(g["name"]=="Collaboration CI" for g in json.load(sys.stdin)["groups"])'
 request "$member" "$api" | python3 -c 'import json,sys; assert not any(g["name"]=="Test Group" for g in json.load(sys.stdin)["groups"])'
-echo 'Private collaboration groups, membership and RBAC separation verified'
+# Initial roster creation must be atomic and visible to every invited member.
+test "$(code -b "$member" -d '{"name":"Rejected atomic group","memberIDs":[1,9223372036854775807]}' "$api")" = 404
+request "$member" "$api" | python3 -c 'import json,sys; assert not any(g["name"]=="Rejected atomic group" for g in json.load(sys.stdin)["groups"])'
+test "$(code -b "$member" -d '{"name":"Duplicate member group","memberIDs":[1,1]}' "$api")" = 400
+new_group=$(request "$member" -d '{"name":"Chat-created group","memberIDs":[1]}' "$api" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+request "$admin" "$api" | python3 -c 'import json,sys; g=next(g for g in json.load(sys.stdin)["groups"] if g["id"]==int(sys.argv[1])); assert sorted(g["members"])==sorted([1,int(sys.argv[2])])' "$new_group" "$second_id"
+request "$admin" "$base/api/collaboration/groups/messages?group=$new_group" | python3 -c 'import json,sys; assert json.load(sys.stdin)["messages"]==[]'
+echo 'Private collaboration groups, atomic Chat creation, membership and RBAC separation verified'
