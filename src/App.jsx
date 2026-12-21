@@ -11,7 +11,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import MeetingRoom from './MeetingRoom';
 import {liveKitSignalingOrigin} from './meeting-origin.mjs';
 import CallNotifications from './CallNotifications';
-import WorkspaceGroups from './WorkspaceGroups';
+import WorkspaceGroupHub from './WorkspaceGroupHub';
 import useUnreadMessages from './useUnreadMessages';
 import {saveMeetingResume,readMeetingResume,clearMeetingResume} from './meeting-resume.mjs';
 import {usePresence} from './usePresence';
@@ -2345,7 +2345,7 @@ function App() {
                     <div className="md:hidden"><MobileOverview user={user} users={usersWithPresence} startMeeting={startMeeting} meetingRoom={meetingRoom} setMeetingRoom={setMeetingRoom} setCurrentTab={setCurrentTab} Avatar={UserAvatar}/></div>
                     </>
                 )}
-                {currentTab === 'groups' && <WorkspaceGroups user={user} users={usersWithPresence} />}
+                {currentTab === 'groups' && <WorkspaceGroupHub user={user} users={usersWithPresence} />}
                 {currentTab === 'chats' && <Messenger startMeeting={startMeeting} users={usersWithPresence} currentUser={user} onThreadChange={setMobileChatThread} unreadByPeer={unread.byPeer} refreshUnread={unread.refresh} />}
                 {currentTab === 'calls' && <CallsPanel user={user} users={usersWithPresence} />}
                 {currentTab === 'security' && <AccountSecurity user={user} />}

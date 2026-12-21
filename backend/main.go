@@ -194,6 +194,8 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/admin/settings":s.adminSettingsAPI(w,r)
  case "/api/admin/logs":s.adminLogsAPI(w,r)
  case "/api/admin/groups":s.adminGroupsAPI(w,r)
+ case "/api/collaboration/groups":s.groupChatsAPI(w,r)
+ case "/api/collaboration/groups/messages":s.groupChatMessagesAPI(w,r)
  case "/api/workspace/settings":s.workspaceSettingsAPI(w,r)
  case "/api/assistant/chat":s.aiAssistantAPI(w,r)
  case "/api/branding":publicBrandingAPI(s,w,r)
@@ -261,6 +263,11 @@ func migrate(ctx context.Context,db *pgxpool.Pool) error {
   "CREATE TABLE IF NOT EXISTS audit_events (id BIGSERIAL PRIMARY KEY,actor_id BIGINT REFERENCES users(id) ON DELETE SET NULL,event TEXT NOT NULL,target TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
   "CREATE TABLE IF NOT EXISTS workspace_groups (id BIGSERIAL PRIMARY KEY,name TEXT NOT NULL UNIQUE,description TEXT NOT NULL DEFAULT '')",
   "CREATE TABLE IF NOT EXISTS group_members (group_id BIGINT NOT NULL REFERENCES workspace_groups(id) ON DELETE CASCADE,user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,PRIMARY KEY(group_id,user_id))",
+  "CREATE TABLE IF NOT EXISTS collaboration_groups (id BIGSERIAL PRIMARY KEY,name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',owner_id BIGINT NOT NULL REFERENCES users(id),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
+  "CREATE TABLE IF NOT EXISTS collaboration_group_members (group_id BIGINT NOT NULL REFERENCES collaboration_groups(id) ON DELETE CASCADE,user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,PRIMARY KEY(group_id,user_id))",
+  "CREATE INDEX IF NOT EXISTS collaboration_members_user_idx ON collaboration_group_members(user_id,group_id)",
+  "CREATE TABLE IF NOT EXISTS collaboration_group_messages (id BIGSERIAL PRIMARY KEY,group_id BIGINT NOT NULL REFERENCES collaboration_groups(id) ON DELETE CASCADE,sender_id BIGINT NOT NULL REFERENCES users(id),body TEXT NOT NULL CHECK(octet_length(body) BETWEEN 1 AND 4000),client_nonce TEXT NOT NULL CHECK(length(client_nonce) BETWEEN 16 AND 64),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(group_id,sender_id,client_nonce))",
+  "CREATE INDEX IF NOT EXISTS collaboration_group_messages_history_idx ON collaboration_group_messages(group_id,id DESC)",
   "CREATE TABLE IF NOT EXISTS direct_messages (id BIGSERIAL PRIMARY KEY,sender_id BIGINT NOT NULL REFERENCES users(id),recipient_id BIGINT NOT NULL REFERENCES users(id),body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 4000),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
   "CREATE TABLE IF NOT EXISTS message_read_cursors (user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,peer_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,last_read_id BIGINT NOT NULL CHECK(last_read_id>0),PRIMARY KEY(user_id,peer_id))",
   "CREATE INDEX IF NOT EXISTS direct_messages_recipient_sender_idx ON direct_messages(recipient_id,sender_id,id)",

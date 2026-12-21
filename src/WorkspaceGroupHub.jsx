@@ -1,0 +1,119 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {MessageCircle,RefreshCw,Send} from 'lucide-react';
+
+async function groupRequest(path,options={}){
+ const res=await fetch(path,{credentials:'same-origin',cache:'no-store',...options});
+ const data=await res.json().catch(()=>({}));
+ if(!res.ok){const error=new Error(data.error||'Group conversation unavailable');error.status=res.status;throw error;}
+ return data;
+}
+function nonce(){
+ return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
+}
+export default function WorkspaceGroupHub(props){
+ return <GroupHub key={String(props.user?.id)} {...props}/>;
+}
+function GroupHub({user,users=[]}){
+ const [groups,setGroups]=useState([]),[selected,setSelected]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(true),[loaded,setLoaded]=useState(false);
+ const [name,setName]=useState(''),[description,setDescription]=useState(''),[member,setMember]=useState('');
+ const operation=useRef(null);
+ async function run(method,body){
+  if(operation.current)return false;
+  const controller=new AbortController();operation.current=controller;setBusy(true);setError('');
+  let saved=false,created=null;
+  try{
+   if(method){
+    const result=await groupRequest('/api/collaboration/groups',{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});
+    saved=true;if(method==='POST')created=result.id;
+   }
+   const data=await groupRequest('/api/collaboration/groups',{signal:controller.signal});
+   if(!Array.isArray(data.groups))throw Error('Invalid group response');
+   if(!controller.signal.aborted){setGroups(data.groups);setLoaded(true);setSelected(id=>data.groups.some(g=>g.id===(created??id))?(created??id):null);}
+   return true;
+  }catch(e){if(!controller.signal.aborted){setError(saved?'Change saved, but groups could not be refreshed. Refresh to continue.':e.message);setGroups([]);setSelected(null);setLoaded(false);}return saved;}
+  finally{if(operation.current===controller){operation.current=null;setBusy(false);}}
+ }
+ useEffect(()=>{run();return()=>{const current=operation.current;operation.current=null;current?.abort();};},[]);
+ const current=groups.find(g=>g.id===selected);
+ const owns=current&&Number(current.owner)===Number(user.id);
+ const memberIds=new Set((current?.members||[]).map(Number));
+ const candidates=users.filter(u=>u.active!==false&&!memberIds.has(Number(u.id)));
+ const display=id=>users.find(u=>Number(u.id)===Number(id))?.name||'Member '+id;
+ const button='rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:opacity-50';
+ return <section className="p-4 md:p-8 space-y-4">
+  <div className="flex flex-wrap justify-between items-center gap-2"><div><h1 className="text-2xl font-bold flex gap-2 items-center"><MessageCircle size={24}/> Groups</h1><p className="text-sm text-slate-500">Create private collaboration groups and chat with your team.</p></div><button type="button" disabled={busy} onClick={()=>run()} className={button}><RefreshCw size={15} className="inline mr-1"/>Refresh</button></div>
+  {error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+  {busy&&!loaded&&<p role="status" className="text-sm text-slate-500">Loading groups…</p>}
+  <div className="grid gap-4 lg:grid-cols-[minmax(250px,1fr)_minmax(0,2fr)]">
+   <div className="space-y-3">
+    <form className="border rounded-xl p-3 space-y-2" onSubmit={async e=>{e.preventDefault();if(await run('POST',{name,description})){setName('');setDescription('');}}}>
+     <h2 className="font-semibold">Create group</h2><input aria-label="Group name" placeholder="Group name" required minLength={2} maxLength={100} value={name} onChange={e=>setName(e.target.value)} className="w-full rounded-lg border p-2 text-base"/>
+     <input aria-label="Description" placeholder="Description (optional)" maxLength={500} value={description} onChange={e=>setDescription(e.target.value)} className="w-full rounded-lg border p-2 text-base"/>
+     <button type="submit" disabled={busy||name.trim().length<2} className="bg-indigo-600 rounded-lg text-white px-3 py-2 text-sm disabled:opacity-50">Create</button>
+    </form>
+    {loaded&&!groups.length&&<p className="text-sm text-slate-500">You haven't joined any collaboration groups.</p>}
+    {groups.map(g=><button key={g.id} type="button" aria-pressed={g.id===selected} className={'block w-full text-left rounded-lg border p-3 '+(g.id===selected?'border-indigo-500 bg-indigo-50':'border-slate-200')} onClick={()=>{setSelected(g.id);setMember('');}}><strong className="block break-words">{g.name}</strong><small className="text-slate-500">{g.members.length} members</small></button>)}
+   </div>
+   {current?<div className="space-y-3 min-w-0">
+    <details className="border rounded-xl p-3"><summary className="font-semibold cursor-pointer">Members ({current.members.length})</summary>
+      <ul className="space-y-1 mt-3">{current.members.map(id=><li key={id} className="flex justify-between gap-2 items-center text-sm"><span>{display(id)}{Number(id)===Number(current.owner)?' · Owner':''}</span>{owns&&Number(id)!==Number(current.owner)&&<button type="button" className={button+' text-rose-700'} disabled={busy} onClick={()=>run('PATCH',{groupID:current.id,userID:Number(id),action:'remove_member'})}>Remove</button>}</li>)}</ul>
+      {owns?<div className="flex flex-wrap gap-2 mt-3"><select aria-label="Add group member" value={member} onChange={e=>setMember(e.target.value)} className="min-w-0 border rounded-lg p-2"><option value="">Select member</option>{candidates.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select><button type="button" disabled={busy||!member} className={button} onClick={async()=>{if(await run('PATCH',{groupID:current.id,userID:Number(member),action:'add_member'}))setMember('');}}>Add member</button></div>:<button type="button" disabled={busy} className={button+' mt-3 text-rose-700'} onClick={()=>{if(window.confirm('Leave this group?'))run('PATCH',{groupID:current.id,userID:Number(user.id),action:'leave'});}}>Leave group</button>}
+    </details>
+    <GroupConversation key={String(current.id)} group={current} user={user}/>
+   </div>:<div className="border rounded-xl p-5 text-sm text-slate-500">Select or create a collaboration group.</div>}
+  </div>
+ </section>;
+}
+
+function GroupConversation({group,user}){
+ const [messages,setMessages]=useState([]),[draft,setDraft]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true),[sending,setSending]=useState(false),[denied,setDenied]=useState(false);
+ const lifecycle=useRef(null),sendLock=useRef(false),draftNonce=useRef(null),bottom=useRef(null),revision=useRef(0);
+ const url='/api/collaboration/groups/messages?group='+encodeURIComponent(group.id);
+ useEffect(()=>{
+  const controller=new AbortController();lifecycle.current=controller;
+  let timer;
+  async function poll(){
+   const version=revision.current;
+   try{
+    const data=await groupRequest(url,{signal:controller.signal});
+    if(!controller.signal.aborted&&version===revision.current){if(!Array.isArray(data.messages))throw Error('Invalid conversation response');setMessages(data.messages);}
+   }catch(e){
+    if(controller.signal.aborted)return;
+    if(e.status===401||e.status===403){setMessages([]);setDenied(true);setError('Group conversation access is no longer available.');controller.abort();return;}
+    setError(e.message);
+   }finally{if(!controller.signal.aborted)setLoading(false);}
+   if(!controller.signal.aborted)timer=setTimeout(poll,5000);
+  }
+  poll();
+  return()=>{controller.abort();clearTimeout(timer);if(lifecycle.current===controller)lifecycle.current=null;};
+ },[url]);
+ useEffect(()=>{bottom.current?.scrollIntoView({block:'nearest'});},[messages.at(-1)?.id]);
+ async function send(e){
+  e.preventDefault();
+  const text=draft.trim(),controller=lifecycle.current;
+  if(!text||new TextEncoder().encode(text).length>4000||sendLock.current||denied||!controller||controller.signal.aborted)return;
+  sendLock.current=true;setSending(true);setError('');
+  try{
+   if(draftNonce.current?.text!==text)draftNonce.current={text,nonce:nonce()};
+   const data=await groupRequest(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,nonce:draftNonce.current.nonce}),signal:controller.signal});
+   if(!controller.signal.aborted){
+    if(!data.message?.id)throw Error('Server did not confirm the message');
+    revision.current++;
+    setMessages(old=>[...old.filter(m=>m.id!==data.message.id),data.message].sort((a,b)=>a.id-b.id).slice(-100));
+    setDraft('');draftNonce.current=null;
+   }
+  }catch(e){if(!controller.signal.aborted){
+   if(e.status===401||e.status===403){setMessages([]);setDenied(true);controller.abort();}
+   setError(e.message);
+  }}finally{sendLock.current=false;if(!controller.signal.aborted)setSending(false);}
+ }
+ return <section aria-label={group.name+' conversation'} className="min-w-0 rounded-xl border border-slate-200 p-3 space-y-3">
+  <h2 className="font-bold break-words">{group.name}</h2>
+  <div className="max-h-[50dvh] min-h-[180px] overflow-y-auto rounded-lg bg-slate-50 p-3 space-y-2" aria-label="Messages">
+   {loading?<p className="text-sm text-slate-500">Loading messages…</p>:!messages.length&&!denied?<p className="text-sm text-slate-500">No group messages yet.</p>:null}
+   {messages.map(m=><article key={m.id} className={'rounded-lg p-2 max-w-[95%] '+(Number(m.sender)===Number(user.id)?'ml-auto bg-indigo-100':'bg-white border border-slate-100')}><div className="flex flex-wrap items-center gap-2"><strong className="text-xs text-slate-700">{m.senderName}</strong><time className="text-[11px] text-slate-500" dateTime={m.created_at}>{new Date(m.created_at).toLocaleString()}</time></div><p className="text-sm whitespace-pre-wrap break-words">{m.text}</p></article>)}<div ref={bottom}/>
+  </div>
+  {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
+  {!denied&&<form className="flex gap-2 items-end" onSubmit={send}><textarea aria-label="Group message" rows={2} maxLength={4000} value={draft} disabled={sending} onChange={e=>setDraft(e.target.value)} placeholder="Write a message" className="min-w-0 flex-1 rounded-lg border p-2 text-base"/><button type="submit" aria-label="Send group message" disabled={sending||!draft.trim()||new TextEncoder().encode(draft.trim()).length>4000} className="rounded-lg bg-indigo-600 text-white p-3 disabled:opacity-50"><Send size={18}/></button></form>}
+ </section>;
+}
