@@ -38,16 +38,32 @@ func (s *Server) groupChatsAPI(w http.ResponseWriter,r *http.Request){
   respond(w,200,map[string]any{"groups":groups});return
  }
  if r.Method!="POST"&&r.Method!="PATCH"{fail(w,405,"Method not allowed");return}
- var req struct{GroupID,UserID int64;Name,Description,Action string}
+ var req struct{GroupID,UserID int64;Name,Description,Action string;MemberIDs []int64}
  if asJSON(r,&req)!=nil{fail(w,400,"Invalid collaboration group request");return}
  tx,err:=s.db.Begin(ctx);if err!=nil{fail(w,503,"Collaboration groups unavailable");return};defer tx.Rollback(ctx)
  if r.Method=="POST"{
   name,description:=strings.TrimSpace(req.Name),strings.TrimSpace(req.Description)
   if len(name)<2||len(name)>100||len(description)>500||strings.ContainsRune(name,0)||strings.ContainsRune(description,0){fail(w,400,"Group name must be 2–100 bytes; description max 500 bytes");return}
+  // Validate the entire roster before creating anything. All membership writes
+  // are part of the same transaction, so an invalid invite cannot leave a partial group.
+  if len(req.MemberIDs)>100{fail(w,400,"Select at most 100 initial members");return}
+  seen:=map[int64]bool{actor.ID:true}
+  for _,memberID:=range req.MemberIDs{
+   if memberID<=0||seen[memberID]{fail(w,400,"Invalid or duplicate group member");return}
+   seen[memberID]=true
+   var activeID int64
+   err=tx.QueryRow(ctx,"SELECT id FROM users WHERE id=$1 AND active FOR SHARE",memberID).Scan(&activeID)
+   if errors.Is(err,pgx.ErrNoRows){fail(w,404,"An invited member is not active or does not exist");return}
+   if err!=nil{fail(w,503,"User unavailable");return}
+  }
   var id int64
   err=tx.QueryRow(ctx,"INSERT INTO collaboration_groups(name,description,owner_id) VALUES($1,$2,$3) RETURNING id",name,description,actor.ID).Scan(&id)
   if err!=nil{fail(w,503,"Unable to create group");return}
-  if _,err=tx.Exec(ctx,"INSERT INTO collaboration_group_members(group_id,user_id) VALUES($1,$2)",id,actor.ID);err!=nil||tx.Commit(ctx)!=nil{fail(w,503,"Unable to create group");return}
+  if _,err=tx.Exec(ctx,"INSERT INTO collaboration_group_members(group_id,user_id) VALUES($1,$2)",id,actor.ID);err!=nil{fail(w,503,"Unable to create group");return}
+  for _,memberID:=range req.MemberIDs{
+   if _,err=tx.Exec(ctx,"INSERT INTO collaboration_group_members(group_id,user_id) VALUES($1,$2)",id,memberID);err!=nil{fail(w,503,"Unable to create group");return}
+  }
+  if tx.Commit(ctx)!=nil{fail(w,503,"Unable to create group");return}
   s.audit(r,actor.ID,"collaboration.group_created",strconv.FormatInt(id,10))
   respond(w,201,map[string]any{"id":id});return
  }

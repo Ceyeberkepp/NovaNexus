@@ -15,7 +15,7 @@ export default function WorkspaceGroupHub(props){
 }
 function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
  const [groups,setGroups]=useState([]),[selected,setSelected]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(true),[loaded,setLoaded]=useState(false);
- const [name,setName]=useState(''),[description,setDescription]=useState(''),[member,setMember]=useState('');
+ const [name,setName]=useState(''),[description,setDescription]=useState(''),[member,setMember]=useState(''),[initialMembers,setInitialMembers]=useState([]);
  const operation=useRef(null);
  async function run(method,body){
   if(operation.current)return false;
@@ -37,6 +37,7 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
  const current=groups.find(g=>g.id===selected);
  const owns=current&&Number(current.owner)===Number(user.id);
  const memberIds=new Set((current?.members||[]).map(Number));
+ const initialCandidates=users.filter(u=>u.active!==false&&Number(u.id)!==Number(user.id));
  const candidates=users.filter(u=>u.active!==false&&!memberIds.has(Number(u.id)));
  const display=id=>users.find(u=>Number(u.id)===Number(id))?.name||'Member '+id;
  const button='rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:opacity-50';
@@ -46,9 +47,10 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
   {busy&&!loaded&&<p role="status" className="text-sm text-slate-500">Loading groups…</p>}
   <div className="grid gap-4 lg:grid-cols-[minmax(250px,1fr)_minmax(0,2fr)]">
    <div className="space-y-3">
-    <form className="border rounded-xl p-3 space-y-2" onSubmit={async e=>{e.preventDefault();if(await run('POST',{name,description})){setName('');setDescription('');}}}>
+    <form className="border rounded-xl p-3 space-y-2" onSubmit={async e=>{e.preventDefault();if(await run('POST',{name,description,memberIDs:initialMembers})){setName('');setDescription('');setInitialMembers([]);}}}>
      <h2 className="font-semibold">Create group</h2><input aria-label="Group name" placeholder="Group name" required minLength={2} maxLength={100} value={name} onChange={e=>setName(e.target.value)} className="w-full rounded-lg border p-2 text-base"/>
      <input aria-label="Description" placeholder="Description (optional)" maxLength={500} value={description} onChange={e=>setDescription(e.target.value)} className="w-full rounded-lg border p-2 text-base"/>
+     <fieldset className="rounded-lg border p-2" disabled={busy}><legend className="px-1 text-sm font-semibold">Choose members ({initialMembers.length}/100)</legend><div className="max-h-40 overflow-y-auto space-y-1">{initialCandidates.length?initialCandidates.map(u=><label key={u.id} className="flex items-center gap-2 p-1 text-sm"><input type="checkbox" checked={initialMembers.includes(Number(u.id))} disabled={initialMembers.length>=100&&!initialMembers.includes(Number(u.id))} onChange={e=>setInitialMembers(previous=>e.target.checked?[...previous,Number(u.id)]:previous.filter(id=>id!==Number(u.id)))}/><span className="break-words">{u.name}</span></label>):<p className="text-sm text-slate-500">No other active members available.</p>}</div></fieldset>
      <button type="submit" disabled={busy||name.trim().length<2} className="bg-indigo-600 rounded-lg text-white px-3 py-2 text-sm disabled:opacity-50">Create</button>
     </form>
     {loaded&&!groups.length&&<p className="text-sm text-slate-500">You haven't joined any collaboration groups.</p>}
