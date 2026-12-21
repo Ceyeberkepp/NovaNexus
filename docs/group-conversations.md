@@ -6,4 +6,6 @@ Membership and messages use dedicated PostgreSQL tables (`collaboration_groups`,
 
 **Admin → Groups** remains the pre-existing security and role administration interface. Its memberships and permissions are not changed, copied or used to authorize collaboration. No RBAC migration or destructive conversion of prior data is performed.
 
-Group attachments, unread badges, ownership transfer, group deletion, and history pagination are still pending. The CI integration checks independent memberships, persistence and authorization. Media configuration is unchanged.
+Group unread counts are persisted per membership; your own sends are excluded, new members begin at the current history position, and opening a visible conversation at the latest message advances the cursor. Removing a member deletes their cursor. No read-status access is provided to unrelated groups.
+
+Group attachments, ownership transfer, group deletion, and history pagination are still pending. The CI integration checks independent memberships, persistence and authorization. Media configuration is unchanged.
