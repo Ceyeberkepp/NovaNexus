@@ -118,9 +118,31 @@ func (s *Server) groupChatMessagesAPI(w http.ResponseWriter,r *http.Request){
  if errors.Is(err,pgx.ErrNoRows){fail(w,403,"Group conversation access denied");return}
  if err!=nil{fail(w,503,"Group conversations unavailable");return}
  if r.Method=="GET"{
-  rows,err:=tx.Query(ctx,`SELECT id,sender_id,sender_name,body,created_at FROM
+  // Keyset pagination is bounded and scoped to the already-authorized group.
+  // The forward cursor lets polling catch up without skipping a burst of messages.
+  before,after:=int64(0),int64(0);limit:=100
+  if r.URL.Query().Has("before"){
+   before,err=strconv.ParseInt(r.URL.Query().Get("before"),10,64)
+   if err!=nil||before<=0{fail(w,400,"Invalid before cursor");return}
+  }
+  if r.URL.Query().Has("after"){
+   after,err=strconv.ParseInt(r.URL.Query().Get("after"),10,64)
+   if err!=nil||after<=0||before>0{fail(w,400,"Invalid after cursor");return}
+  }
+  if r.URL.Query().Has("limit"){
+   limit,err=strconv.Atoi(r.URL.Query().Get("limit"))
+   if err!=nil||limit<1||limit>100{fail(w,400,"Page size must be 1–100");return}
+  }
+  query:=`SELECT id,sender_id,sender_name,body,created_at FROM
    (SELECT m.id,m.sender_id,u.name AS sender_name,m.body,m.created_at FROM collaboration_group_messages m
-   JOIN users u ON u.id=m.sender_id WHERE m.group_id=$1 ORDER BY m.id DESC LIMIT 100) recent ORDER BY id`,group)
+   JOIN users u ON u.id=m.sender_id WHERE m.group_id=$1 AND ($2::bigint=0 OR m.id<$2) ORDER BY m.id DESC LIMIT $3) recent ORDER BY id`
+  cursor:=before
+  if after>0{
+   cursor=after
+   query=`SELECT m.id,m.sender_id,u.name,m.body,m.created_at FROM collaboration_group_messages m
+   JOIN users u ON u.id=m.sender_id WHERE m.group_id=$1 AND m.id>$2 ORDER BY m.id LIMIT $3`
+  }
+  rows,err:=tx.Query(ctx,query,group,cursor,limit+1)
   if err!=nil{fail(w,503,"Group conversation unavailable");return}
   messages:=make([]map[string]any,0)
   for rows.Next(){
@@ -130,7 +152,9 @@ func (s *Server) groupChatMessagesAPI(w http.ResponseWriter,r *http.Request){
   }
   err=rows.Err();rows.Close()
   if err!=nil||tx.Commit(ctx)!=nil{fail(w,503,"Group conversation unavailable");return}
-  respond(w,200,map[string]any{"messages":messages});return
+  hasMore:=len(messages)>limit
+  if hasMore{if after>0{messages=messages[:limit]}else{messages=messages[1:]}}
+  respond(w,200,map[string]any{"messages":messages,"hasMore":hasMore});return
  }
  var req struct{Text,Nonce string}
  if asJSON(r,&req)!=nil||!groupChatNonce.MatchString(req.Nonce){fail(w,400,"Invalid message request");return}
