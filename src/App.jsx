@@ -1,5 +1,7 @@
 import {uploadResumable,maxResumableBytes,fetchTransferCapability} from './resumable-attachments.mjs';
 import {chatStickers,makeStickerFile} from './chat-stickers.mjs';
+import ChatGifPicker from './ChatGifPicker';
+import {makeChatGifFile} from './chat-gifs.mjs';
 import CalendarEventDialog from './CalendarEventDialog';
 import {calendarInvitation} from './calendar-invite.mjs';
 import {calendarWeekdays} from './calendar-locales.mjs';
@@ -1204,7 +1206,6 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
     },[]);
     const [chatError, setChatError] = useState("");
     const attachmentInputRef=useRef(null);
-    const gifInputRef=useRef(null);
     const [uploadingAttachment,setUploadingAttachment]=useState(false);
     const [uploadProgress,setUploadProgress]=useState(null);
     const [pendingUpload,setPendingUpload]=useState(null);
@@ -1284,13 +1285,14 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
     const [inputText, setInputText] = useState('');
     const [emojiOpen,setEmojiOpen]=useState(false);
     const [stickerOpen,setStickerOpen]=useState(false);
+    const [gifOpen,setGifOpen]=useState(false);
     const stickerPeer=useRef(null);
     stickerPeer.current=selectedChat?.id;
     const [emojiQuery,setEmojiQuery]=useState('');
     const [emojiRecent,setEmojiRecent]=useState([]);
     const [emojiTone,setEmojiTone]=useState('');
     const emojiChoices=[['😀','smile happy'],['😂','laugh tears'],['😊','blush smile'],['😍','love heart eyes'],['😉','wink'],['😎','cool sunglasses'],['😢','sad cry'],['😡','angry'],['😮','surprise'],['🤔','thinking'],['❤️','heart love'],['👍','thumb up'],['👎','thumb down'],['👏','clap'],['🙌','celebrate'],['🙏','thanks pray'],['🎉','party'],['🔥','fire'],['✅','check'],['👋','wave'],['🤣','rolling laugh'],['🥰','affection'],['😭','crying'],['😅','sweat laugh'],['🤝','handshake'],['💯','hundred'],['🚀','rocket'],['💡','idea'],['👀','eyes'],['💜','purple heart'],['⭐','star'],['☕','coffee'],['🎂','birthday cake'],['🌎','earth'],['💻','computer'],['📅','calendar'],['📌','pin'],['⚠️','warning'],['❌','cross'],['💪','strong flex']];
-    useEffect(()=>{setEmojiOpen(false);setEmojiQuery('');setStickerOpen(false);},[selectedChat?.id]);
+    useEffect(()=>{setEmojiOpen(false);setEmojiQuery('');setStickerOpen(false);setGifOpen(false);},[selectedChat?.id]);
     useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem('novanexus.emoji.recent.'+currentUser?.id)||'[]');setEmojiRecent(Array.isArray(saved)?saved.filter(v=>typeof v==='string'&&v.length<=24).slice(0,12):[]);}catch{setEmojiRecent([])}},[currentUser?.id]);
     const insertEmoji=value=>{setInputText(previous=>previous+value);const next=[value,...emojiRecent.filter(v=>v!==value)].slice(0,12);setEmojiRecent(next);try{localStorage.setItem('novanexus.emoji.recent.'+currentUser?.id,JSON.stringify(next))}catch{}setEmojiOpen(false);};
     const [groups, setGroups] = useState([]);
@@ -1328,14 +1330,10 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
       } catch(e){setChatError(e.message||"Message not sent");}
     };
     
-    const uploadLocalGif=async file=>{
-      if(!file)return;
-      if(file.size<6||file.size>10*1024*1024){setChatError('Select a GIF up to 10 MB');return;}
-      try{
-        const signature=await file.slice(0,6).text();
-        if(signature!=='GIF87a'&&signature!=='GIF89a'){setChatError('Select a valid GIF image');return;}
-        await uploadAttachment(file);
-      }catch{setChatError('Unable to read the GIF file');}
+    const sendBuiltInGif=async id=>{
+      if(!selectedChat||selectedChat.members||uploadLock.current||cancelingUpload)return;
+      try{const file=makeChatGifFile(id);setGifOpen(false);await uploadAttachment(file);}
+      catch(error){setChatError(error.message||'Unable to send GIF');}
     };
     const sendSticker=async id=>{
       if(!selectedChat||selectedChat.members||uploadLock.current||cancelingUpload)return;
@@ -1654,6 +1652,7 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
                             <div className="shrink-0 p-2 md:p-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-white border-t border-slate-200/60">
                                 {!uploadingAttachment&&pendingUpload&&<div className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50 p-2 text-xs text-indigo-800"><div className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 break-all">Saved transfer: {pendingUpload.name}</span><div className="flex gap-2"><button type="button" disabled={cancelingUpload||pendingUpload.peer!==Number(selectedChat.id)} onClick={()=>attachmentInputRef.current?.click()} className="rounded border border-indigo-200 px-2 py-1">Resume</button><button type="button" disabled={cancelingUpload} onClick={discardAttachment} className="rounded border border-rose-200 px-2 py-1 text-rose-700">{cancelingUpload?'Discarding…':'Discard'}</button></div></div></div>}
                                 {uploadingAttachment&&<div className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50 p-2 text-xs text-indigo-800"><div className="flex items-center justify-between gap-2"><span role="status">{uploadProgress?.total>10*1024*1024?'Uploading or verifying chunks… '+Math.floor(100*uploadProgress.uploaded/uploadProgress.total)+'%':'Uploading attachment…'}</span><button type="button" onClick={pauseAttachment} className="rounded border border-indigo-200 px-2 py-1">Pause</button></div>{uploadProgress?.total>10*1024*1024&&<progress aria-label="File transfer progress" max={uploadProgress.total} value={uploadProgress.uploaded} className="mt-2 w-full"/>}</div>}
+                                {gifOpen&&<ChatGifPicker key={String(selectedChat.id)} disabled={uploadingAttachment||cancelingUpload} onChoose={sendBuiltInGif} onClose={()=>setGifOpen(false)}/>}
                                 {stickerOpen&&<section aria-label="Sticker picker" onKeyDown={e=>{if(e.key==='Escape')setStickerOpen(false)}} className="max-w-4xl mx-auto mb-2 rounded-xl border border-slate-200 bg-white p-2"><div className="flex items-center justify-between"><span className="text-xs font-semibold text-slate-700">Nexus stickers</span><button type="button" aria-label="Close stickers" onClick={()=>setStickerOpen(false)} className="p-2"><X size={16}/></button></div><div className="grid grid-cols-3 sm:grid-cols-6 gap-2">{chatStickers.map(sticker=><button type="button" key={sticker.id} disabled={uploadingAttachment||cancelingUpload} onClick={()=>void sendSticker(sticker.id)} className="flex flex-col items-center rounded-xl p-2 disabled:opacity-40" style={{background:sticker.color,color:sticker.ink}} aria-label={'Send '+sticker.label+' sticker'}><span className="text-3xl">{sticker.glyph}</span><span className="text-xs font-bold">{sticker.label}</span></button>)}</div></section>}
                                 {emojiOpen&&<section aria-label="Emoji picker" onKeyDown={e=>{if(e.key==='Escape')setEmojiOpen(false)}} className="max-w-4xl mx-auto mb-2 rounded-xl border border-slate-200 bg-white p-2">
                                     <div className="flex gap-2"><input aria-label="Search emojis" placeholder="Search emojis" value={emojiQuery} onChange={e=>setEmojiQuery(e.target.value)} className="min-w-0 flex-1 rounded border p-2 text-base"/><select aria-label="Emoji skin tone" className="max-w-28 rounded border p-1" value={emojiTone} onChange={e=>setEmojiTone(e.target.value)}>{['','🏻','🏼','🏽','🏾','🏿'].map((tone,i)=><option key={i} value={tone}>{tone?'👍'+tone:'Default'}</option>)}</select><button type="button" aria-label="Close emoji picker" onClick={()=>setEmojiOpen(false)} className="p-2"><X size={18}/></button></div>
@@ -1665,10 +1664,9 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
                                     <div className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl flex items-center px-1 sm:px-2 focus-within:ring-2 focus-within:ring-indigo-50 focus-within:border-indigo-200 transition-all">
                                         <input className="flex-1 min-w-0 px-2 sm:px-3 py-3.5 bg-transparent border-none outline-none text-base md:text-xs font-medium text-slate-700 placeholder:text-slate-400" placeholder="Type a message..." value={inputText} onChange={(e) => setInputText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&prefs.sendCtrlEnter){e.preventDefault();if(e.ctrlKey)sendMessage();}}}/>
                                         <input ref={attachmentInputRef} type="file" className="hidden" aria-label="Choose file or photo to send" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void uploadAttachment(file);}}/>
-                                        <input ref={gifInputRef} type="file" accept="image/gif,.gif" className="hidden" aria-label="Choose a GIF from your device" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void uploadLocalGif(file);}}/>
-                                        <button type="button" disabled={uploadingAttachment||cancelingUpload||!!selectedChat.members} aria-label="Send GIF from device" title="Send GIF from device" onClick={()=>gifInputRef.current?.click()} className="shrink-0 rounded border border-slate-300 px-1 py-0.5 text-[10px] font-bold text-slate-500 hover:text-indigo-600 disabled:opacity-40">GIF</button>
-                                        <button type="button" aria-label="Choose emoji" title="Choose emoji" aria-expanded={emojiOpen} onClick={()=>{setStickerOpen(false);setEmojiOpen(v=>!v)}} className="p-1.5 text-lg shrink-0">😊</button>
-                                        <button type="button" aria-label="Choose sticker" title="Choose sticker" aria-expanded={stickerOpen} disabled={!!selectedChat.members||uploadingAttachment||cancelingUpload} onClick={()=>{setEmojiOpen(false);setStickerOpen(v=>!v)}} className="shrink-0 p-1 text-slate-500 disabled:opacity-40"><span aria-hidden="true" className="block rounded-md border border-current px-1 text-xs">★</span></button>
+                                        <button type="button" disabled={uploadingAttachment||cancelingUpload||!!selectedChat.members} aria-label="Choose GIF" title="Choose GIF" aria-expanded={gifOpen} onClick={()=>{setEmojiOpen(false);setStickerOpen(false);setGifOpen(v=>!v)}} className="shrink-0 rounded border border-slate-300 px-1 py-0.5 text-[10px] font-bold text-slate-500 hover:text-indigo-600 disabled:opacity-40">GIF</button>
+                                        <button type="button" aria-label="Choose emoji" title="Choose emoji" aria-expanded={emojiOpen} onClick={()=>{setGifOpen(false);setStickerOpen(false);setEmojiOpen(v=>!v)}} className="p-1.5 text-lg shrink-0">😊</button>
+                                        <button type="button" aria-label="Choose sticker" title="Choose sticker" aria-expanded={stickerOpen} disabled={!!selectedChat.members||uploadingAttachment||cancelingUpload} onClick={()=>{setGifOpen(false);setEmojiOpen(false);setStickerOpen(v=>!v)}} className="shrink-0 p-1 text-slate-500 disabled:opacity-40"><span aria-hidden="true" className="block rounded-md border border-current px-1 text-xs">★</span></button>
                                         <button type="button" disabled={uploadingAttachment} title="Attach photo or file" aria-label="Attach photo or file" onClick={()=>attachmentInputRef.current?.click()} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-40"><ImageIcon size={18}/></button>
                                         <button type="button" disabled={uploadingAttachment} title="Attach document" aria-label="Attach document" onClick={()=>attachmentInputRef.current?.click()} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-40"><UploadCloud size={18}/></button>
                                     </div>
