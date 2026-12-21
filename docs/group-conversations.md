@@ -1,6 +1,6 @@
 # Sidebar Groups and Admin Groups are independent
 
-**Groups** in the Workspace sidebar is the private collaboration area. Any initialized account can create a collaboration group. Its creator is the group owner and can add or remove active users. Members can leave; the owner cannot leave until a future ownership-transfer feature is implemented.
+**Groups** in the Workspace sidebar is the private collaboration area. Any initialized account can create a collaboration group. Its creator is the group owner and can add or remove active users. Members can leave. The owner can transfer ownership to an active existing member after confirming the change. The former owner remains a regular group member and may leave; only the new owner can manage members. Transfers never grant or change workspace RBAC privileges.
 
 Membership and messages use dedicated PostgreSQL tables (`collaboration_groups`, `collaboration_group_members`, `collaboration_group_messages`). A workspace Admin has no implicit access: they must be added like anybody else. New members can read the latest 100 messages; removing a member revokes subsequent reads and sends. Text message retry is idempotent.
 
@@ -8,4 +8,4 @@ Membership and messages use dedicated PostgreSQL tables (`collaboration_groups`,
 
 Group unread counts are persisted per membership; your own sends are excluded, new members begin at the current history position, and opening a visible conversation at the latest message advances the cursor. Removing a member deletes their cursor. No read-status access is provided to unrelated groups.
 
-Group attachments, ownership transfer, group deletion, and history pagination are still pending. The CI integration checks independent memberships, persistence and authorization. Media configuration is unchanged.
+Group attachments, group deletion, and history pagination are still pending. The CI integration checks independent memberships, persistence and authorization. Media configuration is unchanged.

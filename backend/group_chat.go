@@ -51,7 +51,7 @@ func (s *Server) groupChatsAPI(w http.ResponseWriter,r *http.Request){
   s.audit(r,actor.ID,"collaboration.group_created",strconv.FormatInt(id,10))
   respond(w,201,map[string]any{"id":id});return
  }
- if req.GroupID<=0||req.UserID<=0||(req.Action!="add_member"&&req.Action!="remove_member"&&req.Action!="leave"){fail(w,400,"Invalid membership request");return}
+ if req.GroupID<=0||req.UserID<=0||(req.Action!="add_member"&&req.Action!="remove_member"&&req.Action!="leave"&&req.Action!="transfer_owner"){fail(w,400,"Invalid membership request");return}
  var owner int64
  err=tx.QueryRow(ctx,`SELECT g.owner_id FROM collaboration_groups g JOIN collaboration_group_members m ON m.group_id=g.id AND m.user_id=$2
  WHERE g.id=$1 FOR UPDATE OF g`,req.GroupID,actor.ID).Scan(&owner)
@@ -65,6 +65,16 @@ func (s *Server) groupChatsAPI(w http.ResponseWriter,r *http.Request){
   if err=tx.QueryRow(ctx,"SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND active)",req.UserID).Scan(&active);err!=nil{fail(w,503,"User unavailable");return}
   if !active{fail(w,404,"Active user not found");return}
   _,err=tx.Exec(ctx,"INSERT INTO collaboration_group_members(group_id,user_id,last_read_id) SELECT $1,$2,COALESCE(MAX(id),0) FROM collaboration_group_messages WHERE group_id=$1 ON CONFLICT DO NOTHING",req.GroupID,req.UserID)
+ }else if req.Action=="transfer_owner"{
+  // The locked group row serializes transfers, membership changes and sends.
+  // Only an active existing member is eligible; do not implicitly add anyone.
+  var target int64
+  err=tx.QueryRow(ctx,`SELECT m.user_id FROM collaboration_group_members m
+   JOIN users u ON u.id=m.user_id AND u.active
+   WHERE m.group_id=$1 AND m.user_id=$2 FOR SHARE OF m,u`,req.GroupID,req.UserID).Scan(&target)
+  if errors.Is(err,pgx.ErrNoRows){fail(w,404,"Active group member not found");return}
+  if err!=nil{fail(w,503,"Group member unavailable");return}
+  _,err=tx.Exec(ctx,"UPDATE collaboration_groups SET owner_id=$1 WHERE id=$2",target,req.GroupID)
  }else{
   _,err=tx.Exec(ctx,"DELETE FROM collaboration_group_members WHERE group_id=$1 AND user_id=$2",req.GroupID,req.UserID)
  }
