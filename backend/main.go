@@ -198,6 +198,8 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/collaboration/groups/messages":s.groupChatMessagesAPI(w,r)
  case "/api/collaboration/groups/unread":s.groupUnreadAPI(w,r)
  case "/api/workspace/settings":s.workspaceSettingsAPI(w,r)
+ case "/api/workspace/apps":s.workspaceAppsAPI(w,r)
+ case "/api/admin/workspace/apps":s.adminWorkspaceAppsAPI(w,r)
  case "/api/assistant/chat":s.aiAssistantAPI(w,r)
  case "/api/branding":publicBrandingAPI(s,w,r)
  case "/api/terms":s.termsAPI(w,r)
@@ -261,6 +263,9 @@ func migrate(ctx context.Context,db *pgxpool.Pool) error {
   "CREATE TABLE IF NOT EXISTS user_presence (user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,mode TEXT NOT NULL DEFAULT 'available' CHECK(mode IN ('available','busy','away','offline')),idle BOOLEAN NOT NULL DEFAULT TRUE,last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW())",
   "CREATE TABLE IF NOT EXISTS app_settings (name TEXT PRIMARY KEY,value TEXT NOT NULL)",
   "INSERT INTO app_settings(name,value) VALUES ('workspace_name','NovaNexus Workspace'),('default_meeting_limit','1000'),('session_minutes','480'),('waiting_room_enabled','false'),('waiting_room_message','Please wait for your host to admit you.'),('ai_enabled','true'),('meeting_public_url','') ON CONFLICT(name) DO NOTHING",
+  "CREATE TABLE IF NOT EXISTS workspace_external_apps (id BIGSERIAL PRIMARY KEY,name TEXT NOT NULL UNIQUE,description TEXT NOT NULL,publisher TEXT NOT NULL,url TEXT NOT NULL,enabled BOOLEAN NOT NULL DEFAULT FALSE)",
+  "CREATE TABLE IF NOT EXISTS workspace_app_selections (user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,app_key TEXT NOT NULL CHECK(length(app_key) BETWEEN 1 AND 80),pinned BOOLEAN NOT NULL DEFAULT FALSE,PRIMARY KEY(user_id,app_key))",
+  "CREATE INDEX IF NOT EXISTS workspace_app_selection_key_idx ON workspace_app_selections(app_key)",
   "CREATE TABLE IF NOT EXISTS audit_events (id BIGSERIAL PRIMARY KEY,actor_id BIGINT REFERENCES users(id) ON DELETE SET NULL,event TEXT NOT NULL,target TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
   "CREATE TABLE IF NOT EXISTS workspace_groups (id BIGSERIAL PRIMARY KEY,name TEXT NOT NULL UNIQUE,description TEXT NOT NULL DEFAULT '')",
   "CREATE TABLE IF NOT EXISTS group_members (group_id BIGINT NOT NULL REFERENCES workspace_groups(id) ON DELETE CASCADE,user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,PRIMARY KEY(group_id,user_id))",

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+base=${1:-http://127.0.0.1:3000}
+admin=/tmp/nova-cookie2
+member=/tmp/nova-second-cookie
+apps="$base/api/workspace/apps"
+manage="$base/api/admin/workspace/apps"
+request(){ curl -fsS -b "$1" -H 'Content-Type: application/json' "${@:2}"; }
+code(){ curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' "$@"; }
+test "$(code "$apps")" = 401
+test "$(code -b "$member" -d '{}' "$manage")" = 403
+request "$member" "$apps" | python3 -c 'import json,sys; a=json.load(sys.stdin)["apps"]; assert any(x["key"]=="chat" and x["kind"]=="native" for x in a)'
+test "$(code -b "$admin" -d '{"name":"Bad Link","description":"Unsafe","publisher":"Test","url":"javascript:alert(1)"}' "$manage")" = 400
+id=$(request "$admin" -d '{"name":"CI organization document portal","description":"Integration acceptance","publisher":"Test org","url":"https://docs.example.test/"}' "$manage" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+key="external:$id"
+request "$admin" "$apps" | python3 -c 'import json,sys; key=sys.argv[1]; assert any(x["key"]==key and not x["enabled"] for x in json.load(sys.stdin)["apps"])' "$key"
+request "$member" "$apps" | python3 -c 'import json,sys; assert not any(x["key"]==sys.argv[1] for x in json.load(sys.stdin)["apps"])' "$key"
+test "$(code -b "$member" -d "{\"key\":\"$key\",\"action\":\"add\"}" "$apps")" = 403
+request "$admin" -X PATCH -d "{\"id\":$id,\"enabled\":true}" "$manage" | grep -q true
+test "$(code -b "$member" -d "{\"key\":\"$key\",\"action\":\"pin\"}" "$apps")" = 409
+request "$member" -d "{\"key\":\"$key\",\"action\":\"add\"}" "$apps" | grep -q true
+request "$member" -d "{\"key\":\"$key\",\"action\":\"pin\"}" "$apps" | grep -q true
+request "$member" "$apps" | python3 -c 'import json,sys; a=next(x for x in json.load(sys.stdin)["apps"] if x["key"]==sys.argv[1]); assert a["enabled"] and a["added"] and a["pinned"]' "$key"
+request "$admin" "$apps" | python3 -c 'import json,sys; a=next(x for x in json.load(sys.stdin)["apps"] if x["key"]==sys.argv[1]); assert not a["added"] and not a["pinned"]' "$key"
+request "$member" -d "{\"key\":\"$key\",\"action\":\"unpin\"}" "$apps" | grep -q true
+request "$member" -d "{\"key\":\"$key\",\"action\":\"remove\"}" "$apps" | grep -q true
+request "$member" -d "{\"key\":\"$key\",\"action\":\"add\"}" "$apps" | grep -q true
+request "$member" -d "{\"key\":\"$key\",\"action\":\"pin\"}" "$apps" | grep -q true
+request "$admin" -X PATCH -d "{\"id\":$id,\"enabled\":false}" "$manage" | grep -q true
+test "$(code -b "$member" -d "{\"key\":\"$key\",\"action\":\"add\"}" "$apps")" = 403
+request "$admin" -X PATCH -d "{\"id\":$id,\"enabled\":true}" "$manage" | grep -q true
+request "$member" "$apps" | python3 -c 'import json,sys; a=next(x for x in json.load(sys.stdin)["apps"] if x["key"]==sys.argv[1]); assert not a["added"] and not a["pinned"]' "$key"
+request "$admin" -X DELETE -d "{\"id\":$id}" "$manage" | grep -q true
+request "$member" "$apps" | python3 -c 'import json,sys; assert not any(x["key"]==sys.argv[1] for x in json.load(sys.stdin)["apps"])' "$key"
+echo 'Workspace Apps catalog approval, persistence, isolation and revocation verified'

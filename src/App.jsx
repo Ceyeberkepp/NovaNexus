@@ -15,6 +15,7 @@ import {liveKitSignalingOrigin} from './meeting-origin.mjs';
 import CallNotifications from './CallNotifications';
 import WorkspaceGroupHub from './WorkspaceGroupHub';
 import useGroupUnread from './useGroupUnread';
+import WorkspaceApps,{useWorkspaceApps,WorkspaceAppPins} from './WorkspaceApps';
 import useUnreadMessages from './useUnreadMessages';
 import {saveMeetingResume,readMeetingResume,clearMeetingResume} from './meeting-resume.mjs';
 import {usePresence} from './usePresence';
@@ -2062,6 +2063,7 @@ function App() {
   const [currentTab, setCurrentTab] = useState('dashboard');
   const unread=useUnreadMessages(user,{notify:view==='meeting'||currentTab!=='chats'});
   const groupUnread=useGroupUnread(user);
+  const appCatalog=useWorkspaceApps(user);
   const [mobileMore,setMobileMore]=useState(false);
   const [adminInitialTab,setAdminInitialTab] = useState('users');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -2227,7 +2229,7 @@ function App() {
             <button onClick={() => setSidebarCollapsed(!sidebarCollapsed)} className="absolute -right-3 top-10 bg-white border border-slate-200 text-slate-400 p-1.5 rounded-full shadow-sm z-50 hover:text-indigo-600 transition-all hover:scale-110">
                 {sidebarCollapsed ? <ChevronRight size={14}/> : <ArrowRight size={14} className="rotate-180"/>}
             </button>
-            <div className="pt-8">
+            <div className="pt-8 min-h-0 overflow-y-auto">
               <div className={`flex items-center min-h-24 px-4 pb-8 overflow-hidden ${sidebarCollapsed?'justify-center':'justify-start'}`}>
                 {sidebarCollapsed
                   ? <img src={sidebarIcon} onError={e=>{if(e.currentTarget.getAttribute('src')!=='/nexus-workspace-icon.svg')e.currentTarget.src='/nexus-workspace-icon.svg'}} alt={workspaceName} title={workspaceName} className="block h-12 w-12 shrink-0 object-contain"/>
@@ -2241,8 +2243,10 @@ function App() {
                 <NavItem icon={<MessageCircle />} label="Chat" unread={unread.total} active={currentTab === 'chats'} onClick={() => setCurrentTab('chats')} collapsed={sidebarCollapsed} />
                 <NavItem icon={<Phone />} label="Calls" active={currentTab === 'calls'} onClick={() => setCurrentTab('calls')} collapsed={sidebarCollapsed} />
                 <NavItem icon={<Calendar />} label="Schedule" active={currentTab === 'schedule'} onClick={() => setCurrentTab('schedule')} collapsed={sidebarCollapsed} />
+                <NavItem icon={<Command />} label="Apps" active={currentTab === 'apps'} onClick={() => setCurrentTab('apps')} collapsed={sidebarCollapsed} />
                 <NavItem icon={<Sparkles />} label="AI Assistant" active={currentTab === 'ai'} onClick={() => setCurrentTab('ai')} collapsed={sidebarCollapsed} />
                 {user?.role === 'Admin' && <NavItem icon={<Shield />} label="Admin" active={currentTab === 'admin'} onClick={() => setCurrentTab('admin')} collapsed={sidebarCollapsed} />}
+                <WorkspaceAppPins apps={appCatalog.apps} onNavigate={setCurrentTab} collapsed={sidebarCollapsed}/>
               </nav>
             </div>
             <div className="p-4 border-t border-slate-50">
@@ -2283,11 +2287,12 @@ function App() {
                 {currentTab === 'security' && <AccountSecurity user={user} />}
                 {currentTab === 'schedule' && <SchedulePanel startMeeting={startMeeting} />}
                 {currentTab === 'ai' && <WorkspaceAssistant />}
+                {currentTab === 'apps' && <WorkspaceApps user={user} catalog={appCatalog} onNavigate={setCurrentTab}/>}
                 {currentTab === 'admin' && (user?.role === 'Admin' ? <AdminConsole users={users} setUsers={setUsers} initialTab={adminInitialTab} user={user} /> : <p className="p-12" role="alert">{dashboardT("Administrator access required.")}</p>)}
             </div>
           </main>
           
-          {mobileMore&&currentTab==='dashboard'&&<div className="md:hidden fixed inset-0 z-[70] bg-black/30 flex items-end" onClick={()=>setMobileMore(false)}><section role="dialog" aria-modal="true" aria-label="More navigation" onClick={e=>e.stopPropagation()} className="w-full rounded-t-3xl bg-white p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]"><div className="flex items-center justify-between mb-3"><h2 className="text-lg font-bold">More</h2><button aria-label="Close menu" onClick={()=>setMobileMore(false)}><X size={22}/></button></div>{[['schedule','Meetings'],['groups','Groups'],['ai','AI Assistant'],['security','Account Security'],...(user?.role==='Admin'?[['admin','Admin']]:[])].map(([tab,label])=><button key={tab} className="block w-full border-b py-3 text-left" onClick={()=>{setMobileMore(false);setCurrentTab(tab)}}>{label}{tab==='groups'&&groupUnread.total>0&&<span className="ml-2 rounded-full bg-rose-600 px-2 py-0.5 text-xs text-white">{groupUnread.total>99?'99+':groupUnread.total}</span>}</button>)}<div className="py-3"><PresenceSelect status={presence[String(user?.id)]||'offline'} onChange={setStatus}/></div><button className="py-3 text-red-600" onClick={handleLogout}>Sign out</button></section></div>}
+          {mobileMore&&currentTab==='dashboard'&&<div className="md:hidden fixed inset-0 z-[70] bg-black/30 flex items-end" onClick={()=>setMobileMore(false)}><section role="dialog" aria-modal="true" aria-label="More navigation" onClick={e=>e.stopPropagation()} className="w-full rounded-t-3xl bg-white p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]"><div className="flex items-center justify-between mb-3"><h2 className="text-lg font-bold">More</h2><button aria-label="Close menu" onClick={()=>setMobileMore(false)}><X size={22}/></button></div>{[['schedule','Meetings'],['groups','Groups'],['apps','Apps'],['ai','AI Assistant'],['security','Account Security'],...(user?.role==='Admin'?[['admin','Admin']]:[])].map(([tab,label])=><button key={tab} className="block w-full border-b py-3 text-left" onClick={()=>{setMobileMore(false);setCurrentTab(tab)}}>{label}{tab==='groups'&&groupUnread.total>0&&<span className="ml-2 rounded-full bg-rose-600 px-2 py-0.5 text-xs text-white">{groupUnread.total>99?'99+':groupUnread.total}</span>}</button>)}<WorkspaceAppPins apps={appCatalog.apps} onNavigate={tab=>{setMobileMore(false);setCurrentTab(tab)}}/><div className="py-3"><PresenceSelect status={presence[String(user?.id)]||'offline'} onChange={setStatus}/></div><button className="py-3 text-red-600" onClick={handleLogout}>Sign out</button></section></div>}
           {currentTab==='dashboard'&&<nav aria-label="Dashboard navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 gap-1 rounded-t-2xl border border-slate-200 bg-white p-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg">{[[LayoutGrid,'Dashboard','dashboard'],[Video,'Meetings','schedule'],[MessageCircle,'Chat','chats'],[Phone,'Calls','calls'],[MoreVertical,'More','more']].map(([Icon,label,tab])=><button key={tab} onClick={()=>tab==='more'?setMobileMore(true):setCurrentTab(tab)} className={`flex min-w-0 flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-semibold ${tab==='dashboard'?'bg-indigo-100 text-indigo-700':'text-slate-600'}`}><span className="relative"><Icon size={23}/>{tab==="chats"&&unread.total>0&&<span className="absolute -top-1 -right-2 rounded-full bg-rose-600 px-1 text-[9px] text-white">{unread.total>99?"99+":unread.total}</span>}</span>{label}</button>)}</nav>}
           {/* Mobile Navigation Bar */}
           <div className={`${currentTab==='dashboard'||(currentTab==='chats'&&mobileChatThread)?'hidden':'flex'} md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-4 pb-6 justify-around items-center z-50 shadow-[0_-5px_20px_-5px_rgba(0,0,0,0.1)]`}>
