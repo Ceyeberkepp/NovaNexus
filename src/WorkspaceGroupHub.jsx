@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {MessageCircle,RefreshCw,Send} from 'lucide-react';
 
 async function groupRequest(path,options={}){
@@ -69,22 +69,32 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
 
 function GroupConversation({group,user,refreshUnread}){
  const [messages,setMessages]=useState([]),[draft,setDraft]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true),[sending,setSending]=useState(false),[denied,setDenied]=useState(false);
- const lifecycle=useRef(null),sendLock=useRef(false),draftNonce=useRef(null),bottom=useRef(null),revision=useRef(0),viewport=useRef(null),followLatest=useRef(true),latest=useRef(0),marked=useRef(0),marking=useRef(false);
+ const [hasOlder,setHasOlder]=useState(false),[loadingOlder,setLoadingOlder]=useState(false);
+ const pollCursor=useRef(0),catchingUp=useRef(false),olderLock=useRef(false),anchor=useRef(null);
+ const mergeMessages=(previous,incoming)=>Array.from(new Map([...previous,...incoming].map(m=>[m.id,m])).values()).sort((a,b)=>a.id-b.id);
+ const lifecycle=useRef(null),sendLock=useRef(false),draftNonce=useRef(null),bottom=useRef(null),viewport=useRef(null),followLatest=useRef(true),latest=useRef(0),marked=useRef(0),marking=useRef(false);
  const url='/api/collaboration/groups/messages?group='+encodeURIComponent(group.id);
  useEffect(()=>{
   const controller=new AbortController();lifecycle.current=controller;
   let timer;
   async function poll(){
-   const version=revision.current;
+   const cursor=pollCursor.current;let delay=5000;
    try{
-    const data=await groupRequest(url,{signal:controller.signal});
-    if(!controller.signal.aborted&&version===revision.current){if(!Array.isArray(data.messages))throw Error('Invalid conversation response');setMessages(data.messages);}
+    const data=await groupRequest(url+(cursor?'&after='+encodeURIComponent(cursor):''),{signal:controller.signal});
+    if(!controller.signal.aborted){
+     if(!Array.isArray(data.messages)||typeof data.hasMore!=='boolean')throw Error('Invalid conversation response');
+     if(!cursor)setHasOlder(data.hasMore);
+     catchingUp.current=!!cursor&&data.hasMore;if(catchingUp.current)delay=500;
+     if(data.messages.length){pollCursor.current=Number(data.messages.at(-1).id);setMessages(previous=>mergeMessages(previous,data.messages));}
+     else if(!cursor)setMessages(previous=>[...previous]);
+     if(!catchingUp.current)void markRead();
+    }
    }catch(e){
     if(controller.signal.aborted)return;
     if(e.status===401||e.status===403){refreshUnread?.();setMessages([]);setDenied(true);setError('Group conversation access is no longer available.');controller.abort();return;}
     setError(e.message);
    }finally{if(!controller.signal.aborted)setLoading(false);}
-   if(!controller.signal.aborted)timer=setTimeout(poll,5000);
+   if(!controller.signal.aborted)timer=setTimeout(poll,delay);
   }
   poll();
   return()=>{controller.abort();clearTimeout(timer);if(lifecycle.current===controller)lifecycle.current=null;};
@@ -92,18 +102,37 @@ function GroupConversation({group,user,refreshUnread}){
  function nearEnd(){const el=viewport.current;return !!el&&el.scrollHeight-el.scrollTop-el.clientHeight<48;}
  async function markRead(){
   const controller=lifecycle.current,through=latest.current;
-  if(!controller||controller.signal.aborted||denied||document.visibilityState!=='visible'||!nearEnd()||!through||through<=marked.current||marking.current)return;
+  if(!controller||controller.signal.aborted||denied||catchingUp.current||through>pollCursor.current||document.visibilityState!=='visible'||!nearEnd()||!through||through<=marked.current||marking.current)return;
   marking.current=true;
   try{
    await groupRequest('/api/collaboration/groups/unread',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({group:group.id,through}),signal:controller.signal});
    if(!controller.signal.aborted){marked.current=Math.max(marked.current,through);refreshUnread?.();}
   }catch{}finally{marking.current=false;}
  }
- useEffect(()=>{
+ useLayoutEffect(()=>{
   latest.current=Number(messages.at(-1)?.id)||0;
-  if(followLatest.current&&viewport.current)viewport.current.scrollTop=viewport.current.scrollHeight;
+  const el=viewport.current;
+  if(anchor.current&&el){el.scrollTop=anchor.current.top+(el.scrollHeight-anchor.current.height);anchor.current=null;}
+  else if(followLatest.current&&el)el.scrollTop=el.scrollHeight;
   void markRead();
  },[messages]);
+ async function loadOlder(){
+  const controller=lifecycle.current,before=Number(messages[0]?.id);
+  if(!controller||controller.signal.aborted||!before||!hasOlder||olderLock.current)return;
+  olderLock.current=true;setLoadingOlder(true);setError('');
+  try{
+   const data=await groupRequest(url+'&before='+encodeURIComponent(before),{signal:controller.signal});
+   if(controller.signal.aborted)return;
+   if(!Array.isArray(data.messages)||typeof data.hasMore!=='boolean')throw Error('Invalid conversation response');
+   const el=viewport.current;
+   if(data.messages.length&&el){anchor.current={height:el.scrollHeight,top:el.scrollTop};followLatest.current=false;}
+   setHasOlder(data.hasMore);
+   setMessages(previous=>mergeMessages(previous,data.messages));
+  }catch(e){if(!controller.signal.aborted){
+   if(e.status===401||e.status===403){setMessages([]);setDenied(true);refreshUnread?.();controller.abort();}
+   setError(e.message);
+  }}finally{olderLock.current=false;if(!controller.signal.aborted)setLoadingOlder(false);}
+ }
  useEffect(()=>{
   const visible=()=>void markRead();
   window.addEventListener('focus',visible);document.addEventListener('visibilitychange',visible);
@@ -119,8 +148,7 @@ function GroupConversation({group,user,refreshUnread}){
    const data=await groupRequest(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,nonce:draftNonce.current.nonce}),signal:controller.signal});
    if(!controller.signal.aborted){
     if(!data.message?.id)throw Error('Server did not confirm the message');
-    revision.current++;
-    setMessages(old=>[...old.filter(m=>m.id!==data.message.id),data.message].sort((a,b)=>a.id-b.id).slice(-100));
+    setMessages(old=>mergeMessages(old,[data.message]));
     setDraft('');draftNonce.current=null;
    }
   }catch(e){if(!controller.signal.aborted){
@@ -130,7 +158,8 @@ function GroupConversation({group,user,refreshUnread}){
  }
  return <section aria-label={group.name+' conversation'} className="min-w-0 rounded-xl border border-slate-200 p-3 space-y-3">
   <h2 className="font-bold break-words">{group.name}</h2>
-  <div ref={viewport} onScroll={()=>{followLatest.current=nearEnd();if(followLatest.current)void markRead();}} className="max-h-[50dvh] min-h-[180px] overflow-y-auto rounded-lg bg-slate-50 p-3 space-y-2" aria-label="Messages">
+  <div ref={viewport} style={{overflowAnchor:'none'}} onScroll={()=>{followLatest.current=nearEnd();if(followLatest.current)void markRead();}} className="max-h-[50dvh] min-h-[180px] overflow-y-auto rounded-lg bg-slate-50 p-3 space-y-2" aria-label="Messages">
+   {!denied&&hasOlder&&<button type="button" disabled={loadingOlder} onClick={loadOlder} className="block mx-auto rounded-lg border bg-white px-3 py-2 text-sm text-indigo-700 disabled:opacity-50">{loadingOlder?'Loading…':'Load older messages'}</button>}
    {loading?<p className="text-sm text-slate-500">Loading messages…</p>:!messages.length&&!denied?<p className="text-sm text-slate-500">No group messages yet.</p>:null}
    {messages.map(m=><article key={m.id} className={'rounded-lg p-2 max-w-[95%] '+(Number(m.sender)===Number(user.id)?'ml-auto bg-indigo-100':'bg-white border border-slate-100')}><div className="flex flex-wrap items-center gap-2"><strong className="text-xs text-slate-700">{m.senderName}</strong><time className="text-[11px] text-slate-500" dateTime={m.created_at}>{new Date(m.created_at).toLocaleString()}</time></div><p className="text-sm whitespace-pre-wrap break-words">{m.text}</p></article>)}<div ref={bottom}/>
   </div>
