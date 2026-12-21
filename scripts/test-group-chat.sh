@@ -35,6 +35,13 @@ request "$admin" -d "{\"group\":$group,\"through\":$first}" "$unread" | grep -q 
 request "$admin" "$unread" | python3 -c 'import sys,json; assert any(g["group"]==int(sys.argv[1]) and g["count"]==1 for g in json.load(sys.stdin)["groups"])' "$group"
 request "$admin" -d "{\"group\":$group,\"through\":$next}" "$unread" | grep -q true
 request "$admin" "$url" | python3 -c 'import json,sys; a=json.load(sys.stdin)["messages"]; assert len(a)==2 and a[0]["text"]=="Actual persisted collaboration message"'
+# History uses stable group-scoped keyset cursors and bounded pages.
+request "$admin" "$url&limit=1" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["hasMore"] and len(d["messages"])==1 and d["messages"][0]["id"]==int(sys.argv[1])' "$next"
+request "$admin" "$url&before=$next&limit=1" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert not d["hasMore"] and len(d["messages"])==1 and d["messages"][0]["id"]==int(sys.argv[1])' "$first"
+request "$admin" "$url&after=$first&limit=1" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert not d["hasMore"] and len(d["messages"])==1 and d["messages"][0]["id"]==int(sys.argv[1])' "$next"
+test "$(code -b "$admin" "$url&before=0")" = 400
+test "$(code -b "$admin" "$url&limit=101")" = 400
+test "$(code -b "$admin" "$url&before=$next&after=$first")" = 400
 test "$(code -b "$admin" -X PATCH -d "{\"groupID\":$group,\"userID\":$second_id,\"action\":\"remove_member\"}" "$api")" = 403
 # Members cannot seize ownership; the current owner can transfer it to an active member.
 test "$(code -b "$admin" -X PATCH -d "{\"groupID\":$group,\"userID\":1,\"action\":\"transfer_owner\"}" "$api")" = 403
