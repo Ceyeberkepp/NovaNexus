@@ -1176,7 +1176,7 @@ const VideoRoom = ({ roomId, user, onEnd }) => {
 };
 
 // --- ADMIN CONTROL ---
-const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByPeer={}, refreshUnread }) => {
+const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByPeer={}, refreshUnread, unreadByGroup={}, refreshGroupUnread }) => {
     // ... existing Messenger code ...
     // Note: Re-pasting the Messenger component to ensure it's not lost if user copies this block
     const [selectedChat, setSelectedChat] = useState(null);
@@ -1296,10 +1296,9 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
     useEffect(()=>{setEmojiOpen(false);setEmojiQuery('');setStickerOpen(false);setGifOpen(false);},[selectedChat?.id]);
     useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem('novanexus.emoji.recent.'+currentUser?.id)||'[]');setEmojiRecent(Array.isArray(saved)?saved.filter(v=>typeof v==='string'&&v.length<=24).slice(0,12):[]);}catch{setEmojiRecent([])}},[currentUser?.id]);
     const insertEmoji=value=>{setInputText(previous=>previous+value);const next=[value,...emojiRecent.filter(v=>v!==value)].slice(0,12);setEmojiRecent(next);try{localStorage.setItem('novanexus.emoji.recent.'+currentUser?.id,JSON.stringify(next))}catch{}setEmojiOpen(false);};
-    const [groups, setGroups] = useState([]);
-    const [showCreateGroup, setShowCreateGroup] = useState(false);
-    const [newGroupName, setNewGroupName] = useState('');
-    const [selectedUsersForGroup, setSelectedUsersForGroup] = useState([]);
+    const [showGroupChats,setShowGroupChats]=useState(false);
+    const groupUnreadCount=Object.values(unreadByGroup).reduce((total,count)=>total+Number(count||0),0);
+    const openGroupChats=()=>{if(uploadLock.current||cancelingUpload||pendingUpload)return;setSelectedChat(null);setShowGroupChats(true);};
     const [favorites, setFavorites] = useState([]); 
     const [showChatSettings, setShowChatSettings] = useState(false);
     const [showChatMenu, setShowChatMenu] = useState(false); 
@@ -1381,21 +1380,6 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
       }catch(error){setChatError(controller.signal.aborted?'Transfer paused. Select the same file in this conversation to retry.':error.message||'Upload failed');}
       finally{uploadLock.current=false;uploadController.current=null;uploadSession.current=null;setUploadingAttachment(false);setUploadProgress(null);if(attachmentInputRef.current)attachmentInputRef.current.value='';}
     };
-        const handleCreateGroup = () => {
-        if(!newGroupName || selectedUsersForGroup.length === 0) return;
-        const newGroup = { 
-            id: `g-${Date.now()}`, 
-            name: newGroupName, 
-            members: selectedUsersForGroup, 
-            type: 'Group' 
-        };
-        setGroups([...groups, newGroup]);
-        setShowCreateGroup(false);
-        setNewGroupName('');
-        setSelectedUsersForGroup([]);
-        setSelectedChat(newGroup);
-    };
-
     // Filter Lists
     const favUsers = users.filter(u => favorites.includes(u.id));
     const dmUsers=users.filter(u=>u.active!==false&&!favorites.includes(u.id)).sort((a,b)=>{
@@ -1404,8 +1388,6 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
       const bb=String(prefs.sort==='role'?b.role:(prefs.nameDisplay==='email'?b.email:b.name));
       return aa.localeCompare(bb);
     }).slice(0,prefs.dmCount);
-    const teamsList = groups.filter(g => g.type === 'Team');
-    const groupsList = groups.filter(g => g.type === 'Group');
 
     const mobileUsers=users.filter(u=>u.active!==false&&Number(u.id)!==Number(currentUser?.id))
       .filter(u=>mobileFilter!=='favorites'||favorites.includes(u.id))
@@ -1433,48 +1415,18 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
         </div>
     );
 
+    if(showGroupChats)return <div className="h-full min-h-0 flex flex-col bg-white"><div className="shrink-0 border-b border-slate-100 px-4 py-3"><button type="button" onClick={()=>setShowGroupChats(false)} className="flex items-center gap-2 text-indigo-600 font-semibold text-sm"><ArrowRight size={18} className="rotate-180"/>Back to direct chats</button></div><div className="flex-1 min-h-0 overflow-y-auto"><WorkspaceGroupHub user={currentUser} users={users} unreadByGroup={unreadByGroup} refreshUnread={refreshGroupUnread}/></div></div>;
+
     return (
         <div className="h-full flex flex-col relative bg-white">
             {showChatSettings && <ChatPreferences userId={currentUser?.id||0} initial={prefs} onSave={setPrefs} onClose={() => setShowChatSettings(false)} />}
             {chatError && <div role="alert" className="p-3 text-sm bg-red-50 text-red-700">{chatError}</div>}
             
-            {/* Create Group Modal */}
-            {showCreateGroup && (
-                <div className="absolute inset-0 z-50 bg-white/80 backdrop-blur-sm flex items-center justify-center p-4">
-                    <div className="bg-white border border-slate-200 shadow-2xl rounded-[2rem] w-full max-w-md p-8 animate-in zoom-in duration-200">
-                        {/* ... Create Group Modal Content ... */}
-                        <div className="flex justify-between items-center mb-6">
-                            <h3 className="font-black text-lg text-slate-800">Create New Group</h3>
-                            <button onClick={()=>setShowCreateGroup(false)}><X className="text-slate-400 hover:text-red-500"/></button>
-                        </div>
-                        <input className="w-full bg-slate-50 p-4 rounded-xl font-bold text-xs outline-none mb-6 border border-slate-100" placeholder="Group Name" value={newGroupName} onChange={e=>setNewGroupName(e.target.value)} />
-                        <div className="mb-6">
-                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-2">Select Members</label>
-                            <div className="max-h-48 overflow-y-auto space-y-2">
-                                {users.map(u => (
-                                    <div key={u.id} onClick={() => {
-                                        if(selectedUsersForGroup.includes(u.id)) setSelectedUsersForGroup(prev => prev.filter(id => id !== u.id));
-                                        else setSelectedUsersForGroup(prev => [...prev, u.id]);
-                                    }} className={`p-3 rounded-xl flex items-center gap-3 cursor-pointer border ${selectedUsersForGroup.includes(u.id) ? 'border-indigo-600 bg-indigo-50' : 'border-transparent hover:bg-slate-50'}`}>
-                                        <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${selectedUsersForGroup.includes(u.id) ? 'bg-indigo-600 border-indigo-600' : 'border-slate-300'}`}>
-                                            {selectedUsersForGroup.includes(u.id) && <CheckSquare size={10} className="text-white"/>}
-                                        </div>
-                                        <UserAvatar name={u.name} src={u.avatar} className="w-6 h-6 text-[8px]"/>
-                                        <span className="text-xs font-bold text-slate-700">{u.name}</span>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                        <button onClick={handleCreateGroup} className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold text-[10px] uppercase tracking-widest hover:bg-indigo-700">Create Group</button>
-                    </div>
-                </div>
-            )}
-
             <div className="flex-1 flex min-h-0 overflow-hidden">
                 {/* Sidebar */}
                 <div className={`${selectedChat?'hidden':'flex'} md:flex w-full md:w-80 border-r border-slate-100 bg-white overflow-y-auto flex-col z-20`}>
                     <div className="md:hidden px-4 pt-4 pb-2 sticky top-0 bg-white z-10">
-                        <div className="flex items-center justify-between mb-4"><h1 className="text-2xl font-bold">Chat</h1><button type="button" aria-label="Chat settings" onClick={()=>setShowChatSettings(true)} className="p-3 text-indigo-600"><Settings size={22}/></button></div>
+                        <div className="flex items-center justify-between mb-4"><h1 className="text-2xl font-bold">Chat</h1><div className="flex items-center gap-1"><button type="button" aria-label="Group chats" disabled={uploadingAttachment||cancelingUpload||!!pendingUpload} onClick={openGroupChats} className="p-2 text-indigo-600 disabled:opacity-50 flex items-center gap-1 text-sm font-semibold"><Users size={20}/>Groups{groupUnreadCount>0&&<span className="rounded-full bg-rose-600 text-white px-1 text-xs">{groupUnreadCount>99?'99+':groupUnreadCount}</span>}</button><button type="button" aria-label="Chat settings" onClick={()=>setShowChatSettings(true)} className="p-3 text-indigo-600"><Settings size={22}/></button></div></div>
                         <label className="flex items-center gap-2 rounded-xl bg-slate-100 px-3 py-2"><Search size={18}/><input aria-label="Search conversations" value={mobileQuery} onChange={e=>setMobileQuery(e.target.value)} placeholder="Search chats" className="min-w-0 flex-1 bg-transparent outline-none text-base"/></label>
                         <div className="flex gap-2 py-3">{['all','recent','favorites'].map(f=><button key={f} type="button" aria-pressed={mobileFilter===f} onClick={()=>setMobileFilter(f)} className={`rounded-full px-3 py-2 text-sm capitalize ${mobileFilter===f?'bg-indigo-600 text-white':'bg-slate-100 text-slate-700'}`}>{f}</button>)}</div>
                     </div>
@@ -1496,7 +1448,7 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
                             <span className="text-[9px] bg-slate-100 px-2 py-0.5 rounded-full text-slate-400 font-bold uppercase tracking-wider hidden md:block">Secure</span>
                             <Settings size={14} className="text-slate-400 hover:text-indigo-600 cursor-pointer transition-colors" onClick={() => setShowChatSettings(true)}/>
                         </h1>
-                        <button className="md:hidden"><Plus size={18} onClick={()=>setShowCreateGroup(true)}/></button>
+                        
                     </div>
                     
                     {/* Sidebar Sections */}
@@ -1512,18 +1464,9 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
                         </div>
                     )}
 
-                    <div className="px-5 py-2 hidden md:flex justify-between items-center border-t border-slate-50 pt-4 mt-2">
-                        <button onClick={() => toggleSection('groups')} className="font-bold text-[10px] text-slate-400 uppercase tracking-widest flex items-center gap-1 hover:text-slate-600 transition-colors outline-none">
-                            <ChevronRight size={10} className={`transition-transform duration-200 ${sectionState.groups ? 'rotate-90' : ''}`}/>
-                            <span className="flex items-center gap-1"><Hash size={10}/> Groups</span>
-                        </button>
-                        <Plus size={12} className="cursor-pointer hover:text-indigo-600" onClick={()=>setShowCreateGroup(true)}/>
-                    </div>
-                    {sectionState.groups && (
-                        <div className="px-3 space-y-1 mb-2 animate-in slide-in-from-top-2 duration-200">
-                            {groupsList.map(g => renderSidebarItem(g, false))}
-                        </div>
-                    )}
+                     <div className="px-5 py-3 border-t border-slate-50 mt-2">
+                       <button type="button" disabled={uploadingAttachment||cancelingUpload||!!pendingUpload} onClick={openGroupChats} className="flex w-full items-center justify-between gap-2 text-sm font-semibold text-slate-700 hover:text-indigo-600 disabled:opacity-50"><span className="flex items-center gap-2"><Users size={16}/>Group chats{groupUnreadCount>0&&<span className="rounded-full bg-rose-600 text-white px-1.5 text-xs">{groupUnreadCount>99?'99+':groupUnreadCount}</span>}</span><span className="flex items-center gap-1 text-indigo-600"><Plus size={16}/>New</span></button>
+                     </div>
 
                     <div className="px-5 py-2 hidden md:flex justify-between items-center border-t border-slate-50 pt-4 mt-2">
                         <button onClick={() => toggleSection('dms')} className="font-bold text-[10px] text-slate-400 uppercase tracking-widest flex items-center gap-1 hover:text-slate-600 transition-colors outline-none">
@@ -1540,18 +1483,7 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
                         </div>
                     )}
 
-                     <div className="px-5 py-2 hidden md:flex justify-between items-center border-t border-slate-50 pt-4 mt-2">
-                        <button onClick={() => toggleSection('teams')} className="font-bold text-[10px] text-slate-400 uppercase tracking-widest flex items-center gap-1 hover:text-slate-600 transition-colors outline-none">
-                            <ChevronRight size={10} className={`transition-transform duration-200 ${sectionState.teams ? 'rotate-90' : ''}`}/>
-                            <span className="flex items-center gap-1"><Shield size={10}/> Teams</span>
-                        </button>
-                        <Plus size={12} className="cursor-pointer hover:text-indigo-600" onClick={()=>setShowCreateGroup(true)}/>
-                    </div>
-                    {sectionState.teams && (
-                        <div className="px-3 space-y-1 mb-2 animate-in slide-in-from-top-2 duration-200">
-                            {teamsList.map(g => renderSidebarItem(g, false))}
-                        </div>
-                    )}
+
                     </div>
                 </div>
                 
@@ -2346,7 +2278,7 @@ function App() {
                     </>
                 )}
                 {currentTab === 'groups' && <WorkspaceGroupHub user={user} users={usersWithPresence} unreadByGroup={groupUnread.byGroup} refreshUnread={groupUnread.refresh} />}
-                {currentTab === 'chats' && <Messenger startMeeting={startMeeting} users={usersWithPresence} currentUser={user} onThreadChange={setMobileChatThread} unreadByPeer={unread.byPeer} refreshUnread={unread.refresh} />}
+                {currentTab === 'chats' && <Messenger startMeeting={startMeeting} users={usersWithPresence} currentUser={user} onThreadChange={setMobileChatThread} unreadByPeer={unread.byPeer} refreshUnread={unread.refresh} unreadByGroup={groupUnread.byGroup} refreshGroupUnread={groupUnread.refresh} />}
                 {currentTab === 'calls' && <CallsPanel user={user} users={usersWithPresence} />}
                 {currentTab === 'security' && <AccountSecurity user={user} />}
                 {currentTab === 'schedule' && <SchedulePanel startMeeting={startMeeting} />}
