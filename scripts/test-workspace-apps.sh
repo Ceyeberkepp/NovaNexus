@@ -26,10 +26,29 @@ request "$member" -d "{\"key\":\"$key\",\"action\":\"unpin\"}" "$apps" | grep -q
 request "$member" -d "{\"key\":\"$key\",\"action\":\"remove\"}" "$apps" | grep -q true
 request "$member" -d "{\"key\":\"$key\",\"action\":\"add\"}" "$apps" | grep -q true
 request "$member" -d "{\"key\":\"$key\",\"action\":\"pin\"}" "$apps" | grep -q true
+# Group apps are persisted, strictly group-member scoped and owner managed.
+group_api="$base/api/collaboration/groups"
+gid=$(request "$member" -d '{"name":"CI app shortcuts group"}' "$group_api" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+group_apps="$group_api/apps?group=$gid"
+test "$(code "$group_apps")" = 401
+test "$(code -b "$admin" "$group_apps")" = 403
+request "$member" -d "{\"key\":\"$key\",\"action\":\"add\"}" "$group_apps" | grep -q true
+request "$member" "$group_apps" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["canManage"] and any(a["key"]==sys.argv[1] and a["added"] for a in d["apps"])' "$key"
+request "$member" -X PATCH -d "{\"groupID\":$gid,\"userID\":1,\"action\":\"add_member\"}" "$group_api" | grep -q true
+test "$(code -b "$admin" -d "{\"key\":\"$key\",\"action\":\"remove\"}" "$group_apps")" = 403
+request "$admin" "$group_apps" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert not d["canManage"] and len(d["apps"])==1 and d["apps"][0]["key"]==sys.argv[1]' "$key"
 request "$admin" -X PATCH -d "{\"id\":$id,\"enabled\":false}" "$manage" | grep -q true
+request "$admin" "$group_apps" | python3 -c 'import json,sys; assert json.load(sys.stdin)["apps"]==[]'
+test "$(code -b "$member" -d "{\"key\":\"$key\",\"action\":\"add\"}" "$group_apps")" = 403
 test "$(code -b "$member" -d "{\"key\":\"$key\",\"action\":\"add\"}" "$apps")" = 403
 request "$admin" -X PATCH -d "{\"id\":$id,\"enabled\":true}" "$manage" | grep -q true
 request "$member" "$apps" | python3 -c 'import json,sys; a=next(x for x in json.load(sys.stdin)["apps"] if x["key"]==sys.argv[1]); assert not a["added"] and not a["pinned"]' "$key"
+request "$admin" "$group_apps" | python3 -c 'import json,sys; assert json.load(sys.stdin)["apps"]==[]'
+request "$member" -d "{\"key\":\"$key\",\"action\":\"add\"}" "$group_apps" | grep -q true
+request "$member" -d "{\"key\":\"$key\",\"action\":\"remove\"}" "$group_apps" | grep -q true
+request "$admin" "$group_apps" | python3 -c 'import json,sys; assert json.load(sys.stdin)["apps"]==[]'
+request "$member" -X PATCH -d "{\"groupID\":$gid,\"userID\":1,\"action\":\"remove_member\"}" "$group_api" | grep -q true
+test "$(code -b "$admin" "$group_apps")" = 403
 request "$admin" -X DELETE -d "{\"id\":$id}" "$manage" | grep -q true
 request "$member" "$apps" | python3 -c 'import json,sys; assert not any(x["key"]==sys.argv[1] for x in json.load(sys.stdin)["apps"])' "$key"
 echo 'Workspace Apps catalog approval, persistence, isolation and revocation verified'
