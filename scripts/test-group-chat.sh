@@ -122,3 +122,11 @@ request "$member" -d "{\"group\":$group,\"query\":\"private.txt\"}" "$search_url
 test "$(code -b "$member" -d "{\"group\":$group,\"query\":\"x\"}" "$search_url")" = 400
 echo 'Private collaboration history search verified'
 
+
+# File browser must ignore text messages and enforce current group membership.
+request "$member" -d '{"text":"Plain chat content","nonce":"files-browser-text-001"}' "$base/api/collaboration/groups/messages?group=$attachment_group" | grep -q message
+request "$member" -d "{\"group\":$attachment_group,\"filesOnly\":true}" "$search_url" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert sorted(m["attachment"]["name"] for m in d["messages"])==["private.txt","reaction.gif"]'
+request "$member" -d "{\"group\":$attachment_group,\"filesOnly\":true,\"query\":\"GIF\"}" "$search_url" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert len(d["messages"])==1 and d["messages"][0]["attachment"]["name"]=="reaction.gif"'
+test "$(code -b "$admin" -d "{\"group\":$attachment_group,\"filesOnly\":true}" "$search_url")" = 403
+request "$member" -d "{\"group\":$group,\"filesOnly\":true}" "$search_url" | python3 -c 'import json,sys; assert json.load(sys.stdin)["messages"]==[]'
+echo 'Private shared file browser verified'
