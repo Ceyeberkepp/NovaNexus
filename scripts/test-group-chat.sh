@@ -86,3 +86,20 @@ request "$admin" "$api" | python3 -c 'import json,sys; assert not any(g["id"]==i
 request "$member" "$url" | grep -q 'Actual persisted collaboration message'
 echo 'Group owner settings and confirmed group deletion verified'
 
+
+# Group attachment access and retry are scoped to the private group.
+file=$(mktemp)
+trap 'rm -f "$file"' EXIT
+printf 'Private group file bytes' > "$file"
+attachment_group=$(request "$member" -d '{"name":"File sharing group","memberIDs":[1]}' "$api" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+attach_url="$base/api/collaboration/groups/attachment?group=$attachment_group"
+file_id=$(curl -fsS -b "$member" -F "file=@$file;filename=private.txt" -F 'nonce=group-attachment-001' "$attach_url" | python3 -c 'import json,sys; print(json.load(sys.stdin)["message"]["id"])')
+retry_id=$(curl -fsS -b "$member" -F "file=@$file;filename=private.txt" -F 'nonce=group-attachment-001' "$attach_url" | python3 -c 'import json,sys; print(json.load(sys.stdin)["message"]["id"])')
+test "$file_id" = "$retry_id"
+curl -fsS -b "$admin" "$attach_url&id=$file_id" | cmp - "$file"
+request "$admin" "$base/api/collaboration/groups/messages?group=$attachment_group" | python3 -c 'import json,sys; m=json.load(sys.stdin)["messages"]; assert len(m)==1 and m[0]["attachment"]["name"]=="private.txt"'
+request "$member" -X PATCH -d "{\"groupID\":$attachment_group,\"userID\":1,\"action\":\"remove_member\"}" "$api" | grep -q true
+test "$(code -b "$admin" "$attach_url&id=$file_id")" = 404
+test "$(curl -sS -o /dev/null -w '%{http_code}' -b "$admin" -F "file=@$file;filename=private.txt" -F 'nonce=group-attachment-002' "$attach_url")" = 403
+test "$(code -b "$member" "$base/api/collaboration/groups/attachment?group=$group&id=$file_id")" = 404
+echo 'Private group file sharing and membership revocation verified'
