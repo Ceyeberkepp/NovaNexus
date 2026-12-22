@@ -103,3 +103,11 @@ test "$(code -b "$admin" "$attach_url&id=$file_id")" = 404
 test "$(curl -sS -o /dev/null -w '%{http_code}' -b "$admin" -F "file=@$file;filename=private.txt" -F 'nonce=group-attachment-002' "$attach_url")" = 403
 test "$(code -b "$member" "$base/api/collaboration/groups/attachment?group=$group&id=$file_id")" = 404
 echo 'Private group file sharing and membership revocation verified'
+
+# Search is restricted to current members and matches stored filenames as text.
+search_url="$base/api/collaboration/groups/search"
+request "$member" -d "{\"group\":$attachment_group,\"query\":\"PRIVATE.TXT\"}" "$search_url" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert len(d["messages"])==1 and d["messages"][0]["attachment"]["name"]=="private.txt"'
+test "$(code -b "$admin" -d "{\"group\":$attachment_group,\"query\":\"private\"}" "$search_url")" = 403
+request "$member" -d "{\"group\":$group,\"query\":\"private.txt\"}" "$search_url" | python3 -c 'import json,sys; assert json.load(sys.stdin)["messages"]==[]'
+test "$(code -b "$member" -d "{\"group\":$group,\"query\":\"x\"}" "$search_url")" = 400
+echo 'Private collaboration history search verified'
