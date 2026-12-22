@@ -9,11 +9,11 @@ test('drops late pictures, holds early ones and only commits acknowledged displa
  const one=v.next(0);assert.equal(one.action,'present');assert.equal(one.mediaMs,1000);
  assert.equal(v.report().lateDrops,1);assert.equal(v.report().sync.presented,0);
  assert.equal(v.next(0).reason,'awaiting-display-ack');
- assert.equal(v.acknowledge(one.token+1,true),false);
- assert.equal(v.acknowledge(one.token,true),true);assert.equal(v.report().sync.presented,1);
+ assert.equal(v.acknowledge(one.token+1,true,0),false);
+ assert.equal(v.acknowledge(one.token,true,0),true);assert.equal(v.report().sync.presented,1);
  assert.equal(v.next(0).reason,'video-ahead');
  const two=v.next(100);assert.equal(two.mediaMs,1100);
- assert.equal(v.acknowledge(two.token,false),true);assert.equal(v.report().displayFailures,1);
+ assert.equal(v.acknowledge(two.token,false,100),true);assert.equal(v.report().displayFailures,1);
  assert.equal(v.report().sync.presented,1);assert.equal(v.report().bytes,0);
 });
 test('caps bytes and count including in-flight payload, rejects duplicates, owns input',()=>{
@@ -25,7 +25,7 @@ test('caps bytes and count including in-flight payload, rejects duplicates, owns
  v.updateAudio({mediaMs:0,nowMs:0});const a=v.next(0);
  assert.deepEqual([...a.payload],[1,2]);assert.equal(v.report().bytes,4);
  assert.equal(v.enqueue(frame(2)),false);
- v.acknowledge(a.token,true);assert.equal(v.enqueue(frame(2)),true);
+ v.acknowledge(a.token,true,0);assert.equal(v.enqueue(frame(2)),true);
  assert.equal(v.enqueue(frame(0)),false);
  assert.throws(()=>v.enqueue(frame(3,1,2,3,4)),/Invalid/);
 });
@@ -35,11 +35,28 @@ test('stale audio holds; reset invalidates in-flight acknowledgement and resets 
  assert.equal(v.next(300).reason,'audio-clock-unavailable');
  v.updateAudio({mediaMs:300,nowMs:300});const old=v.next(300);
  v.reset();v.enqueue(frame(0));v.updateAudio({mediaMs:0,nowMs:0});const current=v.next(0);
- assert.equal(v.acknowledge(old.token,true),false);
- assert.equal(v.acknowledge(current.token,true),true);
+ assert.equal(v.acknowledge(old.token,true,0),false);
+ assert.equal(v.acknowledge(current.token,true,0),true);
  assert.throws(()=>v.next(-1),/clock/);
 });
 test('a renderer transferring payload does not corrupt memory accounting',()=>{
  const v=createVideoPlayoutLab();v.enqueue(frame(0,1,2));v.updateAudio({mediaMs:0,nowMs:0});
- const a=v.next(0);structuredClone(a.payload,{transfer:[a.payload.buffer]});assert.equal(v.acknowledge(a.token,true),true);assert.equal(v.report().bytes,0);
+ const a=v.next(0);structuredClone(a.payload,{transfer:[a.payload.buffer]});assert.equal(v.acknowledge(a.token,true,0),true);assert.equal(v.report().bytes,0);
+});
+test('timeout releases counted memory, rejects stale acknowledgement and resumes queue',()=>{
+ const v=createVideoPlayoutLab({ackTimeoutMs:30,maxFrames:2,maxBytes:4,maxFrameBytes:2});
+ v.updateAudio({mediaMs:0,nowMs:0});v.enqueue(frame(0,1,2));v.enqueue(frame(30,3,4));
+ const first=v.next(0);assert.equal(v.next(29).recheckAfterMs,1);
+ const second=v.next(30);assert.equal(second.mediaMs,30);
+ assert.equal(v.report().displayTimeouts,1);assert.equal(v.report().bytes,2);
+ assert.equal(v.acknowledge(first.token,true,30),false);
+ assert.equal(v.acknowledge(second.token,true,31),true);assert.equal(v.report().bytes,0);
+ assert.equal(v.report().sync.presented,1);
+});
+test('late acknowledgement expires even if no additional frame is polled',()=>{
+ const v=createVideoPlayoutLab({ackTimeoutMs:20});v.updateAudio({mediaMs:0,nowMs:0});v.enqueue(frame(0));
+ const first=v.next(0);assert.equal(v.acknowledge(first.token,true,20),false);
+ assert.equal(v.report().displayTimeouts,1);assert.equal(v.report().sync.presented,0);assert.equal(v.report().bytes,0);
+ assert.throws(()=>v.acknowledge(first.token,true,19),/clock/);
+ assert.throws(()=>createVideoPlayoutLab({ackTimeoutMs:0}),/limits/);
 });
