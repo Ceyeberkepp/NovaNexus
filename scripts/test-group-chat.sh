@@ -104,6 +104,16 @@ test "$(curl -sS -o /dev/null -w '%{http_code}' -b "$admin" -F "file=@$file;file
 test "$(code -b "$member" "$base/api/collaboration/groups/attachment?group=$group&id=$file_id")" = 404
 echo 'Private group file sharing and membership revocation verified'
 
+# Preview content must be an approved raster image, never active HTML.
+gif_path=$(mktemp)
+trap 'rm -f "$file" "$gif_path"' EXIT
+printf '%s' 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' | base64 -d > "$gif_path"
+gif_id=$(curl -fsS -b "$member" -F "file=@$gif_path;filename=reaction.gif" -F 'nonce=group-attachment-gif-001' "$attach_url" | python3 -c 'import json,sys; m=json.load(sys.stdin)["message"]; assert m["attachment"]["type"]=="image/gif"; print(m["id"])')
+curl -fsS -D - -o /dev/null -b "$member" "$attach_url&id=$gif_id&preview=1" | grep -qi '^Content-Disposition: inline'
+curl -fsS -D - -o /dev/null -b "$member" "$attach_url&id=$file_id&preview=1" | grep -qi '^Content-Disposition: attachment'
+test "$(code -b "$admin" "$attach_url&id=$gif_id&preview=1")" = 404
+echo 'Safe private group GIF preview authorization verified'
+
 # Search is restricted to current members and matches stored filenames as text.
 search_url="$base/api/collaboration/groups/search"
 request "$member" -d "{\"group\":$attachment_group,\"query\":\"PRIVATE.TXT\"}" "$search_url" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert len(d["messages"])==1 and d["messages"][0]["attachment"]["name"]=="private.txt"'
@@ -111,3 +121,4 @@ test "$(code -b "$admin" -d "{\"group\":$attachment_group,\"query\":\"private\"}
 request "$member" -d "{\"group\":$group,\"query\":\"private.txt\"}" "$search_url" | python3 -c 'import json,sys; assert json.load(sys.stdin)["messages"]==[]'
 test "$(code -b "$member" -d "{\"group\":$group,\"query\":\"x\"}" "$search_url")" = 400
 echo 'Private collaboration history search verified'
+

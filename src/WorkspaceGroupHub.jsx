@@ -1,5 +1,8 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {MessageCircle,RefreshCw,Send,Paperclip,Search} from 'lucide-react';
+import {filterGroupDirectory,retainGroupSelection} from './group-directory.mjs';
+import ChatGifPicker from './ChatGifPicker';
+import {makeChatGifFile} from './chat-gifs.mjs';
 import GroupMessageSearch from './GroupMessageSearch';
 
 async function groupRequest(path,options={}){
@@ -17,9 +20,24 @@ export default function WorkspaceGroupHub(props){
 function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
  const [groups,setGroups]=useState([]),[selected,setSelected]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(true),[loaded,setLoaded]=useState(false);
  const [name,setName]=useState(''),[description,setDescription]=useState(''),[member,setMember]=useState(''),[initialMembers,setInitialMembers]=useState([]);
- const operation=useRef(null);
+ const [groupQuery,setGroupQuery]=useState(''),[memberQuery,setMemberQuery]=useState('');
+ const operation=useRef(null),background=useRef(null);
+ async function refreshBackground(){
+  if(document.visibilityState!=='visible'||operation.current||background.current)return;
+  const controller=new AbortController();background.current=controller;
+  try{
+   const data=await groupRequest('/api/collaboration/groups',{signal:controller.signal});
+   if(!Array.isArray(data.groups))throw Error('Invalid group response');
+   if(!controller.signal.aborted&&background.current===controller&&!operation.current){
+    setGroups(data.groups);setLoaded(true);
+    setSelected(id=>retainGroupSelection(data.groups,id));
+   }
+  }catch(e){if(!controller.signal.aborted&&(e.status===401||e.status===403)){setGroups([]);setSelected(null);setLoaded(false);setError('Group access is no longer available.');}}
+  finally{if(background.current===controller)background.current=null;}
+ }
  async function run(method,body){
   if(operation.current)return false;
+  background.current?.abort();background.current=null;
   const controller=new AbortController();operation.current=controller;setBusy(true);setError('');
   let saved=false,created=null;
   try{
@@ -34,11 +52,18 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
   }catch(e){if(!controller.signal.aborted){setError(saved?'Change saved, but groups could not be refreshed. Refresh to continue.':e.message);if(saved||!method||e.status===401||e.status===403){setGroups([]);setSelected(null);setLoaded(false);}}return saved;}
   finally{if(operation.current===controller){operation.current=null;setBusy(false);}}
  }
- useEffect(()=>{run();return()=>{const current=operation.current;operation.current=null;current?.abort();};},[]);
+ useEffect(()=>{
+  run();
+  const timer=setInterval(refreshBackground,12000);
+  window.addEventListener('focus',refreshBackground);document.addEventListener('visibilitychange',refreshBackground);
+  return()=>{clearInterval(timer);window.removeEventListener('focus',refreshBackground);document.removeEventListener('visibilitychange',refreshBackground);const current=operation.current;operation.current=null;current?.abort();background.current?.abort();background.current=null;};
+ },[]);
  const current=groups.find(g=>g.id===selected);
  const owns=current&&Number(current.owner)===Number(user.id);
  const memberIds=new Set((current?.members||[]).map(Number));
  const initialCandidates=users.filter(u=>u.active!==false&&Number(u.id)!==Number(user.id));
+ const visibleMembers=filterGroupDirectory(initialCandidates,memberQuery,['name','email']);
+ const visibleGroups=filterGroupDirectory(groups,groupQuery,['name','description']);
  const candidates=users.filter(u=>u.active!==false&&!memberIds.has(Number(u.id)));
  const display=id=>users.find(u=>Number(u.id)===Number(id))?.name||'Member '+id;
  const button='rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:opacity-50';
@@ -48,14 +73,16 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
   {busy&&!loaded&&<p role="status" className="text-sm text-slate-500">Loading groups…</p>}
   <div className="grid gap-4 lg:grid-cols-[minmax(250px,1fr)_minmax(0,2fr)]">
    <div className="space-y-3">
-    <form className="border rounded-xl p-3 space-y-2" onSubmit={async e=>{e.preventDefault();if(await run('POST',{name,description,memberIDs:initialMembers})){setName('');setDescription('');setInitialMembers([]);}}}>
+    <form className="border rounded-xl p-3 space-y-2" onSubmit={async e=>{e.preventDefault();if(await run('POST',{name,description,memberIDs:initialMembers})){setName('');setDescription('');setInitialMembers([]);setMemberQuery('');setGroupQuery('');}}}>
      <h2 className="font-semibold">Create group</h2><input aria-label="Group name" placeholder="Group name" required minLength={2} maxLength={100} value={name} onChange={e=>setName(e.target.value)} className="w-full rounded-lg border p-2 text-base"/>
      <input aria-label="Description" placeholder="Description (optional)" maxLength={500} value={description} onChange={e=>setDescription(e.target.value)} className="w-full rounded-lg border p-2 text-base"/>
-     <fieldset className="rounded-lg border p-2" disabled={busy}><legend className="px-1 text-sm font-semibold">Choose members ({initialMembers.length}/100)</legend><div className="max-h-40 overflow-y-auto space-y-1">{initialCandidates.length?initialCandidates.map(u=><label key={u.id} className="flex items-center gap-2 p-1 text-sm"><input type="checkbox" checked={initialMembers.includes(Number(u.id))} disabled={initialMembers.length>=100&&!initialMembers.includes(Number(u.id))} onChange={e=>setInitialMembers(previous=>e.target.checked?[...previous,Number(u.id)]:previous.filter(id=>id!==Number(u.id)))}/><span className="break-words">{u.name}</span></label>):<p className="text-sm text-slate-500">No other active members available.</p>}</div></fieldset>
+     <fieldset className="rounded-lg border p-2" disabled={busy}><legend className="px-1 text-sm font-semibold">Choose members ({initialMembers.length}/100)</legend><input aria-label="Search members" placeholder="Find members" value={memberQuery} onChange={e=>setMemberQuery(e.target.value)} className="w-full rounded border p-2 text-sm mb-2"/><div className="max-h-40 overflow-y-auto space-y-1">{visibleMembers.length?visibleMembers.map(u=><label key={u.id} className="flex items-center gap-2 p-1 text-sm"><input type="checkbox" checked={initialMembers.includes(Number(u.id))} disabled={initialMembers.length>=100&&!initialMembers.includes(Number(u.id))} onChange={e=>setInitialMembers(previous=>e.target.checked?[...previous,Number(u.id)]:previous.filter(id=>id!==Number(u.id)))}/><span className="break-words">{u.name}</span></label>):<p className="text-sm text-slate-500">{initialCandidates.length?'No matching members.':'No other active members available.'}</p>}</div></fieldset>
      <button type="submit" disabled={busy||name.trim().length<2} className="bg-indigo-600 rounded-lg text-white px-3 py-2 text-sm disabled:opacity-50">Create</button>
     </form>
     {loaded&&!groups.length&&<p className="text-sm text-slate-500">You haven't joined any collaboration groups.</p>}
-    {groups.map(g=><button key={g.id} type="button" aria-pressed={g.id===selected} className={'block w-full text-left rounded-lg border p-3 '+(g.id===selected?'border-indigo-500 bg-indigo-50':'border-slate-200')} onClick={()=>{setSelected(g.id);setMember('');}}><strong className="flex items-center justify-between gap-2 break-words">{g.name}{unreadByGroup[g.id]>0&&<span aria-label={unreadByGroup[g.id]+" unread messages"} className="shrink-0 rounded-full bg-rose-600 px-2 py-0.5 text-xs text-white">{unreadByGroup[g.id]>99?"99+":unreadByGroup[g.id]}</span>}</strong><small className="text-slate-500">{g.members.length} members</small></button>)}
+    {loaded&&groups.length>0&&<input aria-label="Search groups" placeholder="Find groups" value={groupQuery} onChange={e=>setGroupQuery(e.target.value)} className="w-full rounded-lg border p-2 text-base"/>}
+    {loaded&&groups.length>0&&!visibleGroups.length&&<p className="text-sm text-slate-500">No matching groups.</p>}
+    {visibleGroups.map(g=><button key={g.id} type="button" aria-pressed={g.id===selected} className={'block w-full text-left rounded-lg border p-3 '+(g.id===selected?'border-indigo-500 bg-indigo-50':'border-slate-200')} onClick={()=>{setSelected(g.id);setMember('');}}><strong className="flex items-center justify-between gap-2 break-words">{g.name}{unreadByGroup[g.id]>0&&<span aria-label={unreadByGroup[g.id]+" unread messages"} className="shrink-0 rounded-full bg-rose-600 px-2 py-0.5 text-xs text-white">{unreadByGroup[g.id]>99?"99+":unreadByGroup[g.id]}</span>}</strong><small className="text-slate-500">{g.members.length} members</small></button>)}
    </div>
    {current?<div className="space-y-3 min-w-0">
     <details className="border rounded-xl p-3"><summary className="font-semibold cursor-pointer">Members ({current.members.length})</summary>
@@ -89,6 +116,7 @@ function GroupSettings({group,busy,run}){
 
 function GroupConversation({group,user,refreshUnread}){
  const [messages,setMessages]=useState([]),[draft,setDraft]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true),[sending,setSending]=useState(false),[denied,setDenied]=useState(false);
+ const [gifOpen,setGifOpen]=useState(false);
  const [showSearch,setShowSearch]=useState(false);
  const [uploading,setUploading]=useState(false),[pendingFile,setPendingFile]=useState(null);
  const attachmentInput=useRef(null),uploadLock=useRef(false);
@@ -202,11 +230,14 @@ function GroupConversation({group,user,refreshUnread}){
   <div ref={viewport} style={{overflowAnchor:'none'}} onScroll={()=>{followLatest.current=nearEnd();if(followLatest.current)void markRead();}} className="max-h-[50dvh] min-h-[180px] overflow-y-auto rounded-lg bg-slate-50 p-3 space-y-2" aria-label="Messages">
    {!denied&&hasOlder&&<button type="button" disabled={loadingOlder} onClick={loadOlder} className="block mx-auto rounded-lg border bg-white px-3 py-2 text-sm text-indigo-700 disabled:opacity-50">{loadingOlder?'Loading…':'Load older messages'}</button>}
    {loading?<p className="text-sm text-slate-500">Loading messages…</p>:!messages.length&&!denied?<p className="text-sm text-slate-500">No group messages yet.</p>:null}
-   {messages.map(m=><article key={m.id} className={'rounded-lg p-2 max-w-[95%] '+(Number(m.sender)===Number(user.id)?'ml-auto bg-indigo-100':'bg-white border border-slate-100')}><div className="flex flex-wrap items-center gap-2"><strong className="text-xs text-slate-700">{m.senderName}</strong><time className="text-[11px] text-slate-500" dateTime={m.created_at}>{new Date(m.created_at).toLocaleString()}</time></div><p className="text-sm whitespace-pre-wrap break-words">{m.text}</p>{m.attachment&&<a href={'/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id)+'&id='+encodeURIComponent(m.id)} download className="inline-flex items-center gap-1 mt-1 text-sm text-indigo-700 underline break-all"><Paperclip size={14}/>{m.attachment.name} ({Math.ceil(m.attachment.size/1024)} KB)</a>}</article>)}<div ref={bottom}/>
+   {messages.map(m=><article key={m.id} className={'rounded-lg p-2 max-w-[95%] '+(Number(m.sender)===Number(user.id)?'ml-auto bg-indigo-100':'bg-white border border-slate-100')}><div className="flex flex-wrap items-center gap-2"><strong className="text-xs text-slate-700">{m.senderName}</strong><time className="text-[11px] text-slate-500" dateTime={m.created_at}>{new Date(m.created_at).toLocaleString()}</time></div><p className="text-sm whitespace-pre-wrap break-words">{m.text}</p>{m.attachment&&['image/jpeg','image/png','image/gif','image/webp'].includes(m.attachment.type)&&<img loading="lazy" src={'/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id)+'&id='+encodeURIComponent(m.id)+'&preview=1'} alt={m.attachment.name} className="block max-w-full max-h-48 rounded mt-2 object-contain"/>}{m.attachment&&<a href={'/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id)+'&id='+encodeURIComponent(m.id)} download className="inline-flex items-center gap-1 mt-1 text-sm text-indigo-700 underline break-all"><Paperclip size={14}/>{m.attachment.name} ({Math.ceil(m.attachment.size/1024)} KB)</a>}</article>)}<div ref={bottom}/>
   </div>
   {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
   {!denied&&pendingFile&&<div className="flex flex-wrap items-center gap-2 text-sm"><span className="break-all">{pendingFile.file.name}</span>{uploading?<span role="status">Uploading…</span>:<><button type="button" className="text-indigo-700 font-semibold" onClick={()=>uploadFile(pendingFile)}>Retry</button><button type="button" onClick={()=>setPendingFile(null)} className="text-slate-600">Discard</button></>}</div>}
-  {!denied&&<form className="flex gap-2 items-end" onSubmit={send}><input type="file" ref={attachmentInput} className="hidden" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void uploadFile({file,nonce:nonce()});}}/><button type="button" aria-label="Attach file to group" title="Attach file (up to 10 MB)" disabled={uploading||!!pendingFile} onClick={()=>attachmentInput.current?.click()} className="rounded-lg border p-3 text-indigo-700 disabled:opacity-50"><Paperclip size={18}/></button><textarea aria-label="Group message" rows={2} maxLength={4000} value={draft} disabled={sending} onChange={e=>setDraft(e.target.value)} placeholder="Write a message" className="min-w-0 flex-1 rounded-lg border p-2 text-base"/><button type="submit" aria-label="Send group message" disabled={sending||!draft.trim()||new TextEncoder().encode(draft.trim()).length>4000} className="rounded-lg bg-indigo-600 text-white p-3 disabled:opacity-50"><Send size={18}/></button></form>}
+  {!denied&&gifOpen&&<ChatGifPicker disabled={uploading||!!pendingFile} onClose={()=>setGifOpen(false)} onChoose={id=>{if(uploadLock.current||pendingFile)return;try{const file=makeChatGifFile(id);setGifOpen(false);void uploadFile({file,nonce:nonce()});}catch(e){setError(e.message);}}}/>}
+  {!denied&&<form className="flex flex-wrap sm:flex-nowrap gap-2 items-end" onSubmit={send}><button type="button" disabled={uploading||!!pendingFile} aria-label="Open group GIF picker" aria-expanded={gifOpen} onClick={()=>setGifOpen(v=>!v)} className="rounded-lg border p-3 text-indigo-700 text-xs font-bold disabled:opacity-50">GIF</button><input type="file" ref={attachmentInput} className="hidden" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void uploadFile({file,nonce:nonce()});}}/><button type="button" aria-label="Attach file to group" title="Attach file (up to 10 MB)" disabled={uploading||!!pendingFile} onClick={()=>attachmentInput.current?.click()} className="rounded-lg border p-3 text-indigo-700 disabled:opacity-50"><Paperclip size={18}/></button><textarea aria-label="Group message" rows={2} maxLength={4000} value={draft} disabled={sending} onChange={e=>setDraft(e.target.value)} placeholder="Write a message" className="min-w-0 flex-1 rounded-lg border p-2 text-base"/><button type="submit" aria-label="Send group message" disabled={sending||!draft.trim()||new TextEncoder().encode(draft.trim()).length>4000} className="rounded-lg bg-indigo-600 text-white p-3 disabled:opacity-50"><Send size={18}/></button></form>}
  </section>;
 }
+
+
 
