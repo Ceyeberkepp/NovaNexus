@@ -186,7 +186,7 @@ jobs:
       - name: Verify real group conversations and permission revocation
         run: bash scripts/test-group-chat.sh
       - name: Verify group directory filtering
-        run: node --test src/group-directory.test.mjs
+        run: node --test src/group-directory.test.mjs src/group-expression.test.mjs
       - name: Verify Workspace Apps approval and personal shortcuts
         run: |
           node --test src/workspace-app-catalog.test.mjs

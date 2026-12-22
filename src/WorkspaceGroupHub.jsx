@@ -4,6 +4,9 @@ import {filterGroupDirectory,retainGroupSelection} from './group-directory.mjs';
 import ChatGifPicker from './ChatGifPicker';
 import {makeChatGifFile} from './chat-gifs.mjs';
 import GroupMessageSearch from './GroupMessageSearch';
+import GroupExpressionPicker from './GroupExpressionPicker';
+import {insertGroupEmoji} from './group-expression.mjs';
+import {makeStickerFile} from './chat-stickers.mjs';
 
 async function groupRequest(path,options={}){
  const res=await fetch(path,{credentials:'same-origin',cache:'no-store',...options});
@@ -116,7 +119,21 @@ function GroupSettings({group,busy,run}){
 
 function GroupConversation({group,user,refreshUnread}){
  const [messages,setMessages]=useState([]),[draft,setDraft]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true),[sending,setSending]=useState(false),[denied,setDenied]=useState(false);
- const [gifOpen,setGifOpen]=useState(false);
+ const [gifOpen,setGifOpen]=useState(false),[expression,setExpression]=useState(null),[stickerBusy,setStickerBusy]=useState(false);
+ const draftInput=useRef(null),stickerLock=useRef(false);
+ function pickEmoji(glyph){
+  const field=draftInput.current,selection=insertGroupEmoji(draft,glyph,field?.selectionStart??draft.length,field?.selectionEnd??draft.length);
+  if(!selection){setError('Message exceeds 4000 bytes or has an invalid selection.');return;}
+  setDraft(selection.text);setExpression(null);setError('');
+  requestAnimationFrame(()=>{if(field&&draftInput.current===field){field.focus();field.setSelectionRange(selection.caret,selection.caret);}});
+ }
+ async function pickSticker(id){
+  if(stickerLock.current||uploadLock.current||pendingFile||denied)return;
+  stickerLock.current=true;setStickerBusy(true);setError('');
+  try{const file=await makeStickerFile(id);if(lifecycle.current&&!lifecycle.current.signal.aborted){setExpression(null);await uploadFile({file,nonce:nonce()});}}
+  catch(e){if(lifecycle.current&&!lifecycle.current.signal.aborted)setError(e.message);}
+  finally{stickerLock.current=false;if(lifecycle.current&&!lifecycle.current.signal.aborted)setStickerBusy(false);}
+ }
  const [showSearch,setShowSearch]=useState(false);
  const [uploading,setUploading]=useState(false),[pendingFile,setPendingFile]=useState(null);
  const attachmentInput=useRef(null),uploadLock=useRef(false);
@@ -234,8 +251,9 @@ function GroupConversation({group,user,refreshUnread}){
   </div>
   {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
   {!denied&&pendingFile&&<div className="flex flex-wrap items-center gap-2 text-sm"><span className="break-all">{pendingFile.file.name}</span>{uploading?<span role="status">Uploading…</span>:<><button type="button" className="text-indigo-700 font-semibold" onClick={()=>uploadFile(pendingFile)}>Retry</button><button type="button" onClick={()=>setPendingFile(null)} className="text-slate-600">Discard</button></>}</div>}
+  {!denied&&expression&&<GroupExpressionPicker key={expression} mode={expression} disabled={sending||stickerBusy||(expression==='sticker'&&(uploading||!!pendingFile))} onEmoji={pickEmoji} onSticker={pickSticker} onClose={()=>setExpression(null)}/>}
   {!denied&&gifOpen&&<ChatGifPicker disabled={uploading||!!pendingFile} onClose={()=>setGifOpen(false)} onChoose={id=>{if(uploadLock.current||pendingFile)return;try{const file=makeChatGifFile(id);setGifOpen(false);void uploadFile({file,nonce:nonce()});}catch(e){setError(e.message);}}}/>}
-  {!denied&&<form className="flex flex-wrap sm:flex-nowrap gap-2 items-end" onSubmit={send}><button type="button" disabled={uploading||!!pendingFile} aria-label="Open group GIF picker" aria-expanded={gifOpen} onClick={()=>setGifOpen(v=>!v)} className="rounded-lg border p-3 text-indigo-700 text-xs font-bold disabled:opacity-50">GIF</button><input type="file" ref={attachmentInput} className="hidden" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void uploadFile({file,nonce:nonce()});}}/><button type="button" aria-label="Attach file to group" title="Attach file (up to 10 MB)" disabled={uploading||!!pendingFile} onClick={()=>attachmentInput.current?.click()} className="rounded-lg border p-3 text-indigo-700 disabled:opacity-50"><Paperclip size={18}/></button><textarea aria-label="Group message" rows={2} maxLength={4000} value={draft} disabled={sending} onChange={e=>setDraft(e.target.value)} placeholder="Write a message" className="min-w-0 flex-1 rounded-lg border p-2 text-base"/><button type="submit" aria-label="Send group message" disabled={sending||!draft.trim()||new TextEncoder().encode(draft.trim()).length>4000} className="rounded-lg bg-indigo-600 text-white p-3 disabled:opacity-50"><Send size={18}/></button></form>}
+  {!denied&&<form className="flex flex-wrap sm:flex-nowrap gap-2 items-end" onSubmit={send}><button type="button" disabled={uploading||!!pendingFile||stickerBusy} aria-label="Open group GIF picker" aria-expanded={gifOpen} onClick={()=>{setExpression(null);setGifOpen(v=>!v);}} className="rounded-lg border p-3 text-indigo-700 text-xs font-bold disabled:opacity-50">GIF</button><button type="button" aria-label="Open group emoji picker" aria-expanded={expression==='emoji'} disabled={sending} onClick={()=>{setGifOpen(false);setExpression(v=>v==='emoji'?null:'emoji');}} className="rounded-lg border p-3 text-indigo-700 text-sm">😊</button><button type="button" aria-label="Open group sticker picker" aria-expanded={expression==='sticker'} disabled={uploading||!!pendingFile||stickerBusy} onClick={()=>{setGifOpen(false);setExpression(v=>v==='sticker'?null:'sticker');}} className="rounded-lg border p-3 text-indigo-700 text-xs font-bold disabled:opacity-50">Sticker</button><input type="file" ref={attachmentInput} className="hidden" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void uploadFile({file,nonce:nonce()});}}/><button type="button" aria-label="Attach file to group" title="Attach file (up to 10 MB)" disabled={uploading||!!pendingFile||stickerBusy} onClick={()=>attachmentInput.current?.click()} className="rounded-lg border p-3 text-indigo-700 disabled:opacity-50"><Paperclip size={18}/></button><textarea ref={draftInput} aria-label="Group message" rows={2} maxLength={4000} value={draft} disabled={sending} onChange={e=>setDraft(e.target.value)} placeholder="Write a message" className="min-w-0 flex-1 rounded-lg border p-2 text-base"/><button type="submit" aria-label="Send group message" disabled={sending||!draft.trim()||new TextEncoder().encode(draft.trim()).length>4000} className="rounded-lg bg-indigo-600 text-white p-3 disabled:opacity-50"><Send size={18}/></button></form>}
  </section>;
 }
 
