@@ -113,3 +113,4 @@ curl -fsS -D - -o /dev/null -b "$member" "$attach_url&id=$gif_id&preview=1" | gr
 curl -fsS -D - -o /dev/null -b "$member" "$attach_url&id=$file_id&preview=1" | grep -qi '^Content-Disposition: attachment'
 test "$(code -b "$admin" "$attach_url&id=$gif_id&preview=1")" = 404
 echo 'Safe private group GIF preview authorization verified'
+

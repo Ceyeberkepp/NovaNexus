@@ -87,3 +87,4 @@ func(s *Server) groupAttachmentAPI(w http.ResponseWriter,r *http.Request){
  if tx.Commit(ctx)!=nil{fail(w,503,"Unable to complete upload");return}
  respond(w,201,map[string]any{"message":map[string]any{"id":id,"sender":actor.ID,"senderName":actor.Name,"text":body,"created_at":created,"attachment":groupAttachmentMetadata(group,id,name,kind,len(data))}})
 }
+
