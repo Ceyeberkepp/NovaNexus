@@ -173,7 +173,7 @@ func acceptedBrowserOrigin(r *http.Request, secure bool) bool {
 // Only the authenticated attachment upload route accepts multipart bodies.
 func validAPIContentType(method,path,header string) bool {
  if method=="PUT"&&path=="/api/messages/uploads/chunk"{kind,_,err:=mime.ParseMediaType(header);return err==nil&&kind=="application/octet-stream"}
- if method=="POST"&&path=="/api/messages/attachment"{
+ if method=="POST"&&(path=="/api/messages/attachment"||path=="/api/collaboration/groups/attachment"){
   kind,params,err:=mime.ParseMediaType(header)
   return err==nil&&kind=="multipart/form-data"&&params["boundary"]!=""
  }
@@ -196,6 +196,7 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/admin/groups":s.adminGroupsAPI(w,r)
  case "/api/collaboration/groups":s.groupChatsAPI(w,r)
  case "/api/collaboration/groups/messages":s.groupChatMessagesAPI(w,r)
+ case "/api/collaboration/groups/attachment":s.groupAttachmentAPI(w,r)
  case "/api/collaboration/groups/unread":s.groupUnreadAPI(w,r)
  case "/api/workspace/settings":s.workspaceSettingsAPI(w,r)
  case "/api/workspace/apps":s.workspaceAppsAPI(w,r)
@@ -275,6 +276,7 @@ func migrate(ctx context.Context,db *pgxpool.Pool) error {
   "CREATE INDEX IF NOT EXISTS collaboration_members_user_idx ON collaboration_group_members(user_id,group_id)",
   "CREATE TABLE IF NOT EXISTS collaboration_group_messages (id BIGSERIAL PRIMARY KEY,group_id BIGINT NOT NULL REFERENCES collaboration_groups(id) ON DELETE CASCADE,sender_id BIGINT NOT NULL REFERENCES users(id),body TEXT NOT NULL CHECK(octet_length(body) BETWEEN 1 AND 4000),client_nonce TEXT NOT NULL CHECK(length(client_nonce) BETWEEN 16 AND 64),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(group_id,sender_id,client_nonce))",
   "CREATE INDEX IF NOT EXISTS collaboration_group_messages_history_idx ON collaboration_group_messages(group_id,id DESC)",
+  "CREATE TABLE IF NOT EXISTS collaboration_group_attachments (message_id BIGINT PRIMARY KEY REFERENCES collaboration_group_messages(id) ON DELETE CASCADE,filename TEXT NOT NULL,content_type TEXT NOT NULL,content BYTEA NOT NULL,size_bytes INT NOT NULL CHECK(size_bytes BETWEEN 1 AND 10485760 AND size_bytes=octet_length(content)))",
   "CREATE TABLE IF NOT EXISTS direct_messages (id BIGSERIAL PRIMARY KEY,sender_id BIGINT NOT NULL REFERENCES users(id),recipient_id BIGINT NOT NULL REFERENCES users(id),body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 4000),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
   "CREATE TABLE IF NOT EXISTS message_read_cursors (user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,peer_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,last_read_id BIGINT NOT NULL CHECK(last_read_id>0),PRIMARY KEY(user_id,peer_id))",
   "CREATE INDEX IF NOT EXISTS direct_messages_recipient_sender_idx ON direct_messages(recipient_id,sender_id,id)",
