@@ -196,6 +196,7 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/admin/groups":s.adminGroupsAPI(w,r)
  case "/api/collaboration/groups":s.groupChatsAPI(w,r)
  case "/api/collaboration/groups/messages":s.groupChatMessagesAPI(w,r)
+ case "/api/collaboration/groups/search":s.groupMessageSearchAPI(w,r)
  case "/api/collaboration/groups/attachment":s.groupAttachmentAPI(w,r)
  case "/api/collaboration/groups/unread":s.groupUnreadAPI(w,r)
  case "/api/workspace/settings":s.workspaceSettingsAPI(w,r)
