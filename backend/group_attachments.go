@@ -34,7 +34,9 @@ func(s *Server) groupAttachmentAPI(w http.ResponseWriter,r *http.Request){
   if errors.Is(err,pgx.ErrNoRows){fail(w,404,"Attachment not found");return}
   if err!=nil{fail(w,503,"Attachment unavailable");return}
   w.Header().Set("Content-Type",kind)
-  w.Header().Set("Content-Disposition",mime.FormatMediaType("attachment",map[string]string{"filename":name}))
+  disposition:="attachment"
+  if r.URL.Query().Get("preview")=="1"&&(kind=="image/jpeg"||kind=="image/png"||kind=="image/gif"||kind=="image/webp"){disposition="inline"}
+  w.Header().Set("Content-Disposition",mime.FormatMediaType(disposition,map[string]string{"filename":name}))
   w.Header().Set("Cache-Control","private, no-store")
   w.Header().Set("X-Content-Type-Options","nosniff")
   w.Header().Set("Content-Length",strconv.Itoa(len(data)))
