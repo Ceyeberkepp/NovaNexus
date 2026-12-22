@@ -68,3 +68,21 @@ new_group=$(request "$member" -d '{"name":"Chat-created group","memberIDs":[1]}'
 request "$admin" "$api" | python3 -c 'import json,sys; g=next(g for g in json.load(sys.stdin)["groups"] if g["id"]==int(sys.argv[1])); assert sorted(g["members"])==sorted([1,int(sys.argv[2])])' "$new_group" "$second_id"
 request "$admin" "$base/api/collaboration/groups/messages?group=$new_group" | python3 -c 'import json,sys; assert json.load(sys.stdin)["messages"]==[]'
 echo 'Private collaboration groups, atomic Chat creation, membership and RBAC separation verified'
+
+# Group settings are owner-only even when another member is a workspace admin.
+test "$(code -b "$admin" -X PATCH -d "{\"groupID\":$new_group,\"action\":\"update_details\",\"name\":\"Unauthorized\"}" "$api")" = 403
+test "$(code -b "$member" -X PATCH -d "{\"groupID\":$new_group,\"action\":\"update_details\",\"name\":\"X\"}" "$api")" = 400
+request "$member" -X PATCH -d "{\"groupID\":$new_group,\"action\":\"update_details\",\"name\":\"Renamed chat group\",\"description\":\"Updated details\"}" "$api" | grep -q true
+request "$admin" "$api" | python3 -c 'import json,sys; g=next(g for g in json.load(sys.stdin)["groups"] if g["id"]==int(sys.argv[1])); assert g["name"]=="Renamed chat group" and g["description"]=="Updated details"' "$new_group"
+new_url="$base/api/collaboration/groups/messages?group=$new_group"
+request "$member" -d '{"text":"Message to delete with group","nonce":"group-delete-test-001"}' "$new_url" | grep -q message
+test "$(code -b "$admin" -X PATCH -d "{\"groupID\":$new_group,\"action\":\"delete_group\",\"confirmName\":\"Renamed chat group\"}" "$api")" = 403
+test "$(code -b "$member" -X PATCH -d "{\"groupID\":$new_group,\"action\":\"delete_group\",\"confirmName\":\"Chat-created group\"}" "$api")" = 409
+request "$admin" "$new_url" | grep -q 'Message to delete with group'
+request "$member" -X PATCH -d "{\"groupID\":$new_group,\"action\":\"delete_group\",\"confirmName\":\"Renamed chat group\"}" "$api" | grep -q true
+test "$(code -b "$member" "$new_url")" = 403
+test "$(code -b "$admin" "$new_url")" = 403
+request "$admin" "$api" | python3 -c 'import json,sys; assert not any(g["id"]==int(sys.argv[1]) for g in json.load(sys.stdin)["groups"])' "$new_group"
+request "$member" "$url" | grep -q 'Actual persisted collaboration message'
+echo 'Group owner settings and confirmed group deletion verified'
+

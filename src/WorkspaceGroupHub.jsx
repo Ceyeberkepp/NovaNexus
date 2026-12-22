@@ -30,7 +30,7 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
    if(!Array.isArray(data.groups))throw Error('Invalid group response');
    if(!controller.signal.aborted){setGroups(data.groups);setLoaded(true);refreshUnread?.();setSelected(id=>data.groups.some(g=>g.id===(created??id))?(created??id):null);}
    return true;
-  }catch(e){if(!controller.signal.aborted){setError(saved?'Change saved, but groups could not be refreshed. Refresh to continue.':e.message);setGroups([]);setSelected(null);setLoaded(false);}return saved;}
+  }catch(e){if(!controller.signal.aborted){setError(saved?'Change saved, but groups could not be refreshed. Refresh to continue.':e.message);if(saved||!method||e.status===401||e.status===403){setGroups([]);setSelected(null);setLoaded(false);}}return saved;}
   finally{if(operation.current===controller){operation.current=null;setBusy(false);}}
  }
  useEffect(()=>{run();return()=>{const current=operation.current;operation.current=null;current?.abort();};},[]);
@@ -61,10 +61,29 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
       <ul className="space-y-1 mt-3">{current.members.map(id=><li key={id} className="flex justify-between gap-2 items-center text-sm"><span>{display(id)}{Number(id)===Number(current.owner)?' · Owner':''}</span>{owns&&Number(id)!==Number(current.owner)&&<div className="flex flex-wrap justify-end gap-2"><button type="button" className={button} disabled={busy||users.find(u=>Number(u.id)===Number(id))?.active===false} onClick={()=>{if(window.confirm('Transfer ownership to '+display(id)+'? You will remain a member but lose group management access.'))run('PATCH',{groupID:current.id,userID:Number(id),action:'transfer_owner'});}}>Make owner</button><button type="button" className={button+' text-rose-700'} disabled={busy} onClick={()=>run('PATCH',{groupID:current.id,userID:Number(id),action:'remove_member'})}>Remove</button></div>}</li>)}</ul>
       {owns?<div className="flex flex-wrap gap-2 mt-3"><select aria-label="Add group member" value={member} onChange={e=>setMember(e.target.value)} className="min-w-0 border rounded-lg p-2"><option value="">Select member</option>{candidates.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select><button type="button" disabled={busy||!member} className={button} onClick={async()=>{if(await run('PATCH',{groupID:current.id,userID:Number(member),action:'add_member'}))setMember('');}}>Add member</button></div>:<button type="button" disabled={busy} className={button+' mt-3 text-rose-700'} onClick={()=>{if(window.confirm('Leave this group?'))run('PATCH',{groupID:current.id,userID:Number(user.id),action:'leave'});}}>Leave group</button>}
     </details>
+    {owns&&<GroupSettings key={String(current.id)+':'+String(current.owner)} group={current} busy={busy} run={run}/>}
     <GroupConversation key={String(current.id)} group={current} user={user} refreshUnread={refreshUnread}/>
    </div>:<div className="border rounded-xl p-5 text-sm text-slate-500">Select or create a collaboration group.</div>}
   </div>
  </section>;
+}
+
+function GroupSettings({group,busy,run}){
+ const [editName,setEditName]=useState(group.name),[editDescription,setEditDescription]=useState(group.description),[confirmation,setConfirmation]=useState(''),[confirmDelete,setConfirmDelete]=useState(false);
+ useEffect(()=>{setEditName(group.name);setEditDescription(group.description);setConfirmation('');setConfirmDelete(false);},[group.name,group.description]);
+ return <details className="rounded-xl border p-3"><summary className="font-semibold cursor-pointer">Group settings</summary>
+  <form className="space-y-2 mt-3" onSubmit={async e=>{e.preventDefault();await run('PATCH',{groupID:group.id,action:'update_details',name:editName,description:editDescription});}}>
+   <label className="block text-sm">Group name<input required minLength={2} maxLength={100} value={editName} onChange={e=>setEditName(e.target.value)} className="block w-full rounded-lg border p-2 text-base"/></label>
+   <label className="block text-sm">Description<textarea maxLength={500} value={editDescription} onChange={e=>setEditDescription(e.target.value)} className="block w-full rounded-lg border p-2 text-base"/></label>
+   <button type="submit" disabled={busy||editName.trim().length<2||(editName===group.name&&editDescription===group.description)} className="rounded-lg bg-indigo-600 text-white px-3 py-2 text-sm disabled:opacity-50">Save details</button>
+  </form>
+  <div className="border-t mt-4 pt-3"><button type="button" disabled={busy} onClick={()=>{setConfirmDelete(v=>!v);setConfirmation('');}} className="text-rose-700 text-sm font-semibold">{confirmDelete?'Cancel deletion':'Delete group'}</button>
+   {confirmDelete&&<form className="space-y-2 mt-2" onSubmit={async e=>{e.preventDefault();if(confirmation===group.name)await run('PATCH',{groupID:group.id,action:'delete_group',confirmName:confirmation});}}>
+    <p role="alert" className="text-sm text-rose-700">Permanently deletes this group and its messages for all members. This cannot be undone.</p>
+    <label className="block text-sm">Type the exact group name: <strong>{group.name}</strong><input value={confirmation} onChange={e=>setConfirmation(e.target.value)} className="block w-full rounded-lg border p-2"/></label>
+    <button type="submit" disabled={busy||confirmation!==group.name} className="rounded-lg bg-rose-700 text-white px-3 py-2 text-sm disabled:opacity-50">Permanently delete group</button>
+   </form>}
+  </div></details>;
 }
 
 function GroupConversation({group,user,refreshUnread}){
@@ -157,7 +176,7 @@ function GroupConversation({group,user,refreshUnread}){
   }}finally{sendLock.current=false;if(!controller.signal.aborted)setSending(false);}
  }
  return <section aria-label={group.name+' conversation'} className="min-w-0 rounded-xl border border-slate-200 p-3 space-y-3">
-  <h2 className="font-bold break-words">{group.name}</h2>
+  <h2 className="font-bold break-words">{group.name}</h2>{group.description&&<p className="text-sm text-slate-500 break-words">{group.description}</p>}
   <div ref={viewport} style={{overflowAnchor:'none'}} onScroll={()=>{followLatest.current=nearEnd();if(followLatest.current)void markRead();}} className="max-h-[50dvh] min-h-[180px] overflow-y-auto rounded-lg bg-slate-50 p-3 space-y-2" aria-label="Messages">
    {!denied&&hasOlder&&<button type="button" disabled={loadingOlder} onClick={loadOlder} className="block mx-auto rounded-lg border bg-white px-3 py-2 text-sm text-indigo-700 disabled:opacity-50">{loadingOlder?'Loading…':'Load older messages'}</button>}
    {loading?<p className="text-sm text-slate-500">Loading messages…</p>:!messages.length&&!denied?<p className="text-sm text-slate-500">No group messages yet.</p>:null}
@@ -167,3 +186,4 @@ function GroupConversation({group,user,refreshUnread}){
   {!denied&&<form className="flex gap-2 items-end" onSubmit={send}><textarea aria-label="Group message" rows={2} maxLength={4000} value={draft} disabled={sending} onChange={e=>setDraft(e.target.value)} placeholder="Write a message" className="min-w-0 flex-1 rounded-lg border p-2 text-base"/><button type="submit" aria-label="Send group message" disabled={sending||!draft.trim()||new TextEncoder().encode(draft.trim()).length>4000} className="rounded-lg bg-indigo-600 text-white p-3 disabled:opacity-50"><Send size={18}/></button></form>}
  </section>;
 }
+

@@ -38,7 +38,7 @@ func (s *Server) groupChatsAPI(w http.ResponseWriter,r *http.Request){
   respond(w,200,map[string]any{"groups":groups});return
  }
  if r.Method!="POST"&&r.Method!="PATCH"{fail(w,405,"Method not allowed");return}
- var req struct{GroupID,UserID int64;Name,Description,Action string;MemberIDs []int64}
+ var req struct{GroupID,UserID int64;Name,Description,Action,ConfirmName string;MemberIDs []int64}
  if asJSON(r,&req)!=nil{fail(w,400,"Invalid collaboration group request");return}
  tx,err:=s.db.Begin(ctx);if err!=nil{fail(w,503,"Collaboration groups unavailable");return};defer tx.Rollback(ctx)
  if r.Method=="POST"{
@@ -67,12 +67,28 @@ func (s *Server) groupChatsAPI(w http.ResponseWriter,r *http.Request){
   s.audit(r,actor.ID,"collaboration.group_created",strconv.FormatInt(id,10))
   respond(w,201,map[string]any{"id":id});return
  }
- if req.GroupID<=0||req.UserID<=0||(req.Action!="add_member"&&req.Action!="remove_member"&&req.Action!="leave"&&req.Action!="transfer_owner"){fail(w,400,"Invalid membership request");return}
- var owner int64
- err=tx.QueryRow(ctx,`SELECT g.owner_id FROM collaboration_groups g JOIN collaboration_group_members m ON m.group_id=g.id AND m.user_id=$2
- WHERE g.id=$1 FOR UPDATE OF g`,req.GroupID,actor.ID).Scan(&owner)
+ groupAction:=req.Action=="update_details"||req.Action=="delete_group"
+ if req.GroupID<=0||(!groupAction&&(req.UserID<=0||(req.Action!="add_member"&&req.Action!="remove_member"&&req.Action!="leave"&&req.Action!="transfer_owner"))){fail(w,400,"Invalid group request");return}
+ var owner int64;var currentName string
+ err=tx.QueryRow(ctx,`SELECT g.owner_id,g.name FROM collaboration_groups g JOIN collaboration_group_members m ON m.group_id=g.id AND m.user_id=$2
+ WHERE g.id=$1 FOR UPDATE OF g`,req.GroupID,actor.ID).Scan(&owner,&currentName)
  if errors.Is(err,pgx.ErrNoRows){fail(w,403,"Group access denied");return}
  if err!=nil{fail(w,503,"Collaboration groups unavailable");return}
+ if groupAction{
+  if owner!=actor.ID{fail(w,403,"Only the group owner can manage group details");return}
+  if req.Action=="update_details"{
+   name,description:=strings.TrimSpace(req.Name),strings.TrimSpace(req.Description)
+   if len(name)<2||len(name)>100||len(description)>500||strings.ContainsRune(name,0)||strings.ContainsRune(description,0){fail(w,400,"Group name must be 2–100 bytes; description max 500 bytes");return}
+   _,err=tx.Exec(ctx,"UPDATE collaboration_groups SET name=$1,description=$2 WHERE id=$3",name,description,req.GroupID)
+  }else{
+   if req.ConfirmName!=currentName{fail(w,409,"Enter the exact current group name to confirm deletion");return}
+   // Memberships, cursors and messages cascade only for this private group.
+   _,err=tx.Exec(ctx,"DELETE FROM collaboration_groups WHERE id=$1",req.GroupID)
+  }
+  if err!=nil||tx.Commit(ctx)!=nil{fail(w,503,"Unable to update group");return}
+  s.audit(r,actor.ID,"collaboration."+req.Action,strconv.FormatInt(req.GroupID,10))
+  respond(w,200,map[string]any{"ok":true});return
+ }
  if req.Action=="leave"{
   if req.UserID!=actor.ID||owner==actor.ID{fail(w,403,"The group owner cannot leave");return}
  }else if owner!=actor.ID||req.UserID==owner{fail(w,403,"Only the group owner can change other members");return}
@@ -171,3 +187,4 @@ func (s *Server) groupChatMessagesAPI(w http.ResponseWriter,r *http.Request){
  if err!=nil||tx.Commit(ctx)!=nil{fail(w,503,"Unable to send group message");return}
  respond(w,201,map[string]any{"message":map[string]any{"id":id,"sender":actor.ID,"senderName":actor.Name,"text":body,"created_at":when}})
 }
+

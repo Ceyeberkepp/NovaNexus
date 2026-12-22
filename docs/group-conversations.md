@@ -8,4 +8,5 @@ Membership and messages use dedicated PostgreSQL tables (`collaboration_groups`,
 
 Group unread counts are persisted per membership; your own sends are excluded, new members begin at the current history position, and opening a visible conversation at the latest message advances the cursor. Removing a member deletes their cursor. No read-status access is provided to unrelated groups.
 
-Group attachments and group deletion are still pending. The CI integration checks independent memberships, persistence and authorization. Media configuration is unchanged.
+Group owners can change group details or permanently delete the group, including its messages and membership cursors, after confirming its exact current name. Group attachments are still pending. The CI integration checks independent memberships, persistence and authorization. Media configuration is unchanged.
+
