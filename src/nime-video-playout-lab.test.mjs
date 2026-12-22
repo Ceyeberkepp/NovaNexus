@@ -60,3 +60,25 @@ test('late acknowledgement expires even if no additional frame is polled',()=>{
  assert.throws(()=>v.acknowledge(first.token,true,19),/clock/);
  assert.throws(()=>createVideoPlayoutLab({ackTimeoutMs:0}),/limits/);
 });
+
+test('audio discontinuity invalidates pending and queued frames before explicit new timeline reset',()=>{
+ const v=createVideoPlayoutLab();v.updateAudio({mediaMs:1000,nowMs:0});
+ v.enqueue(frame(1000,1,2));v.enqueue(frame(1020,3,4));const old=v.next(0);
+ assert.equal(v.updateAudio({mediaMs:900,nowMs:10}),false);
+ assert.equal(v.report().bytes,0);assert.equal(v.report().clockCancelled,2);
+ assert.equal(v.acknowledge(old.token,true,11),false);
+ assert.equal(v.enqueue(frame(900)),false);
+ assert.equal(v.updateAudio({mediaMs:900,nowMs:12}),false);
+ assert.equal(v.next(12).reason,'audio-clock-reset-required');
+ v.reset();v.updateAudio({mediaMs:0,nowMs:0});v.enqueue(frame(0));const fresh=v.next(0);
+ assert.equal(v.acknowledge(old.token,true,0),false);assert.equal(v.acknowledge(fresh.token,true,0),true);
+});
+test('pausing audio cancels in-flight offer but retains queued frames for resume',()=>{
+ const v=createVideoPlayoutLab();v.updateAudio({mediaMs:0,nowMs:0});
+ v.enqueue(frame(0));v.enqueue(frame(20));const first=v.next(0);
+ assert.equal(v.updateAudio({mediaMs:0,nowMs:5,playing:false}),true);
+ assert.equal(v.acknowledge(first.token,true,6),false);assert.equal(v.report().bytes,1);
+ assert.equal(v.next(10).reason,'audio-clock-unavailable');
+ v.updateAudio({mediaMs:20,nowMs:20});const next=v.next(20);
+ assert.equal(next.mediaMs,20);assert.equal(v.acknowledge(next.token,true,20),true);
+});
