@@ -149,22 +149,24 @@ func (s *Server) groupChatMessagesAPI(w http.ResponseWriter,r *http.Request){
    limit,err=strconv.Atoi(r.URL.Query().Get("limit"))
    if err!=nil||limit<1||limit>100{fail(w,400,"Page size must be 1–100");return}
   }
-  query:=`SELECT id,sender_id,sender_name,body,created_at FROM
-   (SELECT m.id,m.sender_id,u.name AS sender_name,m.body,m.created_at FROM collaboration_group_messages m
-   JOIN users u ON u.id=m.sender_id WHERE m.group_id=$1 AND ($2::bigint=0 OR m.id<$2) ORDER BY m.id DESC LIMIT $3) recent ORDER BY id`
+  query:=`SELECT id,sender_id,sender_name,body,created_at,filename,content_type,size_bytes FROM
+   (SELECT m.id,m.sender_id,u.name AS sender_name,m.body,m.created_at,COALESCE(a.filename,'') AS filename,COALESCE(a.content_type,'') AS content_type,COALESCE(a.size_bytes,0) AS size_bytes FROM collaboration_group_messages m
+   JOIN users u ON u.id=m.sender_id LEFT JOIN collaboration_group_attachments a ON a.message_id=m.id WHERE m.group_id=$1 AND ($2::bigint=0 OR m.id<$2) ORDER BY m.id DESC LIMIT $3) recent ORDER BY id`
   cursor:=before
   if after>0{
    cursor=after
-   query=`SELECT m.id,m.sender_id,u.name,m.body,m.created_at FROM collaboration_group_messages m
-   JOIN users u ON u.id=m.sender_id WHERE m.group_id=$1 AND m.id>$2 ORDER BY m.id LIMIT $3`
+   query=`SELECT m.id,m.sender_id,u.name,m.body,m.created_at,COALESCE(a.filename,''),COALESCE(a.content_type,''),COALESCE(a.size_bytes,0) FROM collaboration_group_messages m
+   JOIN users u ON u.id=m.sender_id LEFT JOIN collaboration_group_attachments a ON a.message_id=m.id WHERE m.group_id=$1 AND m.id>$2 ORDER BY m.id LIMIT $3`
   }
   rows,err:=tx.Query(ctx,query,group,cursor,limit+1)
   if err!=nil{fail(w,503,"Group conversation unavailable");return}
   messages:=make([]map[string]any,0)
   for rows.Next(){
-   var id,sender int64;var name,body string;var when time.Time
-   if rows.Scan(&id,&sender,&name,&body,&when)!=nil{rows.Close();fail(w,503,"Group conversation unavailable");return}
-   messages=append(messages,map[string]any{"id":id,"sender":sender,"senderName":name,"text":body,"created_at":when})
+   var id,sender int64;var name,body,filename,kind string;var when time.Time;var size int
+   if rows.Scan(&id,&sender,&name,&body,&when,&filename,&kind,&size)!=nil{rows.Close();fail(w,503,"Group conversation unavailable");return}
+   message:=map[string]any{"id":id,"sender":sender,"senderName":name,"text":body,"created_at":when}
+   if size>0{message["attachment"]=groupAttachmentMetadata(group,id,filename,kind,size)}
+   messages=append(messages,message)
   }
   err=rows.Err();rows.Close()
   if err!=nil||tx.Commit(ctx)!=nil{fail(w,503,"Group conversation unavailable");return}
