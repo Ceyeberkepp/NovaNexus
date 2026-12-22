@@ -15,3 +15,9 @@ export function filterApps(apps,{query='',category='all',added=false}={}){
  return availableApps(apps).filter(app=>(!added||app.added===true)&&(category==='all'||app.category===category)&&(!needle||[app.name,app.description,app.publisher,app.category].some(value=>String(value??'').toLowerCase().includes(needle))));
 }
 export function pinnedApps(apps){return availableApps(apps).filter(app=>app.added===true&&app.pinned===true);}
+
+// Group apps are approved external links only; native workspace routes are not group attachments.
+export function groupAppSections(apps,query=''){
+ const eligible=filterApps(apps,{query}).filter(app=>launchTarget(app)?.url);
+ return {attached:eligible.filter(app=>app.added===true),available:eligible.filter(app=>app.added!==true)};
+}
