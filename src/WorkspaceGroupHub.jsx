@@ -134,7 +134,7 @@ function GroupConversation({group,user,refreshUnread}){
   catch(e){if(lifecycle.current&&!lifecycle.current.signal.aborted)setError(e.message);}
   finally{stickerLock.current=false;if(lifecycle.current&&!lifecycle.current.signal.aborted)setStickerBusy(false);}
  }
- const [showSearch,setShowSearch]=useState(false);
+ const [showSearch,setShowSearch]=useState(false),[showFiles,setShowFiles]=useState(false);
  const [uploading,setUploading]=useState(false),[pendingFile,setPendingFile]=useState(null);
  const attachmentInput=useRef(null),uploadLock=useRef(false);
  const [hasOlder,setHasOlder]=useState(false),[loadingOlder,setLoadingOlder]=useState(false);
@@ -242,8 +242,8 @@ function GroupConversation({group,user,refreshUnread}){
   }}finally{sendLock.current=false;if(!controller.signal.aborted)setSending(false);}
  }
  return <section aria-label={group.name+' conversation'} className="min-w-0 rounded-xl border border-slate-200 p-3 space-y-3">
-  <div className="flex justify-between items-center gap-2"><h2 className="font-bold break-words">{group.name}</h2>{!denied&&<button type="button" aria-label="Search group history" aria-expanded={showSearch} onClick={()=>setShowSearch(v=>!v)} className="rounded-lg border p-2 text-indigo-700"><Search size={18}/></button>}</div>{group.description&&<p className="text-sm text-slate-500 break-words">{group.description}</p>}
-  {!denied&&showSearch&&<GroupMessageSearch group={group} onDenied={()=>{setMessages([]);setDenied(true);setShowSearch(false);setError('Group conversation access is no longer available.');lifecycle.current?.abort();refreshUnread?.();}}/>}
+  <div className="flex justify-between items-center gap-2"><h2 className="font-bold break-words">{group.name}</h2>{!denied&&<div className="flex gap-2"><button type="button" aria-label="Shared group files" aria-expanded={showFiles} onClick={()=>{setShowSearch(false);setShowFiles(v=>!v);}} className="rounded-lg border p-2 text-indigo-700 flex items-center gap-1"><Paperclip size={18}/> Files</button><button type="button" aria-label="Search group history" aria-expanded={showSearch} onClick={()=>{setShowFiles(false);setShowSearch(v=>!v);}} className="rounded-lg border p-2 text-indigo-700"><Search size={18}/></button></div>}</div>{group.description&&<p className="text-sm text-slate-500 break-words">{group.description}</p>}
+  {!denied&&(showSearch||showFiles)&&<GroupMessageSearch key={showFiles?"files":"search"} group={group} filesOnly={showFiles} onDenied={()=>{setMessages([]);setDenied(true);setShowSearch(false);setShowFiles(false);setError('Group conversation access is no longer available.');lifecycle.current?.abort();refreshUnread?.();}}/>}
   <div ref={viewport} style={{overflowAnchor:'none'}} onScroll={()=>{followLatest.current=nearEnd();if(followLatest.current)void markRead();}} className="max-h-[50dvh] min-h-[180px] overflow-y-auto rounded-lg bg-slate-50 p-3 space-y-2" aria-label="Messages">
    {!denied&&hasOlder&&<button type="button" disabled={loadingOlder} onClick={loadOlder} className="block mx-auto rounded-lg border bg-white px-3 py-2 text-sm text-indigo-700 disabled:opacity-50">{loadingOlder?'Loading…':'Load older messages'}</button>}
    {loading?<p className="text-sm text-slate-500">Loading messages…</p>:!messages.length&&!denied?<p className="text-sm text-slate-500">No group messages yet.</p>:null}
