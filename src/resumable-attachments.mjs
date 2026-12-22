@@ -66,8 +66,7 @@ export async function uploadResumable(file,{userId,peer,signal,onProgress=()=>{}
   try{localStorage.setItem(key,id)}catch{}
  }
  if(!validSession(session,id,file,peer)){forgetSession(key,id);throw Error('Saved transfer does not match this recipient or file. Select the file again to start a new transfer.');}
- onSession({id,cancel:async()=>{await post('cancel',{id});forgetSession(key,id);}});
- if(session.completed){const result=await retry(()=>post('complete',{id},signal),signal);if(!result.message?.id||!result.message?.attachment)throw Error('Server did not confirm attachment');forgetSession(key,id);onProgress({uploaded:file.size,total:file.size});return result.message;}
+ if(!session.completed)onSession({id,cancel:async()=>{await post('cancel',{id});forgetSession(key,id);}});
  const received=new Set(session.received||[]);
  let uploaded=0;
  for(let index=0;index<session.chunkCount;index++){
@@ -78,6 +77,15 @@ export async function uploadResumable(file,{userId,peer,signal,onProgress=()=>{}
   const checksum=await digest(blob);
   signal?.throwIfAborted();
   const verified=received.has(index)&&session.hashes?.[index]===checksum;
+  if(session.completed&&!verified){
+   // A lost completion response is safe to retry only after every saved byte
+   // matches. A sampled filename/fingerprint is not a full content identity.
+   if(received.has(index)&&typeof session.hashes?.[index]==='string'){
+    forgetSession(key,id);
+    throw Error('The selected file differs from the completed upload. Select it again to start a new transfer.');
+   }
+   throw Error('Unable to verify the completed upload. Check the conversation before retrying.');
+  }
   if(received.has(index)&&session.hashes?.[index]&&!verified)throw Error('The selected file differs from the saved upload. Cancel the saved transfer before starting again.');
   if(!verified){
    const ack=await retry(()=>request(endpoint+'/chunk?id='+encodeURIComponent(id)+'&index='+index,{method:'PUT',headers:{'Content-Type':'application/octet-stream','X-Chunk-SHA256':checksum},body:blob,signal}),signal);
