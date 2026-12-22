@@ -143,7 +143,7 @@ func(s *Server)adminWorkspaceAppsAPI(w http.ResponseWriter,r *http.Request){
   if e!=nil{fail(w,503,"Unable to update organization app");return}
   if tag.RowsAffected()!=1{fail(w,404,"App not found");return}
   operation="catalog_enabled"
-  if !*req.Enabled{operation="catalog_disabled";_,err=tx.Exec(ctx,"DELETE FROM workspace_app_selections WHERE app_key=$1",key)}
+  if !*req.Enabled{operation="catalog_disabled";_,err=tx.Exec(ctx,"DELETE FROM workspace_app_selections WHERE app_key=$1",key);if err==nil{_,err=tx.Exec(ctx,"DELETE FROM collaboration_group_apps WHERE app_id=$1",req.ID)}}
  }else{
   tag,e:=tx.Exec(ctx,"DELETE FROM workspace_external_apps WHERE id=$1",req.ID)
   if e!=nil{fail(w,503,"Unable to remove organization app");return}
