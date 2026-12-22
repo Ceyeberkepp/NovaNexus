@@ -1,5 +1,5 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {MessageCircle,RefreshCw,Send} from 'lucide-react';
+import {MessageCircle,RefreshCw,Send,Paperclip} from 'lucide-react';
 
 async function groupRequest(path,options={}){
  const res=await fetch(path,{credentials:'same-origin',cache:'no-store',...options});
@@ -88,6 +88,8 @@ function GroupSettings({group,busy,run}){
 
 function GroupConversation({group,user,refreshUnread}){
  const [messages,setMessages]=useState([]),[draft,setDraft]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true),[sending,setSending]=useState(false),[denied,setDenied]=useState(false);
+ const [uploading,setUploading]=useState(false),[pendingFile,setPendingFile]=useState(null);
+ const attachmentInput=useRef(null),uploadLock=useRef(false);
  const [hasOlder,setHasOlder]=useState(false),[loadingOlder,setLoadingOlder]=useState(false);
  const pollCursor=useRef(0),catchingUp=useRef(false),olderLock=useRef(false),anchor=useRef(null);
  const mergeMessages=(previous,incoming)=>Array.from(new Map([...previous,...incoming].map(m=>[m.id,m])).values()).sort((a,b)=>a.id-b.id);
@@ -157,6 +159,23 @@ function GroupConversation({group,user,refreshUnread}){
   window.addEventListener('focus',visible);document.addEventListener('visibilitychange',visible);
   return()=>{window.removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible);};
  },[group.id,denied]);
+ async function uploadFile(item){
+  const controller=lifecycle.current;
+  if(!item||uploadLock.current||denied||!controller||controller.signal.aborted)return;
+  if(!item.file.size||item.file.size>10*1024*1024){setError('Select a file from 1 byte to 10 MB.');setPendingFile(null);return;}
+  uploadLock.current=true;setUploading(true);setError('');setPendingFile(item);
+  try{
+   const form=new FormData();form.append('file',item.file,item.file.name);form.append('nonce',item.nonce);
+   const data=await groupRequest('/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id),{method:'POST',body:form,signal:controller.signal});
+   if(!controller.signal.aborted){
+    if(!data.message?.id||!data.message?.attachment)throw Error('Server did not confirm attachment');
+    setMessages(old=>mergeMessages(old,[data.message]));setPendingFile(null);
+   }
+  }catch(e){if(!controller.signal.aborted){
+   if(e.status===401||e.status===403){setMessages([]);setDenied(true);setPendingFile(null);refreshUnread?.();controller.abort();}
+   setError(e.message);
+  }}finally{uploadLock.current=false;if(!controller.signal.aborted)setUploading(false);}
+ }
  async function send(e){
   e.preventDefault();
   const text=draft.trim(),controller=lifecycle.current;
@@ -180,10 +199,11 @@ function GroupConversation({group,user,refreshUnread}){
   <div ref={viewport} style={{overflowAnchor:'none'}} onScroll={()=>{followLatest.current=nearEnd();if(followLatest.current)void markRead();}} className="max-h-[50dvh] min-h-[180px] overflow-y-auto rounded-lg bg-slate-50 p-3 space-y-2" aria-label="Messages">
    {!denied&&hasOlder&&<button type="button" disabled={loadingOlder} onClick={loadOlder} className="block mx-auto rounded-lg border bg-white px-3 py-2 text-sm text-indigo-700 disabled:opacity-50">{loadingOlder?'Loading…':'Load older messages'}</button>}
    {loading?<p className="text-sm text-slate-500">Loading messages…</p>:!messages.length&&!denied?<p className="text-sm text-slate-500">No group messages yet.</p>:null}
-   {messages.map(m=><article key={m.id} className={'rounded-lg p-2 max-w-[95%] '+(Number(m.sender)===Number(user.id)?'ml-auto bg-indigo-100':'bg-white border border-slate-100')}><div className="flex flex-wrap items-center gap-2"><strong className="text-xs text-slate-700">{m.senderName}</strong><time className="text-[11px] text-slate-500" dateTime={m.created_at}>{new Date(m.created_at).toLocaleString()}</time></div><p className="text-sm whitespace-pre-wrap break-words">{m.text}</p></article>)}<div ref={bottom}/>
+   {messages.map(m=><article key={m.id} className={'rounded-lg p-2 max-w-[95%] '+(Number(m.sender)===Number(user.id)?'ml-auto bg-indigo-100':'bg-white border border-slate-100')}><div className="flex flex-wrap items-center gap-2"><strong className="text-xs text-slate-700">{m.senderName}</strong><time className="text-[11px] text-slate-500" dateTime={m.created_at}>{new Date(m.created_at).toLocaleString()}</time></div><p className="text-sm whitespace-pre-wrap break-words">{m.text}</p>{m.attachment&&<a href={'/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id)+'&id='+encodeURIComponent(m.id)} download className="inline-flex items-center gap-1 mt-1 text-sm text-indigo-700 underline break-all"><Paperclip size={14}/>{m.attachment.name} ({Math.ceil(m.attachment.size/1024)} KB)</a>}</article>)}<div ref={bottom}/>
   </div>
   {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
-  {!denied&&<form className="flex gap-2 items-end" onSubmit={send}><textarea aria-label="Group message" rows={2} maxLength={4000} value={draft} disabled={sending} onChange={e=>setDraft(e.target.value)} placeholder="Write a message" className="min-w-0 flex-1 rounded-lg border p-2 text-base"/><button type="submit" aria-label="Send group message" disabled={sending||!draft.trim()||new TextEncoder().encode(draft.trim()).length>4000} className="rounded-lg bg-indigo-600 text-white p-3 disabled:opacity-50"><Send size={18}/></button></form>}
+  {!denied&&pendingFile&&<div className="flex flex-wrap items-center gap-2 text-sm"><span className="break-all">{pendingFile.file.name}</span>{uploading?<span role="status">Uploading…</span>:<><button type="button" className="text-indigo-700 font-semibold" onClick={()=>uploadFile(pendingFile)}>Retry</button><button type="button" onClick={()=>setPendingFile(null)} className="text-slate-600">Discard</button></>}</div>}
+  {!denied&&<form className="flex gap-2 items-end" onSubmit={send}><input type="file" ref={attachmentInput} className="hidden" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void uploadFile({file,nonce:nonce()});}}/><button type="button" aria-label="Attach file to group" title="Attach file (up to 10 MB)" disabled={uploading||!!pendingFile} onClick={()=>attachmentInput.current?.click()} className="rounded-lg border p-3 text-indigo-700 disabled:opacity-50"><Paperclip size={18}/></button><textarea aria-label="Group message" rows={2} maxLength={4000} value={draft} disabled={sending} onChange={e=>setDraft(e.target.value)} placeholder="Write a message" className="min-w-0 flex-1 rounded-lg border p-2 text-base"/><button type="submit" aria-label="Send group message" disabled={sending||!draft.trim()||new TextEncoder().encode(draft.trim()).length>4000} className="rounded-lg bg-indigo-600 text-white p-3 disabled:opacity-50"><Send size={18}/></button></form>}
  </section>;
 }
 
