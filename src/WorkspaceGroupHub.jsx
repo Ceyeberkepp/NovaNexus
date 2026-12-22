@@ -7,6 +7,7 @@ import GroupMessageSearch from './GroupMessageSearch';
 import GroupExpressionPicker from './GroupExpressionPicker';
 import {insertGroupEmoji} from './group-expression.mjs';
 import {makeStickerFile} from './chat-stickers.mjs';
+import {createGroupDraftStore} from './group-drafts.mjs';
 
 async function groupRequest(path,options={}){
  const res=await fetch(path,{credentials:'same-origin',cache:'no-store',...options});
@@ -25,6 +26,8 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
  const [name,setName]=useState(''),[description,setDescription]=useState(''),[member,setMember]=useState(''),[initialMembers,setInitialMembers]=useState([]);
  const [groupQuery,setGroupQuery]=useState(''),[memberQuery,setMemberQuery]=useState('');
  const operation=useRef(null),background=useRef(null);
+ const [drafts]=useState(()=>createGroupDraftStore());
+ useEffect(()=>drafts.prune(groups.map(g=>g.id)),[groups,drafts]);
  async function refreshBackground(){
   if(document.visibilityState!=='visible'||operation.current||background.current)return;
   const controller=new AbortController();background.current=controller;
@@ -93,7 +96,7 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
       {owns?<div className="flex flex-wrap gap-2 mt-3"><select aria-label="Add group member" value={member} onChange={e=>setMember(e.target.value)} className="min-w-0 border rounded-lg p-2"><option value="">Select member</option>{candidates.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select><button type="button" disabled={busy||!member} className={button} onClick={async()=>{if(await run('PATCH',{groupID:current.id,userID:Number(member),action:'add_member'}))setMember('');}}>Add member</button></div>:<button type="button" disabled={busy} className={button+' mt-3 text-rose-700'} onClick={()=>{if(window.confirm('Leave this group?'))run('PATCH',{groupID:current.id,userID:Number(user.id),action:'leave'});}}>Leave group</button>}
     </details>
     {owns&&<GroupSettings key={String(current.id)+':'+String(current.owner)} group={current} busy={busy} run={run}/>}
-    <GroupConversation key={String(current.id)} group={current} user={user} refreshUnread={refreshUnread}/>
+    <GroupConversation key={String(current.id)} group={current} user={user} refreshUnread={refreshUnread} drafts={drafts}/>
    </div>:<div className="border rounded-xl p-5 text-sm text-slate-500">Select or create a collaboration group.</div>}
   </div>
  </section>;
@@ -117,8 +120,10 @@ function GroupSettings({group,busy,run}){
   </div></details>;
 }
 
-function GroupConversation({group,user,refreshUnread}){
- const [messages,setMessages]=useState([]),[draft,setDraft]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true),[sending,setSending]=useState(false),[denied,setDenied]=useState(false);
+function GroupConversation({group,user,refreshUnread,drafts}){
+ const [messages,setMessages]=useState([]),[draft,setDraftState]=useState(()=>drafts.get(group.id).text),[error,setError]=useState(''),[loading,setLoading]=useState(true),[sending,setSending]=useState(false),[denied,setDenied]=useState(false);
+ function setDraft(text){drafts.set(group.id,text);setDraftState(text);}
+ useEffect(()=>{if(denied){drafts.clear(group.id);setDraftState('');}},[denied,group.id,drafts]);
  const [gifOpen,setGifOpen]=useState(false),[expression,setExpression]=useState(null),[stickerBusy,setStickerBusy]=useState(false);
  const draftInput=useRef(null),stickerLock=useRef(false);
  function pickEmoji(glyph){
@@ -140,7 +145,7 @@ function GroupConversation({group,user,refreshUnread}){
  const [hasOlder,setHasOlder]=useState(false),[loadingOlder,setLoadingOlder]=useState(false);
  const pollCursor=useRef(0),catchingUp=useRef(false),olderLock=useRef(false),anchor=useRef(null);
  const mergeMessages=(previous,incoming)=>Array.from(new Map([...previous,...incoming].map(m=>[m.id,m])).values()).sort((a,b)=>a.id-b.id);
- const lifecycle=useRef(null),sendLock=useRef(false),draftNonce=useRef(null),bottom=useRef(null),viewport=useRef(null),followLatest=useRef(true),latest=useRef(0),marked=useRef(0),marking=useRef(false);
+ const lifecycle=useRef(null),sendLock=useRef(false),bottom=useRef(null),viewport=useRef(null),followLatest=useRef(true),latest=useRef(0),marked=useRef(0),marking=useRef(false);
  const url='/api/collaboration/groups/messages?group='+encodeURIComponent(group.id);
  useEffect(()=>{
   const controller=new AbortController();lifecycle.current=controller;
@@ -229,12 +234,12 @@ function GroupConversation({group,user,refreshUnread}){
   if(!text||new TextEncoder().encode(text).length>4000||sendLock.current||denied||!controller||controller.signal.aborted)return;
   sendLock.current=true;setSending(true);setError('');
   try{
-   if(draftNonce.current?.text!==text)draftNonce.current={text,nonce:nonce()};
-   const data=await groupRequest(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,nonce:draftNonce.current.nonce}),signal:controller.signal});
+   const retryNonce=drafts.rememberNonce(group.id,text,nonce);
+   const data=await groupRequest(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,nonce:retryNonce}),signal:controller.signal});
    if(!controller.signal.aborted){
     if(!data.message?.id)throw Error('Server did not confirm the message');
     setMessages(old=>mergeMessages(old,[data.message]));
-    setDraft('');draftNonce.current=null;
+    setDraft('');
    }
   }catch(e){if(!controller.signal.aborted){
    if(e.status===401||e.status===403){setMessages([]);setDenied(true);controller.abort();}
