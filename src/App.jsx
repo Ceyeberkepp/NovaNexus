@@ -1,6 +1,8 @@
 import {uploadResumable,maxResumableBytes,fetchTransferCapability} from './resumable-attachments.mjs';
 import {chatStickers,makeStickerFile} from './chat-stickers.mjs';
 import ChatGifPicker from './ChatGifPicker';
+import {GiphyMessage,useGiphyConfig} from './GiphyChat';
+import {gifReference,parseGifReference} from './giphy-chat.mjs';
 import {makeChatGifFile} from './chat-gifs.mjs';
 import CalendarEventDialog from './CalendarEventDialog';
 import {calendarInvitation} from './calendar-invite.mjs';
@@ -1288,6 +1290,8 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
     const [emojiOpen,setEmojiOpen]=useState(false);
     const [stickerOpen,setStickerOpen]=useState(false);
     const [gifOpen,setGifOpen]=useState(false);
+    const giphyConfig=useGiphyConfig('direct'),giphyLock=useRef(false);
+    const [giphySending,setGiphySending]=useState(false);
     const stickerPeer=useRef(null);
     stickerPeer.current=selectedChat?.id;
     const [emojiQuery,setEmojiQuery]=useState('');
@@ -1331,6 +1335,20 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
       } catch(e){setChatError(e.message||"Message not sent");}
     };
     
+    const sendGiphy=async id=>{
+      if(!selectedChat||selectedChat.members||giphyLock.current||uploadLock.current||cancelingUpload||!giphyConfig.key)return;
+      const peer=selectedChat.id;
+      giphyLock.current=true;setGiphySending(true);setChatError('');
+      try{
+        const result=await postMessage(Number(peer),gifReference(id)),m=result.message;
+        if(!m?.id)throw Error('Server did not confirm GIF');
+        setMessages(previous=>({...previous,[peer]:[...(previous[peer]||[]).filter(old=>old.id!==m.id),{id:m.id,text:m.text,sender:'me',timestamp:m.created_at,time:formatMessageTime(m.created_at)}]}));
+        lastSeenRef.current[Number(peer)]=Math.max(lastSeenRef.current[Number(peer)]||0,Number(m.id));
+        setRecentMap(p=>({...p,[Number(peer)]:Date.now()}));
+        if(stickerPeer.current===peer)setGifOpen(false);
+      }catch(e){if(stickerPeer.current===peer)setChatError(e.message||'Unable to send GIF');}
+      finally{giphyLock.current=false;setGiphySending(false);}
+    };
     const sendBuiltInGif=async id=>{
       if(!selectedChat||selectedChat.members||uploadLock.current||cancelingUpload)return;
       try{const file=makeChatGifFile(id);setGifOpen(false);await uploadAttachment(file);}
@@ -1556,7 +1574,7 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
                             <div className="flex-1 flex overflow-hidden">
                                 {/* Messages */}
                                 <div ref={messageScroll} onScroll={e=>{const el=e.currentTarget;followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;if(followLatest.current)setNewMessages(false)}} className="flex-1 min-w-0 overflow-y-auto overscroll-contain p-3 sm:p-6 space-y-4">
-                                    {messages[selectedChat.id]?.filter(msg=>!threadQuery||String(msg.text||msg.attachment?.name||'').toLowerCase().includes(threadQuery.toLowerCase())).map((msg, idx) => (
+                                    {messages[selectedChat.id]?.filter(msg=>!threadQuery||String(parseGifReference(msg.text)?'GIF':msg.text||msg.attachment?.name||'').toLowerCase().includes(threadQuery.toLowerCase())).map((msg, idx) => (
                                         <div key={msg.id||idx} className={`flex ${msg.sender === 'me' ? 'justify-end' : 'justify-start'}`}>
                                             <div className={`group relative max-w-[85%] sm:max-w-[70%] break-words p-3 sm:p-4 rounded-2xl text-[12px] font-medium leading-relaxed shadow-sm ${msg.sender === 'me' ? 'bg-indigo-600 text-white rounded-br-none' : 'bg-white border border-slate-100 text-slate-700 rounded-bl-none'}`}>
                                                 {msg.sender !== 'me' && selectedChat.members && <div className="text-[10px] font-bold text-indigo-600 mb-1">{msg.sender}</div>}
@@ -1565,7 +1583,7 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
                                                       {msg.attachment.type?.startsWith('image/')&&<a href={msg.attachment.url} target="_blank" rel="noopener noreferrer"><img src={msg.attachment.url} alt={msg.attachment.name} loading="lazy" className="max-h-64 max-w-full rounded-lg object-contain"/></a>}
                                                       <a href={msg.attachment.url} download={msg.attachment.name} className="block break-all underline underline-offset-2">{msg.attachment.name} · {Math.ceil(msg.attachment.size/1024)} KB</a>
                                                     </div>
-                                                  : msg.text}
+                                                  : <GiphyMessage text={msg.text} config={giphyConfig}/>}
                                                 <div className={`mt-1.5 text-[9px] font-bold uppercase tracking-wider opacity-70 text-right ${msg.sender === 'me' ? 'text-indigo-200' : 'text-slate-400'}`}>{msg.time}</div>
 
 
@@ -1586,7 +1604,7 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
                             <div className="shrink-0 p-2 md:p-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-white border-t border-slate-200/60">
                                 {!uploadingAttachment&&pendingUpload&&<div className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50 p-2 text-xs text-indigo-800"><div className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 break-all">Saved transfer: {pendingUpload.name}</span><div className="flex gap-2"><button type="button" disabled={cancelingUpload||pendingUpload.peer!==Number(selectedChat.id)} onClick={()=>attachmentInputRef.current?.click()} className="rounded border border-indigo-200 px-2 py-1">Resume</button><button type="button" disabled={cancelingUpload} onClick={discardAttachment} className="rounded border border-rose-200 px-2 py-1 text-rose-700">{cancelingUpload?'Discarding…':'Discard'}</button></div></div></div>}
                                 {uploadingAttachment&&<div className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50 p-2 text-xs text-indigo-800"><div className="flex items-center justify-between gap-2"><span role="status">{uploadProgress?.total>10*1024*1024?'Uploading or verifying chunks… '+Math.floor(100*uploadProgress.uploaded/uploadProgress.total)+'%':'Uploading attachment…'}</span><button type="button" onClick={pauseAttachment} className="rounded border border-indigo-200 px-2 py-1">Pause</button></div>{uploadProgress?.total>10*1024*1024&&<progress aria-label="File transfer progress" max={uploadProgress.total} value={uploadProgress.uploaded} className="mt-2 w-full"/>}</div>}
-                                {gifOpen&&<ChatGifPicker key={String(selectedChat.id)} disabled={uploadingAttachment||cancelingUpload} onChoose={sendBuiltInGif} onClose={()=>setGifOpen(false)}/>}
+                                {gifOpen&&<ChatGifPicker key={String(selectedChat.id)} disabled={uploadingAttachment||cancelingUpload||giphySending} config={giphyConfig} onGiphy={sendGiphy} onChoose={sendBuiltInGif} onClose={()=>setGifOpen(false)}/>}
                                 {stickerOpen&&<section aria-label="Sticker picker" onKeyDown={e=>{if(e.key==='Escape')setStickerOpen(false)}} className="max-w-4xl mx-auto mb-2 rounded-xl border border-slate-200 bg-white p-2"><div className="flex items-center justify-between"><span className="text-xs font-semibold text-slate-700">Nexus stickers</span><button type="button" aria-label="Close stickers" onClick={()=>setStickerOpen(false)} className="p-2"><X size={16}/></button></div><div className="grid grid-cols-3 sm:grid-cols-6 gap-2">{chatStickers.map(sticker=><button type="button" key={sticker.id} disabled={uploadingAttachment||cancelingUpload} onClick={()=>void sendSticker(sticker.id)} className="flex flex-col items-center rounded-xl p-2 disabled:opacity-40" style={{background:sticker.color,color:sticker.ink}} aria-label={'Send '+sticker.label+' sticker'}><span className="text-3xl">{sticker.glyph}</span><span className="text-xs font-bold">{sticker.label}</span></button>)}</div></section>}
                                 {emojiOpen&&<section aria-label="Emoji picker" onKeyDown={e=>{if(e.key==='Escape')setEmojiOpen(false)}} className="max-w-4xl mx-auto mb-2 rounded-xl border border-slate-200 bg-white p-2">
                                     <div className="flex gap-2"><input aria-label="Search emojis" placeholder="Search emojis" value={emojiQuery} onChange={e=>setEmojiQuery(e.target.value)} className="min-w-0 flex-1 rounded border p-2 text-base"/><select aria-label="Emoji skin tone" className="max-w-28 rounded border p-1" value={emojiTone} onChange={e=>setEmojiTone(e.target.value)}>{['','🏻','🏼','🏽','🏾','🏿'].map((tone,i)=><option key={i} value={tone}>{tone?'👍'+tone:'Default'}</option>)}</select><button type="button" aria-label="Close emoji picker" onClick={()=>setEmojiOpen(false)} className="p-2"><X size={18}/></button></div>

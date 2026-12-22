@@ -1,7 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Search} from 'lucide-react';
+import {GiphyMessage} from './GiphyChat';
 
-export default function GroupMessageSearch({group,onDenied,filesOnly=false}){
+export default function GroupMessageSearch({group,onDenied,filesOnly=false,giphyConfig}){
  const [query,setQuery]=useState(''),[submitted,setSubmitted]=useState(''),[results,setResults]=useState([]),[next,setNext]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const active=useRef(null);
  useEffect(()=>{if(filesOnly)void search('');return ()=>active.current?.abort();},[]);
@@ -32,7 +33,7 @@ export default function GroupMessageSearch({group,onDenied,filesOnly=false}){
   {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
   {busy&&<p role="status" className="text-sm text-slate-500">{filesOnly?'Loading files…':'Searching…'}</p>}
   {!busy&&(submitted||filesOnly)&&!results.length&&!error&&<p className="text-sm text-slate-500">{submitted?`No matches for “${submitted}”.`:"No shared files yet."}</p>}
-  <div className="max-h-64 overflow-y-auto space-y-2">{results.map(m=><article key={m.id} className="rounded border p-2 text-sm"><div className="flex flex-wrap gap-2 text-xs text-slate-500"><strong>{m.senderName}</strong><time dateTime={m.created_at}>{new Date(m.created_at).toLocaleString()}</time></div>{!filesOnly&&<p className="whitespace-pre-wrap break-words">{m.text}</p>}{m.attachment&&<a download href={'/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id)+'&id='+encodeURIComponent(m.id)} className="text-indigo-700 underline break-all">{m.attachment.name}</a>}</article>)}</div>
+  <div className="max-h-64 overflow-y-auto space-y-2">{results.map(m=><article key={m.id} className="rounded border p-2 text-sm"><div className="flex flex-wrap gap-2 text-xs text-slate-500"><strong>{m.senderName}</strong><time dateTime={m.created_at}>{new Date(m.created_at).toLocaleString()}</time></div>{!filesOnly&&<div className="whitespace-pre-wrap break-words"><GiphyMessage text={m.text} config={giphyConfig}/></div>}{m.attachment&&<a download href={'/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id)+'&id='+encodeURIComponent(m.id)} className="text-indigo-700 underline break-all">{m.attachment.name}</a>}</article>)}</div>
   {next>0&&<button type="button" disabled={busy} onClick={()=>search(submitted,next)} className="text-sm text-indigo-700 font-semibold disabled:opacity-50">More results</button>}
  </section>;
 }

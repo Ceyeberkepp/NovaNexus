@@ -2,6 +2,8 @@ import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {MessageCircle,RefreshCw,Send,Paperclip,Search,Plus,Users,ChevronRight,Settings,Lock} from 'lucide-react';
 import {filterGroupDirectory,retainGroupSelection} from './group-directory.mjs';
 import ChatGifPicker from './ChatGifPicker';
+import {GiphyMessage,useGiphyConfig} from './GiphyChat';
+import {gifReference} from './giphy-chat.mjs';
 import {makeChatGifFile} from './chat-gifs.mjs';
 import GroupMessageSearch from './GroupMessageSearch';
 import GroupWorkspaceApps from './GroupWorkspaceApps';
@@ -136,6 +138,7 @@ function GroupConversation({group,user,refreshUnread,drafts}){
  const [messages,setMessages]=useState([]),[draft,setDraftState]=useState(()=>drafts.get(group.id).text),[error,setError]=useState(''),[loading,setLoading]=useState(true),[sending,setSending]=useState(false),[denied,setDenied]=useState(false);
  function setDraft(text){drafts.set(group.id,text);setDraftState(text);}
  useEffect(()=>{if(denied){drafts.clear(group.id);setDraftState('');}},[denied,group.id,drafts]);
+ const giphyConfig=useGiphyConfig('group'),gifRetry=useRef(null);
  const [gifOpen,setGifOpen]=useState(false),[expression,setExpression]=useState(null),[stickerBusy,setStickerBusy]=useState(false);
  const draftInput=useRef(null),stickerLock=useRef(false);
  function pickEmoji(glyph){
@@ -240,6 +243,23 @@ function GroupConversation({group,user,refreshUnread,drafts}){
    setError(e.message);
   }}finally{uploadLock.current=false;if(!controller.signal.aborted)setUploading(false);}
  }
+ async function sendGiphy(id){
+  const controller=lifecycle.current;
+  if(!giphyConfig.key||sendLock.current||denied||!controller||controller.signal.aborted)return;
+  sendLock.current=true;setSending(true);setError('');
+  try{
+   const text=gifReference(id);
+   if(gifRetry.current?.id!==id)gifRetry.current={id,nonce:nonce()};
+   const data=await groupRequest(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,nonce:gifRetry.current.nonce}),signal:controller.signal});
+   if(!controller.signal.aborted){
+    if(!data.message?.id)throw Error('Server did not confirm GIF');
+    setMessages(old=>mergeMessages(old,[data.message]));setGifOpen(false);gifRetry.current=null;
+   }
+  }catch(e){if(!controller.signal.aborted){
+   if(e.status===401||e.status===403){setMessages([]);setDenied(true);controller.abort();}
+   setError(e.message);
+  }}finally{sendLock.current=false;if(!controller.signal.aborted)setSending(false);}
+ }
  async function send(e){
   e.preventDefault();
   const text=draft.trim(),controller=lifecycle.current;
@@ -261,19 +281,20 @@ function GroupConversation({group,user,refreshUnread,drafts}){
  return <section aria-label={group.name+' conversation'} className="min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm p-3 sm:p-5 space-y-4">
   <div className="flex justify-between items-center gap-2"><h2 className="font-semibold text-slate-800">Conversation</h2>{!denied&&<div className="flex flex-wrap justify-end gap-2"><button type="button" aria-label="Group apps" aria-expanded={showApps} onClick={()=>{setShowFiles(false);setShowSearch(false);setShowApps(v=>!v);}} className="rounded-lg border p-2 text-indigo-700 text-sm">Apps</button><button type="button" aria-label="Shared group files" aria-expanded={showFiles} onClick={()=>{setShowApps(false);setShowSearch(false);setShowFiles(v=>!v);}} className="rounded-lg border p-2 text-indigo-700 flex items-center gap-1"><Paperclip size={18}/> Files</button><button type="button" aria-label="Search group history" aria-expanded={showSearch} onClick={()=>{setShowApps(false);setShowFiles(false);setShowSearch(v=>!v);}} className="rounded-lg border p-2 text-indigo-700"><Search size={18}/></button></div>}</div>
   {!denied&&showApps&&<GroupWorkspaceApps key={String(group.id)} group={group}/>}
-  {!denied&&(showSearch||showFiles)&&<GroupMessageSearch key={showFiles?"files":"search"} group={group} filesOnly={showFiles} onDenied={()=>{setMessages([]);setDenied(true);setShowSearch(false);setShowFiles(false);setError('Group conversation access is no longer available.');lifecycle.current?.abort();refreshUnread?.();}}/>}
+  {!denied&&(showSearch||showFiles)&&<GroupMessageSearch key={showFiles?"files":"search"} group={group} filesOnly={showFiles} giphyConfig={giphyConfig} onDenied={()=>{setMessages([]);setDenied(true);setShowSearch(false);setShowFiles(false);setError('Group conversation access is no longer available.');lifecycle.current?.abort();refreshUnread?.();}}/>}
   <div ref={viewport} style={{overflowAnchor:'none'}} onScroll={()=>{followLatest.current=nearEnd();if(followLatest.current)void markRead();}} className="max-h-[55dvh] min-h-[260px] overflow-y-auto overscroll-contain rounded-xl border border-slate-100 bg-slate-50/80 p-3 sm:p-4 space-y-3" aria-label="Messages">
    {!denied&&hasOlder&&<button type="button" disabled={loadingOlder} onClick={loadOlder} className="block mx-auto rounded-lg border bg-white px-3 py-2 text-sm text-indigo-700 disabled:opacity-50">{loadingOlder?'Loading…':'Load older messages'}</button>}
    {loading?<p className="text-sm text-slate-500">Loading messages…</p>:!messages.length&&!denied?<p className="text-sm text-slate-500">No group messages yet.</p>:null}
-   {messages.map(m=><article key={m.id} className={'rounded-lg p-2 max-w-[95%] '+(Number(m.sender)===Number(user.id)?'ml-auto bg-indigo-100':'bg-white border border-slate-100')}><div className="flex flex-wrap items-center gap-2"><strong className="text-xs text-slate-700">{m.senderName}</strong><time className="text-[11px] text-slate-500" dateTime={m.created_at}>{new Date(m.created_at).toLocaleString()}</time></div><p className="text-sm whitespace-pre-wrap break-words">{m.text}</p>{m.attachment&&['image/jpeg','image/png','image/gif','image/webp'].includes(m.attachment.type)&&<img loading="lazy" src={'/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id)+'&id='+encodeURIComponent(m.id)+'&preview=1'} alt={m.attachment.name} className="block max-w-full max-h-48 rounded mt-2 object-contain"/>}{m.attachment&&<a href={'/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id)+'&id='+encodeURIComponent(m.id)} download className="inline-flex items-center gap-1 mt-1 text-sm text-indigo-700 underline break-all"><Paperclip size={14}/>{m.attachment.name} ({Math.ceil(m.attachment.size/1024)} KB)</a>}</article>)}<div ref={bottom}/>
+   {messages.map(m=><article key={m.id} className={'rounded-lg p-2 max-w-[95%] '+(Number(m.sender)===Number(user.id)?'ml-auto bg-indigo-100':'bg-white border border-slate-100')}><div className="flex flex-wrap items-center gap-2"><strong className="text-xs text-slate-700">{m.senderName}</strong><time className="text-[11px] text-slate-500" dateTime={m.created_at}>{new Date(m.created_at).toLocaleString()}</time></div><div className="text-sm whitespace-pre-wrap break-words"><GiphyMessage text={m.text} config={giphyConfig}/></div>{m.attachment&&['image/jpeg','image/png','image/gif','image/webp'].includes(m.attachment.type)&&<img loading="lazy" src={'/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id)+'&id='+encodeURIComponent(m.id)+'&preview=1'} alt={m.attachment.name} className="block max-w-full max-h-48 rounded mt-2 object-contain"/>}{m.attachment&&<a href={'/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id)+'&id='+encodeURIComponent(m.id)} download className="inline-flex items-center gap-1 mt-1 text-sm text-indigo-700 underline break-all"><Paperclip size={14}/>{m.attachment.name} ({Math.ceil(m.attachment.size/1024)} KB)</a>}</article>)}<div ref={bottom}/>
   </div>
   {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
   {!denied&&pendingFile&&<div className="flex flex-wrap items-center gap-2 text-sm"><span className="break-all">{pendingFile.file.name}</span>{uploading?<span role="status">Uploading…</span>:<><button type="button" className="text-indigo-700 font-semibold" onClick={()=>uploadFile(pendingFile)}>Retry</button><button type="button" onClick={()=>setPendingFile(null)} className="text-slate-600">Discard</button></>}</div>}
   {!denied&&expression&&<GroupExpressionPicker key={expression} mode={expression} disabled={sending||stickerBusy||(expression==='sticker'&&(uploading||!!pendingFile))} onEmoji={pickEmoji} onSticker={pickSticker} onClose={()=>setExpression(null)}/>}
-  {!denied&&gifOpen&&<ChatGifPicker disabled={uploading||!!pendingFile} onClose={()=>setGifOpen(false)} onChoose={id=>{if(uploadLock.current||pendingFile)return;try{const file=makeChatGifFile(id);setGifOpen(false);void uploadFile({file,nonce:nonce()});}catch(e){setError(e.message);}}}/>}
+  {!denied&&gifOpen&&<ChatGifPicker disabled={uploading||!!pendingFile||sending} config={giphyConfig} onGiphy={sendGiphy} onClose={()=>setGifOpen(false)} onChoose={id=>{if(uploadLock.current||pendingFile)return;try{const file=makeChatGifFile(id);setGifOpen(false);void uploadFile({file,nonce:nonce()});}catch(e){setError(e.message);}}}/>}
   {!denied&&<form className="flex flex-wrap sm:flex-nowrap gap-2 items-end" onSubmit={send}><button type="button" disabled={uploading||!!pendingFile||stickerBusy} aria-label="Open group GIF picker" aria-expanded={gifOpen} onClick={()=>{setExpression(null);setGifOpen(v=>!v);}} className="rounded-lg border p-3 text-indigo-700 text-xs font-bold disabled:opacity-50">GIF</button><button type="button" aria-label="Open group emoji picker" aria-expanded={expression==='emoji'} disabled={sending} onClick={()=>{setGifOpen(false);setExpression(v=>v==='emoji'?null:'emoji');}} className="rounded-lg border p-3 text-indigo-700 text-sm">😊</button><button type="button" aria-label="Open group sticker picker" aria-expanded={expression==='sticker'} disabled={uploading||!!pendingFile||stickerBusy} onClick={()=>{setGifOpen(false);setExpression(v=>v==='sticker'?null:'sticker');}} className="rounded-lg border p-3 text-indigo-700 text-xs font-bold disabled:opacity-50">Sticker</button><input type="file" ref={attachmentInput} className="hidden" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void uploadFile({file,nonce:nonce()});}}/><button type="button" aria-label="Attach file to group" title="Attach file (up to 10 MB)" disabled={uploading||!!pendingFile||stickerBusy} onClick={()=>attachmentInput.current?.click()} className="rounded-lg border p-3 text-indigo-700 disabled:opacity-50"><Paperclip size={18}/></button><textarea ref={draftInput} aria-label="Group message" rows={2} maxLength={4000} value={draft} disabled={sending} onChange={e=>setDraft(e.target.value)} placeholder="Write a message" className="min-w-0 flex-1 rounded-lg border p-2 text-base"/><button type="submit" aria-label="Send group message" disabled={sending||!draft.trim()||new TextEncoder().encode(draft.trim()).length>4000} className="rounded-lg bg-indigo-600 text-white p-3 disabled:opacity-50"><Send size={18}/></button></form>}
  </section>;
 }
+
 
 
 
