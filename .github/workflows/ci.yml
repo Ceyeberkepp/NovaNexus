@@ -58,6 +58,8 @@ jobs:
         run: node --test tests/meeting-origin.test.mjs
       - name: Test meeting camera publication and remote subscription diagnostics
         run: node --test tests/meeting-diagnostics.test.mjs
+      - name: Verify group conversation scrolling and new-message counting
+        run: node --test src/group-conversation-scroll.test.mjs
       - name: Verify GIPHY references and browser-only provider integration
         run: node --test src/giphy-chat.test.mjs
       - name: Verify independent NIME PCM playout laboratory

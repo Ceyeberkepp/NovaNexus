@@ -1,5 +1,5 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {MessageCircle,RefreshCw,Send,Paperclip,Search,Plus,Users,ChevronRight,Settings,Lock} from 'lucide-react';
+import {MessageCircle,RefreshCw,Send,Paperclip,Search,Plus,Users,ChevronRight,Settings,Lock,ArrowDown} from 'lucide-react';
 import {filterGroupDirectory,retainGroupSelection} from './group-directory.mjs';
 import ChatGifPicker from './ChatGifPicker';
 import {GiphyMessage,useGiphyConfig} from './GiphyChat';
@@ -11,6 +11,7 @@ import GroupExpressionPicker from './GroupExpressionPicker';
 import {insertGroupEmoji} from './group-expression.mjs';
 import {makeStickerFile} from './chat-stickers.mjs';
 import {createGroupDraftStore} from './group-drafts.mjs';
+import {countNewGroupMessages,isNearGroupLatest} from './group-conversation-scroll.mjs';
 
 async function groupRequest(path,options={}){
  const res=await fetch(path,{credentials:'same-origin',cache:'no-store',...options});
@@ -158,6 +159,7 @@ function GroupConversation({group,user,refreshUnread,drafts}){
  const [uploading,setUploading]=useState(false),[pendingFile,setPendingFile]=useState(null);
  const attachmentInput=useRef(null),uploadLock=useRef(false);
  const [hasOlder,setHasOlder]=useState(false),[loadingOlder,setLoadingOlder]=useState(false);
+ const [awayFromLatest,setAwayFromLatest]=useState(false),[newMessages,setNewMessages]=useState(0);
  const pollCursor=useRef(0),catchingUp=useRef(false),olderLock=useRef(false),anchor=useRef(null);
  const mergeMessages=(previous,incoming)=>Array.from(new Map([...previous,...incoming].map(m=>[m.id,m])).values()).sort((a,b)=>a.id-b.id);
  const lifecycle=useRef(null),sendLock=useRef(false),bottom=useRef(null),viewport=useRef(null),followLatest=useRef(true),latest=useRef(0),marked=useRef(0),marking=useRef(false);
@@ -187,7 +189,15 @@ function GroupConversation({group,user,refreshUnread,drafts}){
   poll();
   return()=>{controller.abort();clearTimeout(timer);if(lifecycle.current===controller)lifecycle.current=null;};
  },[url]);
- function nearEnd(){const el=viewport.current;return !!el&&el.scrollHeight-el.scrollTop-el.clientHeight<48;}
+ function nearEnd(){const el=viewport.current;return !!el&&isNearGroupLatest(el);}
+ function updateScrollPosition(){
+  const near=nearEnd();followLatest.current=near;setAwayFromLatest(!near);
+  if(near){setNewMessages(0);void markRead();}
+ }
+ function jumpToLatest(){
+  const el=viewport.current;if(!el)return;
+  followLatest.current=true;anchor.current=null;el.scrollTop=el.scrollHeight;setAwayFromLatest(false);setNewMessages(0);void markRead();
+ }
  async function markRead(){
   const controller=lifecycle.current,through=latest.current;
   if(!controller||controller.signal.aborted||denied||catchingUp.current||through>pollCursor.current||document.visibilityState!=='visible'||!nearEnd()||!through||through<=marked.current||marking.current)return;
@@ -198,10 +208,15 @@ function GroupConversation({group,user,refreshUnread,drafts}){
   }catch{}finally{marking.current=false;}
  }
  useLayoutEffect(()=>{
-  latest.current=Number(messages.at(-1)?.id)||0;
+  const previousLatest=latest.current;
+   latest.current=Number(messages.at(-1)?.id)||0;
   const el=viewport.current;
   if(anchor.current&&el){el.scrollTop=anchor.current.top+(el.scrollHeight-anchor.current.height);anchor.current=null;}
   else if(followLatest.current&&el)el.scrollTop=el.scrollHeight;
+   if(el){const near=nearEnd();followLatest.current=near;setAwayFromLatest(!near);
+    if(near)setNewMessages(0);
+    else {const added=countNewGroupMessages(messages,previousLatest);if(added)setNewMessages(n=>n+added);}
+   }
   void markRead();
  },[messages]);
  async function loadOlder(){
@@ -282,11 +297,12 @@ function GroupConversation({group,user,refreshUnread,drafts}){
   <div className="flex justify-between items-center gap-2"><h2 className="font-semibold text-slate-800">Conversation</h2>{!denied&&<div className="flex flex-wrap justify-end gap-2"><button type="button" aria-label="Group apps" aria-expanded={showApps} onClick={()=>{setShowFiles(false);setShowSearch(false);setShowApps(v=>!v);}} className="rounded-lg border p-2 text-indigo-700 text-sm">Apps</button><button type="button" aria-label="Shared group files" aria-expanded={showFiles} onClick={()=>{setShowApps(false);setShowSearch(false);setShowFiles(v=>!v);}} className="rounded-lg border p-2 text-indigo-700 flex items-center gap-1"><Paperclip size={18}/> Files</button><button type="button" aria-label="Search group history" aria-expanded={showSearch} onClick={()=>{setShowApps(false);setShowFiles(false);setShowSearch(v=>!v);}} className="rounded-lg border p-2 text-indigo-700"><Search size={18}/></button></div>}</div>
   {!denied&&showApps&&<GroupWorkspaceApps key={String(group.id)} group={group}/>}
   {!denied&&(showSearch||showFiles)&&<GroupMessageSearch key={showFiles?"files":"search"} group={group} filesOnly={showFiles} giphyConfig={giphyConfig} onDenied={()=>{setMessages([]);setDenied(true);setShowSearch(false);setShowFiles(false);setError('Group conversation access is no longer available.');lifecycle.current?.abort();refreshUnread?.();}}/>}
-  <div ref={viewport} style={{overflowAnchor:'none'}} onScroll={()=>{followLatest.current=nearEnd();if(followLatest.current)void markRead();}} className="max-h-[55dvh] min-h-[260px] overflow-y-auto overscroll-contain rounded-xl border border-slate-100 bg-slate-50/80 p-3 sm:p-4 space-y-3" aria-label="Messages">
+  <div ref={viewport} style={{overflowAnchor:'none'}} onScroll={updateScrollPosition} className="max-h-[55dvh] min-h-[260px] overflow-y-auto overscroll-contain rounded-xl border border-slate-100 bg-slate-50/80 p-3 sm:p-4 space-y-3" aria-label="Messages">
    {!denied&&hasOlder&&<button type="button" disabled={loadingOlder} onClick={loadOlder} className="block mx-auto rounded-lg border bg-white px-3 py-2 text-sm text-indigo-700 disabled:opacity-50">{loadingOlder?'Loading…':'Load older messages'}</button>}
    {loading?<p className="text-sm text-slate-500">Loading messages…</p>:!messages.length&&!denied?<p className="text-sm text-slate-500">No group messages yet.</p>:null}
    {messages.map(m=><article key={m.id} className={'rounded-lg p-2 max-w-[95%] '+(Number(m.sender)===Number(user.id)?'ml-auto bg-indigo-100':'bg-white border border-slate-100')}><div className="flex flex-wrap items-center gap-2"><strong className="text-xs text-slate-700">{m.senderName}</strong><time className="text-[11px] text-slate-500" dateTime={m.created_at}>{new Date(m.created_at).toLocaleString()}</time></div><div className="text-sm whitespace-pre-wrap break-words"><GiphyMessage text={m.text} config={giphyConfig}/></div>{m.attachment&&['image/jpeg','image/png','image/gif','image/webp'].includes(m.attachment.type)&&<img loading="lazy" src={'/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id)+'&id='+encodeURIComponent(m.id)+'&preview=1'} alt={m.attachment.name} className="block max-w-full max-h-48 rounded mt-2 object-contain"/>}{m.attachment&&<a href={'/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id)+'&id='+encodeURIComponent(m.id)} download className="inline-flex items-center gap-1 mt-1 text-sm text-indigo-700 underline break-all"><Paperclip size={14}/>{m.attachment.name} ({Math.ceil(m.attachment.size/1024)} KB)</a>}</article>)}<div ref={bottom}/>
   </div>
+  {!denied&&awayFromLatest&&<div className="flex justify-center"><button type="button" onClick={jumpToLatest} className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 shadow-sm focus-visible:outline-2 focus-visible:outline-indigo-600"><ArrowDown size={16}/><span aria-live="polite">{newMessages?newMessages+' new '+(newMessages===1?'message':'messages')+' — Jump to latest':'Jump to latest'}</span></button></div>}
   {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
   {!denied&&pendingFile&&<div className="flex flex-wrap items-center gap-2 text-sm"><span className="break-all">{pendingFile.file.name}</span>{uploading?<span role="status">Uploading…</span>:<><button type="button" className="text-indigo-700 font-semibold" onClick={()=>uploadFile(pendingFile)}>Retry</button><button type="button" onClick={()=>setPendingFile(null)} className="text-slate-600">Discard</button></>}</div>}
   {!denied&&expression&&<GroupExpressionPicker key={expression} mode={expression} disabled={sending||stickerBusy||(expression==='sticker'&&(uploading||!!pendingFile))} onEmoji={pickEmoji} onSticker={pickSticker} onClose={()=>setExpression(null)}/>}
