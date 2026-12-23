@@ -1,3 +1,4 @@
+import SpeechConnectionHealth from './SpeechConnectionHealth';
 import {collectUplinkCounters,measureUplink,classifyUplink} from './nime-uplink.mjs';
 import {codecCounters,codecWorkload,codecPressure} from './nime-codec.mjs';
 import {adviseCodec} from './nime-codec-advisor.mjs';
@@ -183,6 +184,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
      <div className="space-y-4 overflow-y-auto p-4 text-xs">
        <div className="rounded-lg border border-zinc-700 p-3"><strong>NIME video capability probe (720p / 30 FPS)</strong><p className="text-zinc-400">Browser-reported capability hints only. Actual negotiated codec and hardware usage appear in live stream diagnostics below.</p>{codecCapabilities===null?<p>Capability information unavailable or measuring.</p>:codecCapabilities.length===0?<p>No recognized RTP video codecs reported.</p>:codecCapabilities.map(c=><p key={c.codec}>{c.codec.toUpperCase()} · {c.supported===null?'support unknown':c.supported?'supported':'configuration not supported'} · {c.smooth===null?'smoothness unknown':c.smooth?'smooth predicted':'smoothness not predicted'} · {c.powerEfficient===null?'efficiency unknown':c.powerEfficient?'power-efficient predicted':'not power-efficient predicted'}</p>)}</div>
        <p>Connection: <strong>{snapshot.connectionState}</strong>. {snapshot.remoteCount} remote participant(s).</p>
+       <SpeechConnectionHealth room={room}/>
        <p>Requested at join: <strong>{requestedRoute==='relay-only'?'TURN only':requestedRoute==='relay'?'Prefer TURN':'Automatic'}</strong> · Active ICE policy: <strong>{transportPolicy||'all'}</strong> · Recovery attempt: {routeAttempt}</p>
        {requestedRoute==='relay'&&transportPolicy==='all'&&<p role="status" className="text-amber-300">TURN preference fell back to normal ICE selection. Relay performance has not been verified.</p>}
        {transportPolicy==='relay'&&latestRoute&&latestRoute.route!=='relay'&&<p role="alert" className="text-amber-300">Relay policy requested but outgoing camera statistics show a non-relay candidate. Do not count this as a successful TURN trial.</p>}
