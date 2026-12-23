@@ -52,7 +52,7 @@ func (s *Server) resumableUploadAPI(w http.ResponseWriter,r *http.Request){
    var expiry time.Time
    err=tx.QueryRow(ctx,"INSERT INTO attachment_uploads(id,owner_id,recipient_id,filename,total_bytes,expires_at) VALUES(gen_random_uuid(),$1,$2,$3,$4,NOW()+INTERVAL '24 hours') RETURNING id::text,expires_at",u.ID,req.Peer,safeAttachmentName(req.Name),req.Size).Scan(&id,&expiry)
    if err!=nil||tx.Commit(ctx)!=nil{fail(w,503,"Unable to reserve upload");return}
-   respond(w,201,map[string]any{"id":id,"size":req.Size,"chunkBytes":resumableChunkBytes,"chunkCount":count,"expiresAt":expiry})
+   respond(w,201,map[string]any{"id":id,"peer":req.Peer,"size":req.Size,"chunkBytes":resumableChunkBytes,"chunkCount":count,"expiresAt":expiry})
   case "complete":
    s.finalizeResumableUpload(w,r,u.ID,req.ID)
   case "cancel":
@@ -71,16 +71,16 @@ func (s *Server) resumableUploadAPI(w http.ResponseWriter,r *http.Request){
 func (s *Server) resumableUploadStatus(ctx context.Context,w http.ResponseWriter,id string,owner int64){
  tx,err:=s.db.BeginTx(ctx,pgx.TxOptions{IsoLevel:pgx.RepeatableRead,AccessMode:pgx.ReadOnly})
  if err!=nil{fail(w,503,"Upload unavailable");return};defer tx.Rollback(ctx)
- var size int64;var expiry time.Time;var completed *int64
- err=tx.QueryRow(ctx,"SELECT total_bytes,expires_at,completed_message_id FROM attachment_uploads WHERE id::text=$1 AND owner_id=$2 AND (completed_message_id IS NOT NULL OR expires_at>NOW())",id,owner).Scan(&size,&expiry,&completed)
+ var size,peer int64;var expiry time.Time;var completed *int64
+ err=tx.QueryRow(ctx,"SELECT total_bytes,recipient_id,expires_at,completed_message_id FROM attachment_uploads WHERE id::text=$1 AND owner_id=$2 AND (completed_message_id IS NOT NULL OR expires_at>NOW())",id,owner).Scan(&size,&peer,&expiry,&completed)
  if err!=nil{fail(w,404,"Upload not found");return}
  count,_:=resumableChunkCount(size)
- if completed!=nil{respond(w,200,map[string]any{"id":id,"size":size,"chunkBytes":resumableChunkBytes,"chunkCount":count,"completed":true});return}
+ // Completed sessions still return verified chunk hashes so clients can distinguish a different local file from a lost completion response.
  rows,err:=tx.Query(ctx,"SELECT chunk_index,encode(sha256,'hex') FROM attachment_upload_chunks WHERE upload_id::text=$1 ORDER BY chunk_index",id)
  if err!=nil{fail(w,503,"Upload unavailable");return};defer rows.Close()
  chunks:=make([]int,0)
  hashes:=make(map[int]string)
  for rows.Next(){var index int;var hash string;if rows.Scan(&index,&hash)!=nil{fail(w,503,"Upload unavailable");return};chunks=append(chunks,index);hashes[index]=hash}
  if rows.Err()!=nil{fail(w,503,"Upload unavailable");return}
- respond(w,200,map[string]any{"id":id,"size":size,"chunkBytes":resumableChunkBytes,"chunkCount":count,"received":chunks,"hashes":hashes,"expiresAt":expiry})
+ respond(w,200,map[string]any{"id":id,"peer":peer,"size":size,"chunkBytes":resumableChunkBytes,"chunkCount":count,"received":chunks,"hashes":hashes,"completed":completed!=nil,"expiresAt":expiry})
 }

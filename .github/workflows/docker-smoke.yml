@@ -85,18 +85,18 @@ jobs:
       - name: Verify frontend startup and missing asset behavior
         run: |
           set -euo pipefail
-          docker compose exec -T app wget -qO- http://127.0.0.1:3000/ | grep -q 'nova-startup'
-          docker compose exec -T app wget -qO- http://127.0.0.1:3000/boot-health.js | grep -q 'could not load'
+          docker compose exec -T app wget -qO- http://127.0.0.1:3000/ | grep 'nova-startup' >/dev/null
+          docker compose exec -T app wget -qO- http://127.0.0.1:3000/boot-health.js | grep 'could not load' >/dev/null
           docker compose exec -T app test -s /app/dist/nexus-workspace-logo.svg
           docker compose exec -T app test -s /app/dist/nexus-workspace-icon.svg
-          docker compose exec -T app wget -qO- http://127.0.0.1:3000/nexus-workspace-logo.svg | grep -q '<svg'
-          docker compose exec -T app wget -qO- http://127.0.0.1:3000/nexus-workspace-icon.svg | grep -q '<svg'
+          docker compose exec -T app wget -qO- http://127.0.0.1:3000/nexus-workspace-logo.svg | grep '<svg' >/dev/null
+          docker compose exec -T app wget -qO- http://127.0.0.1:3000/nexus-workspace-icon.svg | grep '<svg' >/dev/null
           svg_headers=$(docker compose exec -T app wget -S -O /dev/null http://127.0.0.1:3000/nexus-workspace-logo.svg 2>&1)
           grep -qi 'Content-Type: image/svg+xml' <<< "$svg_headers"
           missing_logo=$(docker compose exec -T app wget -S -O /dev/null http://127.0.0.1:3000/missing-brand.svg 2>&1 || true)
           grep -q '404' <<< "$missing_logo"
           response=$(docker compose exec -T app wget -S -O /dev/null http://127.0.0.1:3000/assets/missing-file.js 2>&1 || true)
-          printf '%s' "$response" | grep -q '404'
+          printf '%s' "$response" | grep '404' >/dev/null
       - name: Verify IP-only HTTPS with local CA
         run: |
           set -euo pipefail
@@ -110,8 +110,8 @@ jobs:
           docker compose exec -T https caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
           for n in $(seq 1 30); do
             if docker compose exec -T https cat /data/caddy/pki/authorities/local/root.crt > /tmp/novanexus-local-ca.crt 2>/dev/null && test -s /tmp/novanexus-local-ca.crt; then
-              if curl -fsS --noproxy "*" --resolve "127.0.0.1:443:127.0.0.1" --cacert /tmp/novanexus-local-ca.crt https://127.0.0.1/api/health | grep -q '"status":"ok"'; then
-                curl -fsS --noproxy "*" --resolve "127.0.0.1:443:127.0.0.1" --cacert /tmp/novanexus-local-ca.crt -H "Host: tunnel.example.test" https://127.0.0.1/api/health | grep -q '"status":"ok"'
+              if curl -fsS --noproxy "*" --resolve "127.0.0.1:443:127.0.0.1" --cacert /tmp/novanexus-local-ca.crt https://127.0.0.1/api/health | grep '"status":"ok"' >/dev/null; then
+                curl -fsS --noproxy "*" --resolve "127.0.0.1:443:127.0.0.1" --cacert /tmp/novanexus-local-ca.crt -H "Host: tunnel.example.test" https://127.0.0.1/api/health | grep '"status":"ok"' >/dev/null
                 exit 0
               fi
             fi
@@ -131,8 +131,8 @@ jobs:
           docker compose exec -T https caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
           docker compose restart https
           for n in $(seq 1 20); do
-            if curl -fsS --noproxy "*" --resolve "nexus-public.example.test:443:127.0.0.1" --cacert /tmp/novanexus-local-ca.crt https://nexus-public.example.test/api/health | grep -q '"status":"ok"'; then
-              curl -fsS --noproxy "*" --resolve "127.0.0.1:443:127.0.0.1" --cacert /tmp/novanexus-local-ca.crt https://127.0.0.1/api/health | grep -q '"status":"ok"'
+            if curl -fsS --noproxy "*" --resolve "nexus-public.example.test:443:127.0.0.1" --cacert /tmp/novanexus-local-ca.crt https://nexus-public.example.test/api/health | grep '"status":"ok"' >/dev/null; then
+              curl -fsS --noproxy "*" --resolve "127.0.0.1:443:127.0.0.1" --cacert /tmp/novanexus-local-ca.crt https://127.0.0.1/api/health | grep '"status":"ok"' >/dev/null
               exit 0
             fi
             sleep 2
@@ -149,7 +149,7 @@ jobs:
           EOF
           docker compose up -d --force-recreate livekit
           sleep 4
-          docker compose ps --status running livekit | grep -q livekit
+          docker compose ps --status running livekit | grep livekit >/dev/null
           docker compose logs --tail=30 livekit
       - name: Verify optional host-network signaling without recreating HTTPS
         run: |
@@ -158,8 +158,8 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.media-host.yml \
             up -d --no-deps --force-recreate livekit media-signaling-bridge
           test "$(docker inspect -f '{{.Id}}' novanexus-https-1)" = "$https_before"
-          docker compose -f docker-compose.yml -f docker-compose.media-host.yml ps --status running media-signaling-bridge | grep -q media-signaling-bridge
-          docker compose -f docker-compose.yml -f docker-compose.media-host.yml ps --status running livekit | grep -q livekit
+          docker compose -f docker-compose.yml -f docker-compose.media-host.yml ps --status running media-signaling-bridge | grep media-signaling-bridge >/dev/null
+          docker compose -f docker-compose.yml -f docker-compose.media-host.yml ps --status running livekit | grep livekit >/dev/null
           # The bridged alias must respond on LiveKit's 7880 signaling socket.
           connected=0
           for attempt in $(seq 1 20); do
@@ -174,7 +174,7 @@ jobs:
             docker compose -f docker-compose.yml -f docker-compose.media-host.yml logs --tail=50 livekit media-signaling-bridge
             exit 1
           fi
-          curl -fkSs --noproxy '*' https://127.0.0.1/api/health | grep -q '"status":"ok"'
+          curl -fkSs --noproxy '*' https://127.0.0.1/api/health | grep '"status":"ok"' >/dev/null
       - name: Diagnose single Cloudflare HTTPS origin on port 443
         run: |
           set -euo pipefail
