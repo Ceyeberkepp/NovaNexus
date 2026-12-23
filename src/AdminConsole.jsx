@@ -5,6 +5,7 @@ import {fetchUsers,provisionUser} from './auth-client';
 import AccountSecurity from './AccountSecurity';
 import SAMLSettings from './SAMLSettings';
 import {completeAdminMutation} from './admin-mutation.mjs';
+import {auditCSV,filterAuditLogs} from './admin-audit-csv.mjs';
 
 async function adminRequest(path,options={}){
  const res=await fetch('/api/admin/'+path,{credentials:'same-origin',...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});
@@ -94,9 +95,9 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
  }
  async function clearBranding(key){await execute(()=>adminRequest('branding',{method:'PUT',body:JSON.stringify({key,data:''})}));}
 
+ const visibleLogs=filterAuditLogs(logs,{query:auditSearch,category:auditFilter});
  function exportLogs(){
-  const rows=[['Time','Event','Actor','Target'],...logs.map(l=>[l.created_at,l.event,l.actor,l.target])];
-  const csv=rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
+  const csv=auditCSV(visibleLogs);
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   const a=document.createElement('a');a.href=url;a.download='novanexus-audit.csv';a.click();URL.revokeObjectURL(url);
  }
@@ -207,7 +208,7 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
 {tab==='logs'&&<section className="overflow-hidden rounded-[2.5rem] border border-slate-100 bg-white shadow-sm">
   <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 px-7 py-7">
     <div><h2 className="flex items-center gap-3 text-xl font-black text-slate-900"><ScrollText className="text-indigo-600" size={23}/> Audit Logs</h2><p className="mt-2 text-xs text-slate-500">Recorded administrative events · last {logs.length} entries</p></div>
-    <button onClick={exportLogs} className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-xs font-bold text-white"><Download size={16}/> Export CSV</button>
+    <button type="button" disabled={!visibleLogs.length} onClick={exportLogs} className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-xs font-bold text-white"><Download size={16}/> Export filtered CSV</button>
   </div>
   <div className="flex flex-wrap gap-3 border-b border-slate-100 bg-slate-50/50 px-7 py-5">
     <label className="relative min-w-[220px] flex-1"><Search className="absolute left-3 top-3 text-slate-400" size={17}/><input className={input+' pl-10'} placeholder="Search event, actor, or target" aria-label="Search audit log" value={auditSearch} onChange={e=>setAuditSearch(e.target.value)}/></label>
@@ -219,13 +220,13 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
   <div className="max-h-[580px] overflow-auto">
     <table className="w-full min-w-[610px] text-left text-xs">
       <thead className="sticky top-0 z-10 bg-white"><tr className="border-b border-slate-100 text-[10px] font-black uppercase tracking-widest text-slate-400"><th className="px-7 py-4">Event</th><th className="px-4 py-4">Actor</th><th className="px-4 py-4">Target</th><th className="px-4 py-4">Date / Time</th></tr></thead>
-      <tbody>{logs.filter(l=>(auditFilter==='all'||String(l.event).startsWith(auditFilter))&&[l.event,l.actor,l.target].some(v=>String(v||'').toLowerCase().includes(auditSearch.toLowerCase()))).map(l=>
+      <tbody>{visibleLogs.map(l=>
         <tr key={l.id} className="border-b border-slate-50 hover:bg-indigo-50/30">
           <td className="px-7 py-4"><div className="flex items-center gap-3"><span className={'h-2 w-2 rounded-full '+(String(l.event).includes('password')||String(l.event).startsWith('mfa.')?'bg-amber-500':String(l.event).includes('login')?'bg-emerald-500':'bg-indigo-500')}/><span className="font-semibold text-slate-800">{String(l.event).replaceAll('.',' · ')}</span></div></td>
           <td className="px-4 py-4 text-slate-700">{l.actor}</td><td className="px-4 py-4 text-slate-500">{l.target}</td><td className="px-4 py-4 text-slate-500">{new Date(l.created_at).toLocaleString()}</td>
         </tr>)}</tbody>
     </table>
-    {!logs.some(l=>(auditFilter==='all'||String(l.event).startsWith(auditFilter))&&[l.event,l.actor,l.target].some(v=>String(v||'').toLowerCase().includes(auditSearch.toLowerCase())))&&<div className="p-14 text-center"><ScrollText className="mx-auto mb-3 text-slate-300" size={34}/><p className="font-bold text-slate-600">No matching audit records</p><p className="mt-2 text-xs text-slate-400">Only real events from the database are displayed.</p></div>}
+    {!visibleLogs.length&&<div className="p-14 text-center"><ScrollText className="mx-auto mb-3 text-slate-300" size={34}/><p className="font-bold text-slate-600">No matching audit records</p><p className="mt-2 text-xs text-slate-400">Only real events from the database are displayed.</p></div>}
   </div>
 </section>}
    </div>
