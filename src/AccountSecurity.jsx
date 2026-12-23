@@ -29,14 +29,15 @@ export default function AccountSecurity({user,embedded=false}){
  const [busy,setBusy]=useState(false);
  const [mailToken,setMailToken]=useState('');
  const [mailNotice,setMailNotice]=useState('');
+ const [mailBusy,setMailBusy]=useState(false);
  async function mailIntegration(action){
-  setMailNotice('');setMailToken('');
+  if(mailBusy||busy)return;setMailBusy(true);setMailNotice('');setMailToken('');
   try{
    const response=await fetch('/api/integrations/mail/settings',{method:action==='create'?'POST':'DELETE',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(action==='create'?{password,code}:{})});
    const data=await response.json();if(!response.ok)throw Error(data.error||'Integration request failed');
-   if(action==='create'){setMailToken(data.token);setMailNotice('Copy this 30-day Nova Mail scheduling token into your webmail connection settings. It is shown once.');setPassword('');setCode('');}
+   if(action==='create'){if(typeof data.token!=='string'||!/^[a-f0-9]{64}$/.test(data.token))throw Error('Server did not confirm token issuance');setMailToken(data.token);setMailNotice('Copy this 30-day Nova Mail scheduling token into your webmail connection settings. It is shown once.');setPassword('');setCode('');}
    else setMailNotice('Nova Mail integration revoked.');
-  }catch(e){setMailNotice(e.message);}
+  }catch(e){setMailNotice(e.message);}finally{setMailBusy(false);}
  }
  useEffect(()=>{mfaRequest().then(data=>setEnabled(data.enabled)).catch(e=>setNotice(e.message))},[user?.id]);
  async function perform(action){
@@ -78,8 +79,8 @@ export default function AccountSecurity({user,embedded=false}){
     <h2 className="text-xl font-black text-slate-900">Nova Mail integration</h2>
     <p className="mt-2 text-sm text-slate-500">Allow Nova Mail to schedule Nexus meetings for this account only. Enter your current password and authenticator code above before generating the scoped token.</p>
     <div className="mt-4 flex flex-wrap gap-3">
-     <button disabled={!password||(enabled&&!code)} className="rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-40" onClick={()=>mailIntegration('create')}>Generate scheduling token</button>
-     <button className="rounded-xl border px-4 py-3 text-sm font-bold" onClick={()=>mailIntegration('revoke')}>Revoke token</button>
+     <button disabled={mailBusy||busy||!password||(enabled&&!code)} className="rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-40" onClick={()=>mailIntegration('create')}>Generate scheduling token</button>
+     <button disabled={mailBusy||busy} className="rounded-xl border px-4 py-3 text-sm font-bold disabled:opacity-40" onClick={()=>mailIntegration('revoke')}>Revoke token</button>
     </div>
     {mailNotice&&<p role="status" className="mt-3 text-sm">{mailNotice}</p>}
     {mailToken&&<div className="mt-3 break-all"><code>{mailToken}</code><button className="ml-3 underline" onClick={()=>navigator.clipboard.writeText(mailToken)}>Copy</button><button className="ml-3 underline" onClick={()=>setMailToken('')}>Hide</button></div>}

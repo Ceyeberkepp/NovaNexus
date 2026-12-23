@@ -4,6 +4,7 @@ import {Users,Shield,Calendar,Image as ImageIcon,ScrollText,Settings,Save,Refres
 import {fetchUsers,provisionUser} from './auth-client';
 import AccountSecurity from './AccountSecurity';
 import SAMLSettings from './SAMLSettings';
+import {completeAdminMutation} from './admin-mutation.mjs';
 
 async function adminRequest(path,options={}){
  const res=await fetch('/api/admin/'+path,{credentials:'same-origin',...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});
@@ -28,18 +29,19 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
  const [auditFilter,setAuditFilter]=useState('all');
  const [groups,setGroups]=useState([]);
  const [groupForm,setGroupForm]=useState({name:'',description:''});
- useEffect(()=>{refresh();},[]);
+ useEffect(()=>{refresh().catch(e=>setNotice(e.message));},[]);
  async function refresh(){
-  try{
-   const [directory,config,audit,groupData,brandResponse]=await Promise.all([adminRequest('directory'),adminRequest('settings'),adminRequest('logs'),adminRequest('groups'),fetch('/api/branding',{credentials:'same-origin'}).then(async r=>{if(!r.ok)throw Error('Unable to load branding');return r.json()})]);
-   setUsers(directory.users);setSettings(previous=>({...previous,...config.settings,...brandResponse.branding}));setLogs(audit.events);setGroups(groupData.groups);
-  }catch(e){setNotice(e.message);}
+  const [directory,config,audit,groupData,brandResponse]=await Promise.all([adminRequest('directory'),adminRequest('settings'),adminRequest('logs'),adminRequest('groups'),fetch('/api/branding',{credentials:'same-origin'}).then(async r=>{if(!r.ok)throw Error('Unable to load branding');return r.json()})]);
+  setUsers(directory.users);setSettings(previous=>({...previous,...config.settings,...brandResponse.branding}));setLogs(audit.events);setGroups(groupData.groups);
  }
  async function execute(fn){
   setLoading(true);setNotice('');
-  try{await fn();await refresh();setNotice('Changes saved successfully.');window.dispatchEvent(new Event('novanexus:branding-changed'));}
-  catch(e){setNotice(e.message);}
-  finally{setLoading(false);}
+  try{
+   const result=await completeAdminMutation(fn,refresh);
+   setNotice(result.message);
+   if(result.saved)window.dispatchEvent(new Event('novanexus:branding-changed'));
+   return result.saved;
+  }finally{setLoading(false);}
  }
  async function resetPassword(e){
   e.preventDefault();
@@ -50,7 +52,7 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
   try{
    await adminRequest('reset-password',{method:'POST',body:JSON.stringify({userID:resetTarget.id,newPassword:resetForm.newPassword,adminPassword:resetForm.adminPassword})});
    setResetTarget(null);setResetForm({newPassword:'',confirmPassword:'',adminPassword:'',requireChange:true});
-   await refresh();setNotice('Password changed; all prior sessions revoked. The member must choose a new password on first sign-in.');
+   try{await refresh();setNotice('Password changed; all prior sessions revoked. The member must choose a new password on first sign-in.');}catch{setNotice('Password changed and prior sessions revoked, but directory refresh failed. Do not repeat the reset.');}
   }catch(error){setNotice(error.message)}finally{setLoading(false)}
  }
  async function createAccount(e){
@@ -58,7 +60,7 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
   await execute(async()=>{await provisionUser(form.name,form.email,form.password,form.username);setForm({name:'',username:'',email:'',password:''});});
  }
  async function updateAccount(user,changes){
-  await execute(()=>adminRequest('users?id='+encodeURIComponent(user.id),{method:'PATCH',body:JSON.stringify(changes)}));
+  return execute(()=>adminRequest('users?id='+encodeURIComponent(user.id),{method:'PATCH',body:JSON.stringify(changes)}));
  }
  async function saveSettings(e){
   e.preventDefault();
@@ -85,9 +87,8 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
    if(encoded.length>170000)encoded=canvas.toDataURL('image/webp',0.64);
    if(encoded.length>170000)throw Error('Image remains too large after conversion. Try a simpler logo.');
    await adminRequest('branding',{method:'PUT',body:JSON.stringify({key,data:encoded})});
-   await refresh();
    window.dispatchEvent(new Event('novanexus:branding-changed'));
-   setNotice('Image converted, uploaded and saved successfully.');
+   try{await refresh();setNotice('Image converted, uploaded and saved successfully.');}catch{setNotice('Image saved, but the displayed branding could not be refreshed.');}
   }catch(error){setNotice(error.message||'Could not process image')}
   finally{setLoading(false);e.target.value=''}
  }
@@ -103,7 +104,7 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
    <div className="mx-auto max-w-7xl">
     <div className="flex flex-wrap justify-between gap-3 items-center mb-10">
      <div><h1 className="text-3xl font-black uppercase tracking-tight text-slate-900"><T>Admin Console</T></h1><p className="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Global Configuration &amp; Security</p></div>
-     <button className="rounded-xl border bg-white px-4 py-2 flex items-center gap-2 text-sm" onClick={refresh}><RefreshCw size={16}/> Refresh</button>
+     <button className="rounded-xl border bg-white px-4 py-2 flex items-center gap-2 text-sm" disabled={loading} onClick={()=>refresh().then(()=>setNotice('')).catch(e=>setNotice(e.message))}><RefreshCw size={16}/> Refresh</button>
     </div>
     <nav className="flex gap-6 overflow-x-auto border-b border-slate-100 mb-9 no-scrollbar" aria-label="Administration sections">{tabs.map(([key,label,Icon])=><button key={key} onClick={()=>setTab(key)} className={'flex shrink-0 items-center gap-2 px-1 pb-4 pt-2 text-[10px] font-black uppercase tracking-widest '+(tab===key?'text-indigo-600 border-b-2 border-indigo-600':'text-slate-500')}><Icon size={14}/>{label}</button>)}</nav>
     {notice&&<div role="status" className="mb-5 rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm">{notice}</div>}
@@ -135,7 +136,7 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
       </div>
     </div>}
     {tab==='groups'&&<div className="grid lg:grid-cols-[280px_1fr] gap-8">
-     <form className="rounded-[2.5rem] bg-white border border-slate-100 p-8 space-y-4 h-fit" onSubmit={async e=>{e.preventDefault();await execute(()=>adminRequest('groups',{method:'POST',body:JSON.stringify(groupForm)}));setGroupForm({name:'',description:''});}}>
+     <form className="rounded-[2.5rem] bg-white border border-slate-100 p-8 space-y-4 h-fit" onSubmit={async e=>{e.preventDefault();if(await execute(()=>adminRequest('groups',{method:'POST',body:JSON.stringify(groupForm)})))setGroupForm({name:'',description:''});}}>
        <h2 className="font-bold">Create Group</h2>
        <label className="block text-sm">Group name<input className={input} value={groupForm.name} minLength={2} maxLength={100} required onChange={e=>setGroupForm({...groupForm,name:e.target.value})}/></label>
        <label className="block text-sm">Description<textarea className={input} maxLength={500} value={groupForm.description} onChange={e=>setGroupForm({...groupForm,description:e.target.value})}/></label>
@@ -213,7 +214,7 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
     <select aria-label="Audit event category" className={input+' max-w-[190px]'} value={auditFilter} onChange={e=>setAuditFilter(e.target.value)}>
       <option value="all">All activity</option><option value="auth.">Authentication</option><option value="user."><T>Users</T></option><option value="group.">Groups</option><option value="settings."><T>Settings</T></option><option value="branding.">Branding</option><option value="mfa.">MFA security</option>
     </select>
-    <button className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-bold" onClick={refresh}><RefreshCw size={15}/> Refresh</button>
+    <button className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-bold" disabled={loading} onClick={()=>refresh().then(()=>setNotice('')).catch(e=>setNotice(e.message))}><RefreshCw size={15}/> Refresh</button>
   </div>
   <div className="max-h-[580px] overflow-auto">
     <table className="w-full min-w-[610px] text-left text-xs">
@@ -237,7 +238,7 @@ function UserRow({user,busy,update,onReset}){
  const [editing,setEditing]=useState(false);
  const protectedOwner=String(user.email||"").toLowerCase()==="admin@local.invalid";
  useEffect(()=>{setName(user.name);setRole(user.role);setUsername(user.username||'')},[user.name,user.role]);
- async function save(){await update(user,{name,role,username});setEditing(false);}
+ async function save(){if(await update(user,{name,role,username}))setEditing(false);}
  const initials=String(user.name||'U').split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase();
  return <tr className="border-b border-slate-50 align-middle hover:bg-indigo-50/20">
   <td className="p-5"><div className="flex items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-xs font-black text-white">{initials}</span><div>{editing?<input aria-label={'Name '+user.email} className={input} minLength={2} maxLength={120} value={name} onChange={e=>setName(e.target.value)}/>:<div className="text-xs font-bold text-slate-800">{user.name}</div>}<div className="mt-1 text-[10px] text-slate-400">{user.email}{user.username?` · @${user.username}`:""}</div>{editing&&<input aria-label={"Username "+user.email} className={input+" mt-2"} minLength={3} maxLength={32} pattern="[a-z0-9_-]{3,32}" value={username} onChange={e=>setUsername(e.target.value.toLowerCase())}/>}</div></div></td>
@@ -257,7 +258,7 @@ function GroupEditor({group,users,busy,execute}){
  const [permissions,setPermissions]=useState({membersView:group.members_view!==false,managerManageMembers:group.manager_manage_members===true,leadManageMembers:group.lead_manage_members===true});
  useEffect(()=>setPermissions({membersView:group.members_view!==false,managerManageMembers:group.manager_manage_members===true,leadManageMembers:group.lead_manage_members===true}),[group.members_view,group.manager_manage_members,group.lead_manage_members]);
  useEffect(()=>{setName(group.name);setDescription(group.description)},[group.name,group.description]);
- async function mutate(body,method='PATCH'){await execute(()=>adminRequest('groups',{method,body:JSON.stringify({...body,groupID:group.id})}));}
+ async function mutate(body,method='PATCH'){return execute(()=>adminRequest('groups',{method,body:JSON.stringify({...body,groupID:group.id})}));}
  if(group.system_role)return <div className="rounded-2xl bg-white border p-6 space-y-3">
    <div className="flex items-center justify-between"><h3 className="font-bold">{group.name}</h3><span className="rounded-full bg-indigo-50 px-3 py-1 text-xs text-indigo-700">System role</span></div>
    <p className="text-sm text-slate-600">{group.description}</p>
@@ -275,11 +276,12 @@ function GroupEditor({group,users,busy,execute}){
    <button disabled={busy} className="text-indigo-700 font-semibold text-sm" onClick={()=>mutate({name,description})}>Save group details</button>
    <section className="border-t pt-4 space-y-3"><h4 className="font-semibold text-sm">Permissions</h4>
      {[['membersView','View group members','Allow assigned members to view the roster.'],['managerManageMembers','Managers can manage members','Allow assigned Managers to add and remove Regular users only.'],['leadManageMembers','Team leads can manage members','Allow assigned Team Leads to add and remove Regular users only.']].map(([key,label,detail])=><label key={key} className="flex items-start gap-3 rounded-lg border border-slate-100 p-3"><input type="checkbox" checked={permissions[key]} onChange={e=>setPermissions(v=>({...v,[key]:e.target.checked}))}/><span><strong className="block text-sm">{label}</strong><small className="text-slate-500">{detail}</small></span></label>)}
+     {!permissions.membersView&&(permissions.managerManageMembers||permissions.leadManageMembers)&&<p className="text-xs text-amber-700">With roster visibility disabled, delegated members can add regular users but cannot select members to remove in My Groups.</p>}
      <button type="button" className={btn} disabled={busy} onClick={()=>mutate({action:'permissions',...permissions})}>Save permissions</button>
    </section>
    <div className="border-t pt-4"><h4 className="font-semibold text-sm mb-3">Members ({group.members.length})</h4>
      <div className="flex flex-wrap gap-2 mb-4">{group.members.map(id=>{const u=users.find(x=>x.id===id);return <div key={id} className="flex items-center rounded-full bg-slate-100 px-3 py-2 text-xs">{u?.name||('User '+id)}<button className="ml-2 text-rose-700 font-bold" aria-label={'Remove '+(u?.name||id)} disabled={busy} onClick={()=>mutate({userID:id,action:'remove_member'})}>×</button></div>})}</div>
-     <div className="flex flex-wrap gap-2"><select className={input+' max-w-xs'} aria-label="Select member" value={userId} onChange={e=>setUserId(e.target.value)}><option value="">Select a user</option>{users.filter(u=>u.active!==false&&!group.members.includes(u.id)).map(u=><option value={u.id} key={u.id}>{u.name} ({u.email})</option>)}</select><button className={btn} disabled={busy||!userId} onClick={async()=>{await mutate({userID:Number(userId),action:'add_member'});setUserId('')}}>Add member</button></div>
+     <div className="flex flex-wrap gap-2"><select className={input+' max-w-xs'} aria-label="Select member" value={userId} onChange={e=>setUserId(e.target.value)}><option value="">Select a user</option>{users.filter(u=>u.active!==false&&!group.members.includes(u.id)).map(u=><option value={u.id} key={u.id}>{u.name} ({u.email})</option>)}</select><button className={btn} disabled={busy||!userId} onClick={async()=>{if(await mutate({userID:Number(userId),action:'add_member'}))setUserId('')}}>Add member</button></div>
    </div>
  </div>;
 }

@@ -4,24 +4,25 @@
 export function createJitterBuffer({minDelay=40,maxDelay=200,initialDelay=60}={}){
  if(![minDelay,maxDelay,initialDelay].every(Number.isFinite)||minDelay<20||maxDelay>400||minDelay>initialDelay||initialDelay>maxDelay||[minDelay,maxDelay,initialDelay].some(x=>x%20))throw Error('Invalid playout delay');
  const packets=new Map();
- let next=null,deadline=null,lastArrival=null,lastSequence=null,jitter=0,target=initialDelay,appliedDelay=initialDelay,lastClock=-Infinity,started=false,stable=0;
+ let next=null,firstSequence=null,exhausted=false,deadline=null,lastArrival=null,lastSequence=null,jitter=0,target=initialDelay,appliedDelay=initialDelay,lastClock=-Infinity,started=false,stable=0;
  const stats={received:0,played:0,missing:0,late:0,duplicate:0,rejected:0,delayAdjustments:0};
  const clock=now=>{
   if(!Number.isFinite(now)||now<lastClock)throw Error('Non-monotonic clock');
   lastClock=now;
  };
- const report=()=>({...stats,jitterMs:jitter,targetDelayMs:target,appliedDelayMs:appliedDelay,queued:packets.size});
+ const report=()=>({...stats,jitterMs:jitter,targetDelayMs:target,appliedDelayMs:appliedDelay,queued:packets.size,exhausted});
  function push(sequence,now){
   clock(now);
-  if(!Number.isSafeInteger(sequence)||sequence<0){stats.rejected++;return false;}
-  if(next===null){next=sequence;deadline=now+appliedDelay;}
-  if(sequence<next&&started){stats.late++;return false;}
-  if(!started&&sequence<next){
-   if(next-sequence>20){stats.rejected++;return false;}
-   next=sequence;
-  }
-  if(sequence-next>64||packets.size>=65){stats.rejected++;return false;}
+  if(!Number.isSafeInteger(sequence)||sequence<0||exhausted){stats.rejected++;return false;}
+  if(next!==null&&sequence<next&&started){stats.late++;return false;}
   if(packets.has(sequence)){stats.duplicate++;return false;}
+  const proposed=next===null?sequence:Math.min(next,sequence);
+  // Startup reordering is limited relative to the first accepted packet, not
+  // the last adjusted cursor. A rejected packet never changes that cursor.
+  if((!started&&firstSequence!==null&&firstSequence-proposed>20)||
+     sequence-proposed>64||(lastSequence!==null&&lastSequence-proposed>64)||packets.size>=65){stats.rejected++;return false;}
+  if(next===null){firstSequence=sequence;deadline=now+appliedDelay;}
+  next=proposed;
   if(lastSequence!==null&&sequence>lastSequence){
    const variation=Math.abs((now-lastArrival)-(sequence-lastSequence)*20);
    jitter+=(variation-jitter)/16;
@@ -48,6 +49,7 @@ export function createJitterBuffer({minDelay=40,maxDelay=200,initialDelay=60}={}
    const available=packets.delete(next);
    events.push({kind:available?'packet':'missing',sequence:next,atMs:deadline});
    if(available)stats.played++;else stats.missing++;
+   if(next===Number.MAX_SAFE_INTEGER){exhausted=true;deadline=null;break;}
    next++;
    deadline+=20;
    // Decrease only at a frame boundary, with at least two buffered frames.
