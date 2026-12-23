@@ -1,8 +1,9 @@
 import {T,LanguageSelect} from './LocaleProvider';
 import React,{useEffect,useState} from 'react';
-import {Users,Shield,Calendar,Image as ImageIcon,ScrollText,Settings,Save,RefreshCw,Sparkles,Clock,UserPlus,Edit2,Search,Download} from 'lucide-react';
+import {Users,Shield,Calendar,Image as ImageIcon,ScrollText,Settings,Save,RefreshCw,Sparkles,Clock,UserPlus,Edit2,Search,Download,HardDrive} from 'lucide-react';
 import {fetchUsers,provisionUser} from './auth-client';
 import AccountSecurity from './AccountSecurity';
+import AdminStorageHealth from './AdminStorageHealth';
 import SAMLSettings from './SAMLSettings';
 import {completeAdminMutation} from './admin-mutation.mjs';
 
@@ -14,7 +15,7 @@ async function adminRequest(path,options={}){
 }
 const input='w-full rounded-xl border border-slate-100 bg-slate-50 p-3 text-sm text-slate-900 focus:ring-2 focus:ring-indigo-500 outline-none';
 const btn='rounded-xl bg-indigo-600 px-5 py-3 text-[11px] font-black uppercase tracking-widest text-white hover:bg-indigo-700 disabled:opacity-50 shadow-lg shadow-indigo-100';
-const tabs=[['users','Users',Users],['groups','Groups',Users],['security','Security',Shield],['meetings','Meetings',Calendar],['branding','Branding',ImageIcon],['logs','Logs',ScrollText],['ai','AI Assistant',Sparkles]];
+const tabs=[['users','Users',Users],['groups','Groups',Users],['security','Security',Shield],['meetings','Meetings',Calendar],['branding','Branding',ImageIcon],['storage','Storage',HardDrive],['logs','Logs',ScrollText],['ai','AI Assistant',Sparkles]];
 export default function AdminConsole({users,setUsers,initialTab='users',user}){
  const [tab,setTab]=useState(initialTab);
  useEffect(()=>{setTab(initialTab)},[initialTab]);
@@ -204,6 +205,7 @@ export default function AdminConsole({users,setUsers,initialTab='users',user}){
     </form>}
     {tab==='ai'&&<form onSubmit={saveSettings} className="max-w-3xl space-y-6 rounded-[2.5rem] border border-slate-100 bg-white p-9 shadow-sm"><div className="flex items-center gap-4"><div className="rounded-2xl bg-indigo-50 p-4 text-indigo-600"><Sparkles size={25}/></div><div><h2 className="text-xl font-black">AI Assistant</h2><p className="text-[11px] uppercase tracking-widest text-slate-400">Private and self-hosted</p></div></div><label className="flex items-center justify-between gap-4 text-sm font-semibold">Enable Nexus AI for members <input type="checkbox" checked={settings.ai_enabled==='true'} onChange={e=>setSettings({...settings,ai_enabled:String(e.target.checked)})} className="h-5 w-5 accent-indigo-600"/></label><p className="text-xs leading-relaxed text-slate-500">Uses a small local model. No external API key required. AI cannot edit accounts or read private messages and its answers may be inaccurate.</p><button className={btn} disabled={loading}>Save AI settings</button></form>}
      
+{tab==='storage'&&<AdminStorageHealth/>}
 {tab==='logs'&&<section className="overflow-hidden rounded-[2.5rem] border border-slate-100 bg-white shadow-sm">
   <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 px-7 py-7">
     <div><h2 className="flex items-center gap-3 text-xl font-black text-slate-900"><ScrollText className="text-indigo-600" size={23}/> Audit Logs</h2><p className="mt-2 text-xs text-slate-500">Recorded administrative events · last {logs.length} entries</p></div>
