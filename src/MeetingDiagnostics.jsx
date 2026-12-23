@@ -1,3 +1,9 @@
+import SpeechConnectionHealth from './SpeechConnectionHealth';
+import {collectUplinkCounters,measureUplink,classifyUplink} from './nime-uplink.mjs';
+import {codecCounters,codecWorkload,codecPressure} from './nime-codec.mjs';
+import {adviseCodec} from './nime-codec-advisor.mjs';
+import {probeNimeCapabilities} from './nime-capabilities.mjs';
+import {compareNimeRoutes} from './nime-route-comparison.mjs';
 import {videoLatencyCounters,videoLatencyInterval} from './video-latency.mjs';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {RoomEvent,Track} from 'livekit-client';
@@ -12,7 +18,14 @@ const WATCHED=[
  RoomEvent.TrackMuted,RoomEvent.TrackUnmuted,
  RoomEvent.ConnectionStateChanged,RoomEvent.Reconnecting,RoomEvent.Reconnected
 ];
-export default function MeetingDiagnostics({room,expanded=false,onClose,preferredQuality,preferredFps,videoPriority,requestedRoute,transportPolicy,routeAttempt=0}){
+export default function MeetingDiagnostics({room,expanded=false,onClose,preferredQuality,preferredFps,videoPriority,requestedRoute,transportPolicy,routeAttempt=0,nimeComparisonSession}){
+ const [codecCapabilities,setCodecCapabilities]=useState(null);
+ useEffect(()=>{
+  if(!expanded)return;
+  let active=true;
+  probeNimeCapabilities({sender:globalThis.RTCRtpSender,mediaCapabilities:globalThis.navigator?.mediaCapabilities}).then(result=>{if(active)setCodecCapabilities(result)}).catch(()=>{});
+  return()=>{active=false;};
+ },[expanded]);
  const [snapshot,setSnapshot]=useState(()=>summarizeRoom(room));
  const [errors,setErrors]=useState([]);
  const [videoStats,setVideoStats]=useState({});
@@ -23,12 +36,18 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
  const qualityRef=useRef({});
  const previousTracks=useRef({});
  const latencyRef=useRef({});
+ const codecRef=useRef({});
+ const uplinkRef=useRef(null);
  const routeHistory=useRef([]);
+ const fallbackComparison=useRef({rows:[],sequence:0});
+ const comparisonSession=nimeComparisonSession||fallbackComparison.current;
+ const routeCompareTrack=useRef({track:null,pair:null,sequence:0});
+ const [routeComparison,setRouteComparison]=useState(()=>compareNimeRoutes(comparisonSession.rows));
  const [routeSamples,setRouteSamples]=useState([]);
  useEffect(()=>{
   let live=true;
   let sampling=false;
-  qualityRef.current={};
+  qualityRef.current={};uplinkRef.current=null;
   const sample=async()=>{
    if(sampling||document.visibilityState!=='visible')return;
    sampling=true;
@@ -44,7 +63,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
      if(Object.prototype.hasOwnProperty.call(previousTracks.current,key)&&remoteVideoTrackChanged(previousTracks.current[key],track)){
        delete lastFrames.current[key];
        delete healthRef.current[key];
-       delete qualityRef.current[key];delete latencyRef.current[key];
+       delete qualityRef.current[key];delete latencyRef.current[key];delete codecRef.current[key];
      }
    }
    previousTracks.current=currentTracks;
@@ -56,6 +75,16 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
      try{
        const report=await track.getRTCStatsReport();
        const stats=summarizeVideoRtpStats(report,!!p.isLocal);
+       const codecCurrent=codecCounters(report,!!p.isLocal);
+       const codecMetrics=codecWorkload(codecRef.current[key],codecCurrent);
+       if(live)codecRef.current[key]=codecCurrent;
+       let measuredUplink=null;
+       if(p.isLocal){
+        const current=collectUplinkCounters(report);
+        const prior=uplinkRef.current;
+        measuredUplink=measureUplink(prior?.track===track?prior.counters:null,current);
+        if(live)uplinkRef.current={track,counters:current};
+       }
        const counters=p.isLocal?null:videoLatencyCounters(report);
        const playoutDelay=videoLatencyInterval(latencyRef.current[key],counters);
        if(live)latencyRef.current[key]=counters;
@@ -82,7 +111,8 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
        const quality=Object.values(samples).map(({interval,quality})=>({interval,quality}));
        const capture=track.mediaStreamTrack?.getSettings?.()||{};
        const dimensions=Number.isFinite(capture.width)&&Number.isFinite(capture.height)?{width:capture.width,height:capture.height,fps:Number.isFinite(capture.frameRate)?capture.frameRate:null}:null;
-       return [key,stats?{...stats,playoutDelay,quality,hardware,source,capture:p.isLocal?dimensions:null,received:p.isLocal?null:dimensions,availableOutgoingBitrate:Number.isFinite(pair?.availableOutgoingBitrate)?pair.availableOutgoingBitrate:null,publishedDimensions:publication?.dimensions?{width:publication.dimensions.width,height:publication.dimensions.height}:null,layers:videoQualityLayers(report,!!p.isLocal),ice:summarizeICETransport(report,p.isLocal?'outbound-rtp':'inbound-rtp'),deltaFrames:previous===undefined?null:Math.max(0,stats.frames-previous)}:null];
+       if(p.isLocal&&live){const previous=routeCompareTrack.current;const pairId=pair?.id??null;if(previous.track!==track||previous.pair!==pairId){routeCompareTrack.current={track,pair:pairId,sequence:++comparisonSession.sequence};}}
+       return [key,stats?{...stats,codecMetrics,measuredUplink,playoutDelay,quality,hardware,source,capture:p.isLocal?dimensions:null,received:p.isLocal?null:dimensions,availableOutgoingBitrate:Number.isFinite(pair?.availableOutgoingBitrate)?pair.availableOutgoingBitrate:null,publishedDimensions:publication?.dimensions?{width:publication.dimensions.width,height:publication.dimensions.height}:null,layers:videoQualityLayers(report,!!p.isLocal),ice:summarizeICETransport(report,p.isLocal?'outbound-rtp':'inbound-rtp'),deltaFrames:previous===undefined?null:Math.max(0,stats.frames-previous)}:null];
      }catch{return [key,null];}
    }));
    if(!live)return;
@@ -94,6 +124,15 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
     const rates=v.quality.map(q=>q.interval?.bitrate).filter(Number.isFinite);
     const sample={at:new Date().toISOString(),route:v.ice.relayed?'relay':v.ice.candidateType,protocol:v.ice.protocol,relayProtocol:v.ice.relayProtocol??null,estimatedBps:v.availableOutgoingBitrate,videoBps:rates.length?rates.reduce((a,b)=>a+b,0):null,limitations:v.hardware.map(h=>h.limitation),rttMs:v.quality.map(q=>Number.isFinite(q.interval?.rtt)?Math.round(q.interval.rtt*1000):null)};
     routeHistory.current=[...routeHistory.current.slice(-149),sample];setRouteSamples(routeHistory.current);
+    const measured=v.measuredUplink;
+    const capture=v.capture;
+    const codecs=[...new Set(v.hardware.map(h=>h.codec).filter(Boolean))];
+    const profile=capture?.width&&capture?.height&&capture?.fps&&codecs.length===1?JSON.stringify([capture.width,capture.height,Math.round(capture.fps),codecs[0],v.layers.length]):null;
+    const rtts=sample.rttMs.filter(Number.isFinite);
+    const kind=v.ice.relayed?'relay':['srflx','prflx'].includes(v.ice.candidateType)?'direct':null;
+    const row={atMs:Date.now(),kind,protocol:v.ice.protocol,relayProtocol:v.ice.relayProtocol,profile,pathKey:routeCompareTrack.current.pair?String(routeCompareTrack.current.sequence):null,measuredBps:measured?.bitrate,frames:measured?.frames,rttMs:rtts.length?Math.max(...rtts):null};
+    comparisonSession.rows=[...comparisonSession.rows.slice(-149),row];
+    setRouteComparison(compareNimeRoutes(comparisonSession.rows));
    }
    const health={};
    for(const p of participants){
@@ -110,6 +149,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
    const selected=results.find(([,value])=>value?.ice);
    setIcePath(selected?.[1]?.ice||null);
    for(const key of Object.keys(qualityRef.current))if(!currentTracks[key])delete qualityRef.current[key];
+   for(const key of Object.keys(codecRef.current))if(!currentTracks[key])delete codecRef.current[key];
    }finally{sampling=false;}
   };
   sample();
@@ -142,7 +182,9 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
    {expanded&&<div className="nexus-media-diagnostics" role="dialog" aria-label="Meeting media diagnostics">
      <div className="nexus-drawer-head"><h2>Call health</h2><button type="button" onClick={onClose} aria-label="Close media diagnostics">✕</button></div>
      <div className="space-y-4 overflow-y-auto p-4 text-xs">
+       <div className="rounded-lg border border-zinc-700 p-3"><strong>NIME video capability probe (720p / 30 FPS)</strong><p className="text-zinc-400">Browser-reported capability hints only. Actual negotiated codec and hardware usage appear in live stream diagnostics below.</p>{codecCapabilities===null?<p>Capability information unavailable or measuring.</p>:codecCapabilities.length===0?<p>No recognized RTP video codecs reported.</p>:codecCapabilities.map(c=><p key={c.codec}>{c.codec.toUpperCase()} · {c.supported===null?'support unknown':c.supported?'supported':'configuration not supported'} · {c.smooth===null?'smoothness unknown':c.smooth?'smooth predicted':'smoothness not predicted'} · {c.powerEfficient===null?'efficiency unknown':c.powerEfficient?'power-efficient predicted':'not power-efficient predicted'}</p>)}</div>
        <p>Connection: <strong>{snapshot.connectionState}</strong>. {snapshot.remoteCount} remote participant(s).</p>
+       <SpeechConnectionHealth room={room}/>
        <p>Requested at join: <strong>{requestedRoute==='relay-only'?'TURN only':requestedRoute==='relay'?'Prefer TURN':'Automatic'}</strong> · Active ICE policy: <strong>{transportPolicy||'all'}</strong> · Recovery attempt: {routeAttempt}</p>
        {requestedRoute==='relay'&&transportPolicy==='all'&&<p role="status" className="text-amber-300">TURN preference fell back to normal ICE selection. Relay performance has not been verified.</p>}
        {transportPolicy==='relay'&&latestRoute&&latestRoute.route!=='relay'&&<p role="alert" className="text-amber-300">Relay policy requested but outgoing camera statistics show a non-relay candidate. Do not count this as a successful TURN trial.</p>}
@@ -150,6 +192,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
        {icePath?.state==='connected'&&!icePath.relayed&&<p className="text-amber-300">Direct media is working for this peer path. Restrictive corporate/mobile networks may still need a reachable TURN/TLS relay on TCP 443.</p>}
        {icePath?.state==='no-selected-pair'&&<p className="text-amber-300">No selected ICE candidate pair in available media stats. Check external media port forwarding or TURN relay access.</p>}
        {constrainedRoute&&<p className="text-amber-300">Sustained outgoing bandwidth restriction on direct media. A controlled TURN relay comparison is recommended: save Media network route → Prefer TURN relay in Video settings, then rejoin. Check actual outgoing route before comparing. No automatic disconnect.</p>}
+       <div className="rounded-lg border border-zinc-700 p-3"><strong>NIME direct / relay comparison</strong>{routeComparison.status==='observed-comparison'?<><p>Direct: {Math.round(routeComparison.direct.medianBps/1000)} kbps · Relay: {Math.round(routeComparison.relay.medianBps/1000)} kbps (median measured outgoing video).</p><p>Direct RTT: {routeComparison.direct.medianRttMs??'Unavailable'} · Relay RTT: {routeComparison.relay.medianRttMs??'Unavailable'} ms.</p><p className="text-zinc-400">Observational comparison at matching capture and codec settings; scene motion and network conditions can differ. No automatic route change.</p></>:<p className="text-zinc-400">Waiting for comparable direct and relay samples: at least 28 seconds each, same capture profile, active video. No automatic reconnect.</p>}</div>
        <p>Outgoing route history: {routeSamples.length} samples (up to 10 minutes, no IP addresses or credentials).</p>
        {snapshot.participants.map((p,i)=><div key={p.participantKey||i} className="rounded-xl border border-zinc-700 p-3">
          <div className="mb-1 font-semibold">{p.name} {p.isLocal?'(you)':''}</div>
@@ -170,10 +213,14 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
              {!p.isLocal&&video.publishedDimensions?.width>0&&<p>Sender published: {video.publishedDimensions.width} × {video.publishedDimensions.height}</p>}
              {!p.isLocal&&video.received&&<p>Actual received track: <strong>{video.received.width} × {video.received.height}</strong></p>}
              {p.isLocal&&video.availableOutgoingBitrate!==null&&<p>Estimated available outgoing bandwidth: {(video.availableOutgoingBitrate/1000000).toFixed(2)} Mbps (camera transport; includes other tracks on the same connection).</p>}
+             {p.isLocal&&<p>NIME measured video uplink: <strong>{video.measuredUplink?Math.round(video.measuredUplink.bitrate/1000)+' kbps':'Measuring…'}</strong> · {classifyUplink(video.measuredUplink,video.availableOutgoingBitrate).replaceAll('-',' ')}</p>}
              <p>{p.isLocal?'Outgoing':'Incoming'} packets: {video.packets}; video frames {p.isLocal?'encoded':'decoded'}: {video.frames}</p>
              {!p.isLocal&&Number.isFinite(video.playoutDelay)&&<p>Video jitter-buffer delay: {Math.round(video.playoutDelay)} ms</p>}
              {video.layers?.map((layer,i)=><p key={i}>RTP layer {i+1}: {layer.width&&layer.height?`${layer.width} × ${layer.height}`:'Resolution unavailable'} · {layer.fps===null?'FPS unavailable':`${Math.round(layer.fps)} FPS`}{layer.limitation?` · limitation: ${layer.limitation}`:''}{layer.packetsLost!==null?` · lost packets: ${layer.packetsLost}`:''}</p>)}
              {video.quality?.map(({interval,quality},i)=><p key={i}>Quality stream {i+1}: {interval?.bitrate!=null?Math.round(interval.bitrate/1000)+' kbps':'Bitrate unavailable'} · {interval?.loss!=null?(interval.loss*100).toFixed(1)+'% loss':'Loss unavailable'} · {interval?.rtt!=null?Math.round(interval.rtt*1000)+' ms RTT':'RTT unavailable'} · {quality.reason} ({quality.tier})</p>)}
+             {p.isLocal&&(()=>{const active=[...new Set((video.hardware||[]).map(h=>h.codec).filter(Boolean))];const advice=adviseCodec(codecCapabilities,active.length===1?active[0]:null);return <p>NIME codec advisory: {advice.candidate?'Consider '+advice.candidate.toUpperCase()+' in an isolated compatibility test at 720p/30 FPS. Remote and server support must be verified first.':advice.status==='retain-current'?'Retain the current codec.':'Insufficient evidence for a codec change.'} No automatic switching.</p>})()}
+             <p>NIME {p.isLocal?'encoder':'decoder'} workload: {codecPressure(video.codecMetrics)}.</p>
+             {video.codecMetrics?.map((m,i)=><p key={i}>Codec stream {i+1}: {m.fps.toFixed(1)} processed FPS · {m.msPerFrame.toFixed(2)} ms/frame (reported codec processing time).</p>)}
              {video.hardware?.map((h,i)=><p key={i}>Media engine {i+1}: {h.codec||'Codec unavailable'} · {h.implementation||'Implementation not reported'} · {h.powerEfficient===null?'Power efficiency unknown':h.powerEfficient?'Power-efficient path reported':'Non-power-efficient path reported'}{h.limitation?` · ${h.limitation} limitation`:''}</p>)}
              <p>{video.deltaFrames===null?'Measuring new frames…':video.deltaFrames>0?video.deltaFrames+' new frames in the last sample':'No additional frames in the last sample'}</p>
            </div>;

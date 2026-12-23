@@ -252,3 +252,8 @@ See the merged [security and deployment work in PR #2](https://github.com/Ceyebe
 ---
 
 **Status:** Active development. **No production release is certified.**
+
+
+### Optional GIPHY GIF search (direct and group chats)
+
+Create browser API keys in the [GIPHY Developer Dashboard](https://developers.giphy.com/dashboard/), one per chat section. Configure `NEXUS_GIPHY_CHAT_KEY` and `NEXUS_GIPHY_GROUP_KEY` in the deployment environment, then recreate only the app service. These keys are intentionally provided to authenticated browsers; do not use privileged credentials. With no keys, the existing built-in picker remains available. The browser calls GIPHY directly with PG content filtering; chat history stores only a versioned GIPHY ID, not media bytes or provider URLs. Review GIPHY attribution marks and production approval before public rollout. GIPHY sees search queries and media requests, but Nexus does not send chat text or identity to the provider. Built-in GIFs remain separate.

@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {calculateDatagramBudget,fitsDatagram} from './nime-secure-packet-budget.mjs';
+test('AEAD envelope reduces wire payload budget',()=>{const b=calculateDatagramBudget();assert.equal(b.plaintextLimit,1180);assert.equal(b.payloadLimit,1152);assert.ok(fitsDatagram(1180,b));assert.equal(fitsDatagram(1200,b),false);});
+test('negotiated path cap and invalid overhead',()=>{assert.equal(calculateDatagramBudget({pathLimit:1000,outerOverhead:12}).payloadLimit,940);assert.throws(()=>calculateDatagramBudget({securityOverhead:1200}));});
