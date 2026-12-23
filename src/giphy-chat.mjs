@@ -3,7 +3,9 @@ const pattern=/^[a-zA-Z0-9]{1,64}$/;
 const prefix='nexus:giphy:v1:';
 export function gifReference(id){if(typeof id!=='string'||!pattern.test(id))throw Error('Invalid GIPHY ID');return prefix+id;}
 export function parseGifReference(text){if(typeof text!=='string'||!text.startsWith(prefix))return null;const id=text.slice(prefix.length);return pattern.test(id)?id:null;}
+export function normalizeGiphyQuery(query){return typeof query==='string'?query.trim().slice(0,50):'';}
 export function giphyUrl(key,{query='',id}={}){
+ query=normalizeGiphyQuery(query);
  if(typeof key!=='string'||!key.trim())throw Error('GIPHY is not configured');
  if(id!==undefined&&(typeof id!=='string'||!pattern.test(id)))throw Error('Invalid GIPHY ID');
  const endpoint=id?'/'+id:query?'/search':'/trending';
