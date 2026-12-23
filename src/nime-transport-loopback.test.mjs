@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {runTransportLoopback} from './nime-transport-loopback.mjs';
+test('merged packetization and reassembly survive reverse ordering and duplicates',()=>{const data=Uint8Array.from({length:5000},(_,i)=>i%251);const r=runTransportLoopback({data,reverse:true,duplicate:true});assert.equal(r.status,'complete');assert.deepEqual(r.data,data);assert.equal(r.bufferedBytes,0);});
+test('missing fragments are never presented as complete',()=>{const r=runTransportLoopback({data:new Uint8Array(5000),drop:[1]});assert.equal(r.status,'incomplete');assert.equal(r.expired,1);assert.equal(r.bufferedBytes,0);});

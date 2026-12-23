@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {createPacketPacer} from './nime-packet-pacer.mjs';
+test('audio takes priority and pacing is bounded',()=>{const p=createPacketPacer({rateBps:96000,maxQueue:2});p.enqueue(new Uint8Array(120),'video',0);p.enqueue(new Uint8Array(120),'audio',0);assert.equal(p.drain(0).length,0);assert.equal(p.drain(10)[0].kind,'audio');assert.equal(p.drain(20)[0].kind,'video');});
+test('expired packets never send',()=>{const p=createPacketPacer();p.enqueue(new Uint8Array(10),'video',0,20);assert.equal(p.drain(20).length,0);assert.equal(p.report().dropped,1);});
