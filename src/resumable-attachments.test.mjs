@@ -55,3 +55,23 @@ test('pause interrupts retry backoff before another request',async t=>{
  await assert.rejects(uploadResumable(file,{userId:1,peer:2,signal:controller.signal}),{name:'AbortError'});
  assert.equal(calls.length,1);
 });
+
+async function sha(blob){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');}
+test('completed matching session verifies its local bytes and retries publication without PUT',async t=>{
+ const hash=await sha(file);
+ const calls=setup(t,(url,options,body)=>body?.action==='complete'?json({message}):json({...session,completed:true,received:[0],hashes:{0:hash}}),session.id);
+ const progress=[];
+ assert.deepEqual(await uploadResumable(file,{userId:1,peer:2,onProgress:p=>progress.push(p)}),message);
+ assert.equal(calls.length,2);assert.equal(calls[1].body.action,'complete');
+ assert.deepEqual(progress,[{uploaded:file.size,total:file.size,verifiedPreviously:true}]);
+});
+test('completed mismatched file never reuses its previous message',async t=>{
+ const calls=setup(t,()=>json({...session,completed:true,received:[0],hashes:{0:'0'.repeat(64)}}),session.id);
+ await assert.rejects(uploadResumable(file,{userId:1,peer:2}),/differs from the completed upload/);
+ assert.equal(calls.length,1);
+});
+test('completed session with missing chunk proof fails closed without publication',async t=>{
+ const calls=setup(t,()=>json({...session,completed:true}),session.id);
+ await assert.rejects(uploadResumable(file,{userId:1,peer:2}),/Unable to verify the completed upload/);
+ assert.equal(calls.length,1);
+});
