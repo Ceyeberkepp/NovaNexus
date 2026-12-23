@@ -218,6 +218,8 @@ jobs:
           curl -fsS "$base/api/branding" | grep -q 'data:image/png;base64'
           curl -fsS -b /tmp/nova-cookie2 "$base/api/admin/settings" | grep -q 'login_logo'
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/nova-second-cookie -X PUT -H 'Content-Type: application/json' -d "$payload" "$base/api/admin/branding")" = "403"
+      - name: Verify safe administrator audit CSV exports
+        run: node --test src/admin-audit-csv.test.mjs
       - name: Verify Admin password reset and AI policy
         run: |
           set -euo pipefail
