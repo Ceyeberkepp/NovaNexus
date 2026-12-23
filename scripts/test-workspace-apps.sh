@@ -49,6 +49,22 @@ request "$member" -d "{\"key\":\"$key\",\"action\":\"remove\"}" "$group_apps" | 
 request "$admin" "$group_apps" | python3 -c 'import json,sys; assert json.load(sys.stdin)["apps"]==[]'
 request "$member" -X PATCH -d "{\"groupID\":$gid,\"userID\":1,\"action\":\"remove_member\"}" "$group_api" | grep -q true
 test "$(code -b "$admin" "$group_apps")" = 403
+
+# An edit is a new external destination/description: revoke approval and both scopes atomically.
+request "$member" -d "{\"key\":\"$key\",\"action\":\"add\"}" "$apps" | grep -q true
+request "$member" -d "{\"key\":\"$key\",\"action\":\"pin\"}" "$apps" | grep -q true
+request "$member" -d "{\"key\":\"$key\",\"action\":\"add\"}" "$group_apps" | grep -q true
+edit="{\"id\":$id,\"name\":\"Edited portal\",\"description\":\"Updated description\",\"publisher\":\"Test org\",\"url\":\"https://new.example.test/\"}"
+test "$(code -b "$member" -X PUT -d "$edit" "$manage")" = 403
+test "$(code -b "$admin" -X PUT -d "{\"id\":$id,\"enabled\":true}" "$manage")" = 400
+test "$(code -b "$admin" -X PUT -d "{\"id\":$id,\"name\":\"Bad\",\"description\":\"Bad\",\"publisher\":\"Test\",\"url\":\"http://unsafe.example.test\"}" "$manage")" = 400
+request "$member" "$apps" | python3 -c 'import json,sys; a=next(x for x in json.load(sys.stdin)["apps"] if x["key"]==sys.argv[1]); assert a["enabled"] and a["added"] and a["pinned"]' "$key"
+request "$admin" -X PUT -d "$edit" "$manage" | grep -q true
+request "$member" "$apps" | python3 -c 'import json,sys; assert not any(x["key"]==sys.argv[1] for x in json.load(sys.stdin)["apps"])' "$key"
+request "$member" "$group_apps" | python3 -c 'import json,sys; assert not any(a["key"]==sys.argv[1] for a in json.load(sys.stdin)["apps"])' "$key"
+request "$admin" "$apps" | python3 -c 'import json,sys; a=next(x for x in json.load(sys.stdin)["apps"] if x["key"]==sys.argv[1]); assert not a["enabled"] and a["name"]=="Edited portal" and a["url"]=="https://new.example.test/"' "$key"
+request "$admin" -X PATCH -d "{\"id\":$id,\"enabled\":true}" "$manage" | grep -q true
+request "$member" "$apps" | python3 -c 'import json,sys; a=next(x for x in json.load(sys.stdin)["apps"] if x["key"]==sys.argv[1]); assert a["enabled"] and not a["added"] and not a["pinned"]' "$key"
 request "$admin" -X DELETE -d "{\"id\":$id}" "$manage" | grep -q true
 request "$member" "$apps" | python3 -c 'import json,sys; assert not any(x["key"]==sys.argv[1] for x in json.load(sys.stdin)["apps"])' "$key"
 echo 'Workspace Apps catalog approval, persistence, isolation and revocation verified'
