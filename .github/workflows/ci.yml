@@ -207,6 +207,13 @@ jobs:
         run: |
           node --test src/resumable-attachments.test.mjs
           bash scripts/test-resumable-attachments.sh
+      - name: Verify real administrator transfer storage health
+        run: |
+          set -euo pipefail
+          base=http://127.0.0.1:3000/api/admin/storage/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base")" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/nova-second-cookie "$base")" = 403
+          curl -fsS -b /tmp/nova-cookie2 "$base" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["enabled"] and int(d["quotaBytes"])==33554432; assert all(d[k]>=0 for k in ("completedCount","pendingCount","expiredCount")); assert all(int(d[k])>=0 for k in ("completedBytes","pendingBytes","expiredBytes")); assert 0<=int(d["availableAfterCleanupBytes"])<=int(d["quotaBytes"])'
       - name: Verify default Nexus branding paths
         run: |
           node -e "const fs=require('fs');const b=fs.readFileSync('backend/branding.go','utf8');for(const p of ['/nexus-workspace-logo.svg','/nexus-workspace-icon.svg'])if(!b.includes(p))throw Error('Missing default '+p)"
