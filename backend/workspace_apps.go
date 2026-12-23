@@ -116,7 +116,7 @@ func(s *Server)workspaceAppsAPI(w http.ResponseWriter,r *http.Request){
 }
 func(s *Server)adminWorkspaceAppsAPI(w http.ResponseWriter,r *http.Request){
  actor,ok:=s.administrator(w,r);if !ok{return}
- if r.Method!="POST"&&r.Method!="PATCH"&&r.Method!="DELETE"{fail(w,405,"Method not allowed");return}
+ if r.Method!="POST"&&r.Method!="PUT"&&r.Method!="PATCH"&&r.Method!="DELETE"{fail(w,405,"Method not allowed");return}
  var req struct{ID int64;Name,Description,Publisher,URL string;Enabled *bool}
  if asJSON(r,&req)!=nil{fail(w,400,"Invalid integration request");return}
  ctx:=r.Context()
@@ -137,7 +137,17 @@ func(s *Server)adminWorkspaceAppsAPI(w http.ResponseWriter,r *http.Request){
  if req.ID<=0{fail(w,400,"Invalid app ID");return}
  key:="external:"+strconv.FormatInt(req.ID,10)
  var operation string
- if r.Method=="PATCH"{
+ if r.Method=="PUT"{
+  // Editing any catalog entry revokes the prior approval and its shortcuts.
+  // The replacement must be explicitly reviewed and approved separately.
+  if req.Enabled!=nil{fail(w,400,"Approval must be a separate action");return}
+  name,nOK:=workspaceAppLabel(req.Name,100);desc,dOK:=workspaceAppLabel(req.Description,500);pub,pOK:=workspaceAppLabel(req.Publisher,100);link,uOK:=safeWorkspaceAppURL(req.URL)
+  if !nOK||!dOK||!pOK||!uOK{fail(w,400,"Name, description, publisher and HTTPS URL required");return}
+  tag,e:=tx.Exec(ctx,"UPDATE workspace_external_apps SET name=$2,description=$3,publisher=$4,url=$5,enabled=FALSE WHERE id=$1",req.ID,name,desc,pub,link)
+  if e!=nil{fail(w,409,"Unable to edit organization app");return}
+  if tag.RowsAffected()!=1{fail(w,404,"App not found");return}
+  operation="catalog_edited";_,err=tx.Exec(ctx,"DELETE FROM workspace_app_selections WHERE app_key=$1",key);if err==nil{_,err=tx.Exec(ctx,"DELETE FROM collaboration_group_apps WHERE app_id=$1",req.ID)}
+ }else if r.Method=="PATCH"{
   if req.Enabled==nil{fail(w,400,"Explicit approval required");return}
   tag,e:=tx.Exec(ctx,"UPDATE workspace_external_apps SET enabled=$2 WHERE id=$1",req.ID,*req.Enabled)
   if e!=nil{fail(w,503,"Unable to update organization app");return}
