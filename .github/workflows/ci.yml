@@ -178,6 +178,8 @@ jobs:
           curl -fsS -b /tmp/nova-cookie2 -H 'Content-Type: application/json' -d "{\"recipientID\":$second_id,\"action\":\"start\"}" "$base/api/calls" > /tmp/nova-call2.json
           next_call=$(python3 -c 'import json;print(json.load(open("/tmp/nova-call2.json"))["id"])')
           curl -fsS -b /tmp/nova-second-cookie -H 'Content-Type: application/json' -d "{\"callID\":$next_call,\"action\":\"decline\"}" "$base/api/calls" | grep -q declined
+      - name: Verify personal room and guest waiting admission boundaries
+        run: bash scripts/test-personal-room.sh
       - name: Verify editable Admin settings and groups
         run: |
           set -euo pipefail
@@ -225,6 +227,8 @@ jobs:
           curl -fsS "$base/api/branding" | grep -q 'data:image/png;base64'
           curl -fsS -b /tmp/nova-cookie2 "$base/api/admin/settings" | grep -q 'login_logo'
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/nova-second-cookie -X PUT -H 'Content-Type: application/json' -d "$payload" "$base/api/admin/branding")" = "403"
+      - name: Verify safe administrator audit CSV exports
+        run: node --test src/admin-audit-csv.test.mjs
       - name: Verify Admin password reset and AI policy
         run: |
           set -euo pipefail
