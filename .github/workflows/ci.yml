@@ -195,6 +195,8 @@ jobs:
         run: bash scripts/test-group-chat.sh
       - name: Verify group directory filtering
         run: node --test src/group-directory.test.mjs src/group-expression.test.mjs src/group-drafts.test.mjs
+      - name: Verify bounded group history and file search
+        run: node --test src/group-search.test.mjs
       - name: Verify Workspace Apps approval and personal shortcuts
         run: |
           node --test src/workspace-app-catalog.test.mjs
