@@ -178,6 +178,8 @@ jobs:
           curl -fsS -b /tmp/nova-cookie2 -H 'Content-Type: application/json' -d "{\"recipientID\":$second_id,\"action\":\"start\"}" "$base/api/calls" > /tmp/nova-call2.json
           next_call=$(python3 -c 'import json;print(json.load(open("/tmp/nova-call2.json"))["id"])')
           curl -fsS -b /tmp/nova-second-cookie -H 'Content-Type: application/json' -d "{\"callID\":$next_call,\"action\":\"decline\"}" "$base/api/calls" | grep -q declined
+      - name: Verify personal room and guest waiting admission boundaries
+        run: bash scripts/test-personal-room.sh
       - name: Verify editable Admin settings and groups
         run: |
           set -euo pipefail
