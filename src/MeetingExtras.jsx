@@ -5,7 +5,7 @@ import {useRoomContext,useLocalParticipant} from '@livekit/components-react';
 import {RoomEvent,Track} from 'livekit-client';
 import {Disc,Square,Users,Cast,Monitor,MoreVertical,Settings,Link2,DoorOpen,Plus,Trash2,ArrowLeft,Activity,Grid2X2,Pencil,ShieldCheck,Hand,MessageCircle} from 'lucide-react';
 
-export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHost,hostSecurity=false,onOpenSettings,onSwitchBreakout,activeBreakoutId=0,meetingView='gallery',onViewChange,guestDisplayName,onGuestNameChange}){
+export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHost,hostSecurity=false,onOpenSettings,onSwitchBreakout,activeBreakoutId=0,meetingView='gallery',onViewChange,guestDisplayName,onGuestNameChange,expanded=false,onClose}){
  const {t:translate,locale}=useLocale();
  const room=useRoomContext();
  const {isScreenShareEnabled}=useLocalParticipant();
@@ -20,7 +20,8 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
   finally{setShareBusy(false);}
  }
  const [participants,setParticipants]=useState(1);
- const [expanded,setExpanded]=useState(false);
+ const setExpanded=value=>{if(value===false)onClose?.();};
+ const [recordOpen,setRecordOpen]=useState(false);
  const [layoutOpen,setLayoutOpen]=useState(false);
  const [renameOpen,setRenameOpen]=useState(false);
  const [renameValue,setRenameValue]=useState(guestDisplayName||user?.name||'');
@@ -43,7 +44,7 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
   }catch(err){setNotice(err.message||'Unable to update display name.');}
   finally{setRenaming(false);}
  }
- useEffect(()=>{const open=()=>setExpanded(v=>!v);window.addEventListener('novanexus:meeting-more',open);return()=>window.removeEventListener('novanexus:meeting-more',open);},[]);
+ useEffect(()=>{if(!expanded)return;const escape=e=>{if(e.key==='Escape')onClose?.();};window.addEventListener('keydown',escape);return()=>window.removeEventListener('keydown',escape);},[expanded,onClose]);
  const [recording,setRecording]=useState(false);
  const [notice,setNotice]=useState('');
  const [securityOpen,setSecurityOpen]=useState(false);
@@ -140,18 +141,18 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
   catch{setNotice('Copy this meeting link: '+(shareUrl||window.location.origin+'/'+roomId))}
  }
 
- return expanded?createPortal(<div className="nexus-meeting-options nexus-options-viewport text-white text-xs">
-  {expanded&&<div role="dialog" aria-label={translate("Meeting options")} dir={locale==='ar'?'rtl':'ltr'} className="mb-3 max-h-[60dvh] overflow-y-auto rounded-2xl border border-zinc-600 bg-zinc-900/95 p-5 space-y-4 shadow-2xl backdrop-blur">
-   <div className="flex items-center justify-between"><h3 className="text-sm font-black text-white">{translate("Meeting options")}</h3><button type="button" aria-label={translate("Close meeting options")} onClick={()=>setExpanded(false)} className="p-2">✕</button></div>
-   <p className="text-[11px] text-zinc-400">{translate('Meeting {id} · {count} of {max} participants').replace('{id}',roomId).replace('{count}',String(participants)).replace('{max}',String(maxParticipants))}</p>
-   <div className="nexus-mobile-options-actions" aria-label={translate("Mobile meeting actions")}>
+ return expanded?createPortal(<div className="nexus-meeting-settings-overlay text-white text-xs" onClick={()=>setExpanded(false)}>
+  {expanded&&<div role="dialog" aria-modal="true" aria-label={translate("Meeting options")} onClick={e=>e.stopPropagation()} dir={locale==='ar'?'rtl':'ltr'} className="nexus-meeting-settings-panel rounded-2xl border border-zinc-600 bg-zinc-900 shadow-2xl">
+   <div className="nexus-meeting-settings-header flex items-center justify-between"><h3 className="text-sm font-black text-white">{translate("Meeting options")}</h3><button type="button" aria-label={translate("Close meeting options")} onClick={()=>setExpanded(false)} className="p-2">✕</button></div>
+   <div className="nexus-meeting-settings-content"><p className="text-[11px] text-zinc-400">{translate('Meeting {id} · {count} of {max} participants').replace('{id}',roomId).replace('{count}',String(participants)).replace('{max}',String(maxParticipants))}</p>
+   <div className="nexus-meeting-settings-grid" aria-label={translate("Mobile meeting actions")}>
     <button type="button" disabled={shareBusy} onClick={toggleShare} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold disabled:opacity-50"><Cast size={17}/>{translate(isScreenShareEnabled?'Stop sharing screen':'Share screen')}</button>
     <button type="button" onClick={()=>mobileAction('hand')} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold"><Hand size={17}/> {translate("Raise or lower hand")}</button>
     <button type="button" onClick={()=>mobileAction('chat')} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold"><MessageCircle size={17}/> {translate("Meeting chat")}</button>
     <button type="button" onClick={()=>mobileAction('people')} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold"><Users size={17}/> <T>Participants</T></button>
-   </div>
    <button onClick={()=>{onOpenSettings?.();setExpanded(false)}} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Settings size={17}/> {translate("Video & audio settings")}</button>
    <button onClick={()=>{setExpanded(false);window.dispatchEvent(new Event('novanexus:call-health'))}} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Activity size={17}/> {translate("Call health")}</button>
+   </div>
    <button type="button" aria-expanded={layoutOpen} onClick={()=>setLayoutOpen(v=>!v)} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Grid2X2 size={17}/> {translate("Meeting view")}</button>
    {layoutOpen&&<div className="grid grid-cols-2 gap-2" role="group" aria-label={translate("Meeting layout")}>{[['gallery','Gallery'],['speaker','Speaker']].map(([value,label])=><button type="button" key={value} aria-pressed={meetingView===value} className={'rounded-lg border p-3 text-sm font-semibold '+(meetingView===value?'border-violet-400 bg-violet-900':'border-zinc-600 bg-zinc-800')} onClick={()=>onViewChange?.(value)}>{translate(label)}</button>)}</div>}
    {user?.isGuest&&<><button type="button" aria-expanded={renameOpen} onClick={()=>{setRenameValue(guestDisplayName||room.localParticipant.name||'Guest');setRenameOpen(v=>!v)}} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Pencil size={17}/> {translate("Change display name")}</button>
@@ -164,11 +165,11 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
     <button type="button" disabled={passwordBusy} onClick={()=>{if(window.confirm('Remove meeting password and host approval for new participants?'))void updateMeetingPassword('')}} className="w-full rounded-lg border border-zinc-600 p-2 font-semibold disabled:opacity-50">{translate("Remove password")}</button>
    </form>}</>}
    <button onClick={copyLink} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold hover:bg-zinc-700"><Link2 size={17}/> {translate("Copy meeting link")}</button>
-   {!user?.isGuest&&<><div className="border-t border-zinc-700 pt-4">
+   {!user?.isGuest&&<><button type="button" aria-expanded={recordOpen||recording} onClick={()=>setRecordOpen(v=>!v)} className="flex w-full items-center gap-3 rounded-xl bg-zinc-800 p-3 text-left font-semibold"><Disc size={17}/> {translate("Record meeting")}</button>{(recordOpen||recording)&&<div className="rounded-xl border border-zinc-700 p-3">
     <div className="mb-2 flex gap-2 items-center"><Disc size={16} className="text-red-400"/><span className="font-semibold">{translate("Record meeting")}</span></div>
     <p className="mb-3 text-[11px] text-zinc-400">Record a selected window or tab to a local WebM file. All participants should be informed. Audio capture depends on browser permissions. This is not server-side recording.</p>
     {recording?<button className="w-full rounded-xl bg-rose-600 p-3 font-semibold" onClick={stopRecording}>{translate("Stop recording and download")}</button>:<button className="w-full rounded-xl bg-indigo-600 p-3 font-semibold" onClick={startRecording}>{translate("Start screen recording")}</button>}
-   </div>
+   </div>}
    <button onClick={()=>setBreakoutOpen(x=>!x)} className="flex w-full items-center justify-between rounded-xl bg-zinc-800 p-3 text-left font-semibold"><span className="flex items-center gap-3"><DoorOpen size={17}/> {translate("Breakout rooms")}</span><span>{breakouts.length}</span></button>
    {breakoutOpen&&<div className="space-y-3 rounded-xl border border-zinc-700 p-3">
     {isHost&&<div className="space-y-2"><label className="block text-xs font-semibold">{translate("New breakout room")}<input className="mt-2 w-full rounded-lg bg-zinc-800 p-2" placeholder={translate("Room name")} value={roomName} maxLength={80} onChange={e=>setRoomName(e.target.value)}/></label><button disabled={!roomName.trim()} className="w-full rounded-lg bg-indigo-600 p-2 disabled:opacity-50" onClick={()=>mutate({action:'create',name:roomName})}>{translate("Create room")}</button></div>}
@@ -183,7 +184,7 @@ export default function MeetingExtras({shareUrl,roomId,maxParticipants,user,isHo
    <p className="border-t border-zinc-700 pt-3 text-zinc-400 text-[11px]">{translate("Broadcasting and remote control require separate services.")}</p>
    </>}
    {notice&&<p role="status" className="text-amber-200 break-words">{translate(notice)}</p>}
-  </div>}
+  </div></div>}
 
  </div>,document.body):null;
 }
