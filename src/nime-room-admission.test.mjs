@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {evaluateRoomAdmission} from './nime-room-admission.mjs';
+const claims={aud:'nime-media',room:'room-a',sub:'user-a',iat:100,exp:200,role:'viewer'};
+test('room scope expiry and viewer permissions',()=>{const p={claims,roomId:'room-a',nowSeconds:150};assert.deepEqual(evaluateRoomAdmission(p),{allowed:true,participantId:'user-a',canPublish:false,canSubscribe:true,expiresAt:200});assert.equal(evaluateRoomAdmission({...p,roomId:'other'}).allowed,false);assert.equal(evaluateRoomAdmission({...p,nowSeconds:200}).allowed,false);assert.equal(evaluateRoomAdmission({...p,claims:{...claims,role:'admin'}}).allowed,false);});

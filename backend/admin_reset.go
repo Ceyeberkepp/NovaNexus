@@ -23,6 +23,9 @@ func (s *Server) adminResetPasswordAPI(w http.ResponseWriter,r *http.Request){
  }
  tx,e:=s.db.Begin(r.Context());if e!=nil{fail(w,500,"Database unavailable");return}
  defer tx.Rollback(r.Context())
+ var targetEmail string
+ if e=tx.QueryRow(r.Context(),"SELECT email FROM users WHERE id=$1 FOR UPDATE",c.UserID).Scan(&targetEmail);e!=nil{fail(w,404,"User not found");return}
+ if isOwnerEmail(targetEmail){fail(w,403,"Protected owner password cannot be reset by another administrator");return}
  count,e:=tx.Exec(r.Context(),"UPDATE users SET password_hash=$1,must_change_password=TRUE WHERE id=$2 AND active=TRUE",passwordHash(c.NewPassword),c.UserID)
  if e!=nil{fail(w,500,"Password reset failed");return}
  if count.RowsAffected()==0{fail(w,404,"Active user not found");return}

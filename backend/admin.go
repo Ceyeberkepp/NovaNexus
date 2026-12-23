@@ -42,13 +42,14 @@ func (s *Server) adminUsersAPI(w http.ResponseWriter,r *http.Request){
  if r.Method!="PATCH"||asJSON(r,&c)!=nil{fail(w,400,"Expected PATCH JSON");return}
  if c.Name!=""&&(len(strings.TrimSpace(c.Name))<2||len(c.Name)>120){fail(w,400,"Name must be 2–120 characters");return}
  if c.Username!=""&&!validUsername(strings.ToLower(strings.TrimSpace(c.Username))){fail(w,400,"Username must be 3–32 characters");return}
- if c.Role!=""&&c.Role!="Admin"&&c.Role!="Regular"{fail(w,400,"Invalid role");return}
- if id==actor.ID&&(c.Role=="Regular"||(c.Active!=nil&&!*c.Active)){fail(w,400,"Cannot remove your own administrator access");return}
+ if c.Role!=""&&!validWorkspaceRole(c.Role){fail(w,400,"Invalid role");return}
+ if id==actor.ID&&((c.Role!=""&&c.Role!="Admin")||(c.Active!=nil&&!*c.Active)){fail(w,400,"Cannot remove your own administrator access");return}
  tx,e:=s.db.Begin(r.Context());if e!=nil{fail(w,500,"Database unavailable");return}
  defer tx.Rollback(r.Context())
- var existingRole string;var active bool
- if e=tx.QueryRow(r.Context(),"SELECT role,active FROM users WHERE id=$1 FOR UPDATE",id).Scan(&existingRole,&active);e!=nil{fail(w,404,"User not found");return}
- if (existingRole=="Admin"&&(c.Role=="Regular"||(c.Active!=nil&&!*c.Active))) {
+ var existingRole,email string;var active bool
+ if e=tx.QueryRow(r.Context(),"SELECT role,active,email FROM users WHERE id=$1 FOR UPDATE",id).Scan(&existingRole,&active,&email);e!=nil{fail(w,404,"User not found");return}
+ if isOwnerEmail(email){fail(w,403,"Protected owner account cannot be changed by administration");return}
+ if (existingRole=="Admin"&&((c.Role!=""&&c.Role!="Admin")||(c.Active!=nil&&!*c.Active))) {
   var count int
   if e=tx.QueryRow(r.Context(),"SELECT count(*) FROM users WHERE role='Admin' AND active=TRUE").Scan(&count);e!=nil||count<2{fail(w,400,"Cannot remove the last active administrator");return}
  }

@@ -29,3 +29,27 @@ test('sustained arrival variation increases bounded target delay',()=>{
  assert.ok(b.report().targetDelayMs<=200);
  assert.ok(b.report().delayAdjustments>0);
 });
+test('startup reorder is bounded relative to first accepted sequence',()=>{
+ const b=createJitterBuffer();
+ assert.equal(b.push(100,0),true);
+ assert.equal(b.push(80,1),true);
+ assert.equal(b.push(60,2),false);
+ assert.equal(b.drain(60).at(0).sequence,80);
+});
+test('rejected older packet never moves full or span-limited cursor',()=>{
+ const b=createJitterBuffer();
+ assert.equal(b.push(100,0),true);
+ assert.equal(b.push(164,1),true);
+ assert.equal(b.push(99,2),false);
+ assert.equal(b.drain(400).find(e=>e.kind==='packet').sequence,100);
+ const full=createJitterBuffer();
+ for(let i=100;i<=164;i++)assert.equal(full.push(i,0),true);
+ assert.equal(full.push(99,1),false);
+ assert.equal(full.drain(400).find(e=>e.kind==='packet').sequence,100);
+});
+test('terminal safe sequence exhausts timeline rather than emitting unsafe integers',()=>{
+ const b=createJitterBuffer();const max=Number.MAX_SAFE_INTEGER;
+ b.push(max,0);
+ assert.deepEqual(b.drain(1000).filter(e=>e.kind==='packet').map(e=>e.sequence),[max]);
+ assert.equal(b.report().exhausted,true);assert.equal(b.drain(2000).length,0);assert.equal(b.push(max,2001),false);
+});
