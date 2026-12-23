@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {calendarWeekdays} from './calendar-locales.mjs';import {translate} from './i18n.mjs';
+test('calendar weekdays respect selected locale and Monday-first ordering',()=>{assert.deepEqual(calendarWeekdays('en'),['Mon','Tue','Wed','Thu','Fri','Sat','Sun']);assert.equal(calendarWeekdays('es').length,7);assert.notDeepEqual(calendarWeekdays('es'),calendarWeekdays('en'));assert.equal(translate('es','Create event'),'Crear evento');});
+
+test('remaining calendar locales cover event actions and localized weekdays',()=>{for(const l of ['it','ja','zh','zh-Hant','ko','ar','hi']){for(const k of ['Create event','Edit calendar event','Delete this calendar event?','Previous calendar period'])assert.notEqual(translate(l,k),k,l+': '+k);assert.equal(calendarWeekdays(l).length,7);assert.notDeepEqual(calendarWeekdays(l),calendarWeekdays('en'));}});

@@ -51,7 +51,7 @@ export default function MobileAudioOutput({hiddenControl=false}){
  return <>
   {!hiddenControl&&<button type="button" aria-label="Mobile call audio output" title="Call audio output" aria-expanded={open}
     className="nexus-meeting-control nexus-mobile-audio-button" onClick={()=>setOpen(v=>!v)}>
-    <Volume2 size={19}/><ChevronDown size={12}/>
+    <Volume2 size={19}/>
   </button>}
   {open&&!hiddenControl&&<div role="dialog" aria-label="Call audio output" className="nexus-mobile-audio-panel">
     <div className="nexus-mobile-audio-heading"><strong>Call audio output</strong><button aria-label="Close audio options" onClick={()=>setOpen(false)}><X size={18}/></button></div>

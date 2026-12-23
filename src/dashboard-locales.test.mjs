@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {translate} from './i18n.mjs';
+test('dashboard actions and accessible call labels',()=>{assert.equal(translate('es','Start Video Meeting'),'Iniciar videollamada');assert.equal(translate('fr','Add Member'),'Ajouter un membre');for(const l of ['es','fr','pt','de'])assert.ok(translate(l,'Call {name}').includes('{name}'));assert.equal(translate('en','Welcome back,'),'Welcome back,');});
+
+test('remaining dashboard catalogs cover actions and preserve call placeholders',()=>{for(const l of ['it','ja','zh','zh-Hant','ko','ar','hi']){for(const k of ['Start Video Meeting','Active Team Members','Administrator access required','8-digit meeting number'])assert.notEqual(translate(l,k),k,l+': '+k);assert.ok(translate(l,'Call {name}').includes('{name}'));}});

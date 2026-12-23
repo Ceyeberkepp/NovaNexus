@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {translate} from './i18n.mjs';
+test('personal meeting controls follow selected language and safely fall back',()=>{assert.equal(translate('es','Show password'),'Mostrar contraseña');assert.equal(translate('fr','Copy password'),'Copier le mot de passe');assert.equal(translate('pt','Change password'),'Alterar senha');assert.equal(translate('de','Meeting password'),'Besprechungspasswort');assert.equal(translate('ja','Show password'),'パスワードを表示');assert.equal(translate('es','65169348'),'65169348');});
+
+test('all supported non-English personal meeting controls are translated',()=>{for(const locale of ['es','fr','pt','de','it','ja','zh','zh-Hant','ko','ar','hi'])for(const key of ['Show password','Hide password','Generate new password','Copy password','Personal meeting unavailable'])assert.notEqual(translate(locale,key),key,locale+': '+key);});

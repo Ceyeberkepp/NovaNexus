@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {webcrypto} from 'node:crypto';import {createKeyConfirmation} from './nime-key-confirmation.mjs';
+test('confirmation binds role and transcript',async()=>{const c=await createKeyConfirmation({key:new Uint8Array(32),crypto:webcrypto}),h=new Uint8Array(32),tag=await c.sign('client',h);assert.ok(await c.verify('client',h,tag));assert.equal(await c.verify('server',h,tag),false);h[0]=1;assert.equal(await c.verify('client',h,tag),false);});

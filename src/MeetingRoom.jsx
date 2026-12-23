@@ -5,25 +5,40 @@ import ConferenceStage from './ConferenceStage';
 import MeetingPrejoin from './MeetingPrejoin';
 import {WaitingRoom,HostWaitingRoom} from './MeetingWaitingRoom';
 import MobileCameraRecovery from './MobileCameraRecovery';
+import MobileBandwidthController from './MobileBandwidthController';
+import AudioCongestionGuard from './AudioCongestionGuard';
+import NimeRouteController from './NimeRouteController';
+import {chooseNimePolicy,readNimeHint} from './nime-route.mjs';
 import {liveKitSignalingOrigin} from './meeting-origin.mjs';
-import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,recoveryTransportPolicy} from './meeting-reconnect.mjs';
+import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,meetingTransportPolicy} from './meeting-reconnect.mjs';
 import VideoSettings from './VideoSettings';
+import MeetingPermissionPrompt from './MeetingPermissionPrompt';
 import MeetingExtras from './MeetingExtras';
 import {readChatPreferences} from './ChatPreferences';
+import {mobileCameraDevice} from './media-quality.mjs';
+import {useSharedPeerConnection} from './mobile-bandwidth.mjs';
 import {cameraOptions,preferHardwareH264} from './camera-options.mjs';
 import '@livekit/components-styles';
 
 // The built-in conference controls provide microphone, camera, screen sharing,
 // active-speaker layouts, in-room chat and a real leave button.
-export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=false,audioOnly=false,initialConnection=null}) {
+export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=false,audioOnly=false,initialConnection=null,resume=false,onJoined}) {
+  const [permissionReady,setPermissionReady]=useState(hostStart||resume);
   const [maxParticipants,setMaxParticipants] = useState(1000);
-  const [prefs,setPrefs] = useState(()=>{const saved=readChatPreferences(user?.id||0);return initialConnection?.guest&&autoJoin?{...saved,callCamEnabled:false,callMicEnabled:false}:saved;});
+  const preferenceId=initialConnection?.guest?0:(user?.id||0);
+  const [prefs,setPrefs] = useState(()=>{const saved=readChatPreferences(preferenceId);return resume||initialConnection?.guest&&autoJoin?{...saved,callCamEnabled:false,callMicEnabled:false}:saved;});
   // iPadOS can advertise a desktop user agent; detect touch-capable Apple tablets too.
   const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const preferMobileH264=preferHardwareH264();
-  const camera=useMemo(()=>cameraOptions(prefs,preferMobileH264),[prefs.callQuality,prefs.callVideoDevice,prefs.callVideoPriority,preferMobileH264]);
+  const camera=useMemo(()=>cameraOptions(prefs,preferMobileH264),[prefs.callQuality,prefs.callVideoDevice,prefs.callVideoPriority,prefs.callSingleStream,prefs.callFrameRate,preferMobileH264]);
 
+  const routeTrialUsed=useRef(false);
+  // Keep anonymous comparison samples across a LiveKit token remount, not across meetings.
+  const nimeComparisonSession=useMemo(()=>({rows:[],sequence:0}),[roomId,preferenceId]);
+  const learnedRelay=useRef(readNimeHint()&&navigator.connection?.type==='cellular');
+  const routePolicy=(attempt)=>chooseNimePolicy({preference:prefs.callMediaRoute,attempt,learned:learnedRelay.current,network:navigator.connection?.type});
   const [showSettings,setShowSettings] = useState(false);
+  const [showMeetingOptions,setShowMeetingOptions]=useState(false);
   const [meetingView,setMeetingView] = useState('gallery');
   const [activeBreakoutId,setActiveBreakoutId] = useState(0);
   const switchingRef=useRef(false);
@@ -51,10 +66,10 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
   const [workspaceLimit,setWorkspaceLimit] = useState(1000);
   const [meetingBaseURL,setMeetingBaseURL]=useState(window.location.origin);
   useEffect(()=>{let active=true;fetch('/api/workspace/settings',{credentials:'same-origin'}).then(r=>r.json()).then(data=>{const max=Number(data?.settings?.default_meeting_limit);if(active&&Number.isInteger(max)&&max>=1&&max<=1000){setMaxParticipants(max);setWorkspaceLimit(max);}const requested=String(data?.settings?.meeting_public_url||'');if(active&&requested.startsWith('https://'))setMeetingBaseURL(requested.replace(/\/$/ ,''));}).catch(()=>{});return ()=>{active=false;};},[]);
-  const [connection,setConnection] = useState(()=>initialConnection?.guest?null:initialConnection);
+  const [connection,setConnection] = useState(()=>initialConnection?.guest?null:initialConnection?{...initialConnection,requestedRoute:prefs.callMediaRoute||'auto',transportPolicy:routePolicy(0)}:null);
   // Freeze the room's creation settings for the lifetime of this token. The
   // active camera toolbar receives current options independently of the room.
-  const initialMedia=useMemo(()=>({options:{dynacast:camera.dynacast,videoCaptureDefaults:camera.capture,publishDefaults:camera.publish},audio:audioOnly?true:prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})},video:audioOnly||prefs.callCamEnabled===false?false:camera.capture}),[connection?.token]);
+  const initialMedia=useMemo(()=>({options:{singlePeerConnection:useSharedPeerConnection(prefs.callPeerConnectionMode,mobileCameraDevice()),dynacast:camera.dynacast,videoCaptureDefaults:camera.capture,publishDefaults:camera.publish},audio:prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})},video:audioOnly||prefs.callCamEnabled===false?false:camera.capture}),[connection?.token,permissionReady]);
   const [error,setError] = useState('');
   const [loading,setLoading] = useState(false);
   const [ended,setEnded] = useState(false);
@@ -113,7 +128,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       // which must not be returned as a WebSocket destination to public
       // participants. Caddy proxies /rtc at this browser origin.
       activeTokenRef.current=data.token;
-      setConnection({...data,serverUrl:liveKitSignalingOrigin(window.location),transportPolicy:recoveryTransportPolicy(recoveryAttempt)});
+      setConnection({...data,serverUrl:liveKitSignalingOrigin(window.location),requestedRoute:prefs.callMediaRoute||'auto',transportPolicy:routePolicy(recoveryAttempt),routeAttempt:recoveryAttempt});
       return true;
     }catch(err){if(activeRoomRef.current&&epoch===requestEpochRef.current)setError(err.message||'Video connection unavailable');return false;}
     finally{joinInFlightRef.current=false;if(activeRoomRef.current)setLoading(false);}
@@ -142,7 +157,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
     recoveryPendingRef.current=false;
     setEnded(true);onEnd();
   };
-  function recoverConnection(message){
+  function recoverConnection(message,forceTrial=false){
     if(!activeRoomRef.current||switchingRef.current)return;
     if(recoveryPendingRef.current || recoveringRef.current || retryTimerRef.current)return;
     recoveryPendingRef.current=true;
@@ -152,10 +167,10 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
     // Reject delayed callbacks from the retiring room before unmounting it.
     activeTokenRef.current=null;
     setConnection(null);
-    setError(message);
+    setError(prefs.callMediaRoute==='relay-only'?'TURN-only connection failed. No direct fallback is permitted. Verify relay reachability or choose Automatic in settings. '+message:message);
     if(retryAttemptsRef.current>=2){recoveryPendingRef.current=false;setReconnecting(false);return;}
     retryAttemptsRef.current+=1;
-    const attempt=retryAttemptsRef.current;
+    const attempt=forceTrial?1:retryAttemptsRef.current;
     setReconnecting(true);
     retryTimerRef.current=window.setTimeout(async()=>{
       retryTimerRef.current=null;
@@ -180,8 +195,9 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
     recoveryPendingRef.current=false;
     try{await join(id,true);}finally{switchingRef.current=false;}
   }
-  useEffect(()=>{if(!autoJoin||autostartedRef.current||!/^[0-9]{8}$/.test(roomId))return;const timer=setTimeout(()=>{if(!activeRoomRef.current)return;autostartedRef.current=true;void join(0,true)},0);return()=>clearTimeout(timer);},[autoJoin,roomId]);
+  useEffect(()=>{if(!permissionReady||!autoJoin||autostartedRef.current||!/^[0-9]{8}$/.test(roomId))return;const timer=setTimeout(()=>{if(!activeRoomRef.current)return;autostartedRef.current=true;void join(0,true)},0);return()=>clearTimeout(timer);},[autoJoin,roomId,permissionReady]);
 
+  if(!permissionReady&&!ended)return <MeetingPermissionPrompt audioOnly={audioOnly} onContinue={granted=>{if(granted===false)setPrefs(p=>({...p,callCamEnabled:false,callMicEnabled:false}));setPermissionReady(true);}} onCancel={leave}/>;
   if(connection&&!ended)return <div className="nexus-meeting-shell bg-zinc-950 text-white relative" data-lk-theme="default">
     <LiveKitRoom
       // A fresh token must create a fresh Room instance after an ICE failure.
@@ -198,6 +214,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       onConnected={()=>{
         if(activeTokenRef.current!==connection.token)return;
         connectedRef.current=true;
+        onJoined?.();
         recoveryPendingRef.current=false;
         // A short-lived ICE connection is not proof of stability. Do not
         // reset the retry budget until the call stays up for 30 seconds.
@@ -231,10 +248,13 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       <RememberLocalMedia stateRef={localMediaRef}/>
       <MeetingOutputPreference deviceId={prefs.callSpeakerDevice}/>
       {connection.waitingRoom&&<HostWaitingRoom roomId={roomId}/>}
-      <ConferenceStage cameraPrefs={prefs} initialCameraEnabled={!!initialMedia.video} preferredQuality={prefs.callQuality} videoPriority={prefs.callVideoPriority} enhanceVideo={prefs.callVideoEnhance===true} aiEnhance={prefs.callAiEnhance===true} roomId={roomId} onEnd={leave} user={user} meetingView={meetingView} onViewChange={setMeetingView}/>
+      <ConferenceStage onOpenMeetingOptions={()=>setShowMeetingOptions(true)} isHost={connection.isHost===true} activeBreakoutId={activeBreakoutId} nimeComparisonSession={nimeComparisonSession} requestedRoute={connection.requestedRoute} transportPolicy={connection.transportPolicy} routeAttempt={connection.routeAttempt||0} cameraPrefs={prefs} initialCameraEnabled={!!initialMedia.video} preferredQuality={prefs.callQuality} videoPriority={prefs.callVideoPriority} enhanceVideo={prefs.callVideoEnhance===true} aiEnhance={prefs.callAiEnhance===true} roomId={roomId} onEnd={leave} user={user} meetingView={meetingView} onViewChange={setMeetingView}/>
       {appleMobile&&!audioOnly&&<MobileCameraRecovery/>}
-      <MeetingExtras guestDisplayName={guestDisplayName} onGuestNameChange={setGuestDisplayName} shareUrl={shareUrl} roomId={roomId} maxParticipants={connection.maxParticipants} user={user} isHost={connection.isHost} hostSecurity={connection.waitingRoom===true} onOpenSettings={()=>setShowSettings(true)} onSwitchBreakout={switchBreakout} activeBreakoutId={activeBreakoutId} meetingView={meetingView} onViewChange={setMeetingView}/>
-      {showSettings&&<ConnectedSettings userId={user?.id||0} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
+      {!audioOnly&&<MobileBandwidthController prefs={prefs}/>}
+      {!audioOnly&&<AudioCongestionGuard/>}
+      {!audioOnly&&<NimeRouteController allowTrial={!routeTrialUsed.current&&!initialConnection?.guest&&(!connection.waitingRoom||connection.isHost)} prefs={prefs} transportPolicy={connection.transportPolicy} onTrial={()=>{if(routeTrialUsed.current||!connectedRef.current)return;routeTrialUsed.current=true;learnedRelay.current=false;retryAttemptsRef.current=0;recoverConnection('NIME is testing an alternate relay route. Normal ICE will be restored if relay fails.',true);}}/>}
+      <MeetingExtras expanded={showMeetingOptions} onClose={()=>setShowMeetingOptions(false)} guestDisplayName={guestDisplayName} onGuestNameChange={setGuestDisplayName} shareUrl={shareUrl} roomId={roomId} maxParticipants={connection.maxParticipants} user={user} isHost={connection.isHost} hostSecurity={connection.waitingRoom===true} onOpenSettings={()=>setShowSettings(true)} onSwitchBreakout={switchBreakout} activeBreakoutId={activeBreakoutId} meetingView={meetingView} onViewChange={setMeetingView}/>
+      {showSettings&&<ConnectedSettings userId={preferenceId} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
     </LiveKitRoom>
     {error&&<div role="alert" className="fixed bottom-6 left-6 z-50 bg-red-800 text-white p-3 rounded-lg">{error}</div>}
   </div>;
@@ -249,8 +269,10 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       <div className="nexus-waiting-number">Meeting {roomId}</div>
       {error&&<p role="alert">{error}</p>}
       {(!error||loading||reconnecting)&&<div className="nexus-waiting-dots" role="status" aria-label="Connecting"><i/><i/><i/></div>}
-      {error&&!loading&&!reconnecting&&<button type="button" onClick={()=>join(0,true)}>Retry connection</button>}
+      {error&&!loading&&!reconnecting&&<button type="button" onClick={()=>{retryAttemptsRef.current=0;void join(0,true)}}>Retry connection</button>}
+      {error&&!loading&&!reconnecting&&<button type="button" onClick={()=>setShowSettings(true)}>Connection settings</button>}
       <button type="button" onClick={leave}>Cancel</button>
+      {showSettings&&<VideoSettings userId={preferenceId} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
     </section>
   </main>;
   return <>
@@ -270,7 +292,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
         depends on server resources, bandwidth and browser conditions.
       </p>
     </MeetingPrejoin>
-    {showSettings&&<VideoSettings userId={user?.id||0} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
+    {showSettings&&<VideoSettings userId={preferenceId} settings={prefs} onSave={setPrefs} onClose={()=>setShowSettings(false)}/>}
   </>;
 }
 
@@ -308,3 +330,4 @@ function RememberLocalMedia({stateRef}){
  },[room,stateRef]);
  return null;
 }
+

@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {webcrypto} from 'node:crypto';import {runEncryptedUdpLab} from './nime-encrypted-udp-lab.mjs';
+test('encrypted maximum-sized and reordered payloads traverse localhost UDP',async()=>{const r=await runEncryptedUdpLab({payloads:[new Uint8Array(1180).fill(9),new Uint8Array([1,2,3])],crypto:webcrypto,reverse:true});assert.equal(r.status,'complete');assert.equal(r.received,2);assert.equal(r.rejected,0);});
+test('rejects oversized plaintext before transport',async()=>{await assert.rejects(runEncryptedUdpLab({payloads:[new Uint8Array(1181)],crypto:webcrypto}));});

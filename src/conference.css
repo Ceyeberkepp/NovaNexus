@@ -339,3 +339,201 @@
 .nexus-neural-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;z-index:1;background:#17171e}
 .nexus-neural-video[hidden]{display:none!important}
 .nexus-neural-status{position:absolute;z-index:4;top:9px;left:9px;max-width:calc(100% - 18px);background:#17171ee0;color:#ddd5ff;border-radius:7px;padding:4px 7px;font-size:10px;pointer-events:none}
+
+/* Mobile portrait cameras use the available stage, not a desktop landscape
+   card. Keep native aspect ratios (no stretching or forced camera cropping).
+   The two-row toolbar reserves space for the header, controls and home inset. */
+@media(max-width:800px) and (orientation:portrait){
+ .nexus-video-area:has(.nexus-stage-layout[data-stage-mode="grid"]){
+  padding:calc(48px + env(safe-area-inset-top,0px)) max(8px,env(safe-area-inset-right,0px)) calc(114px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));
+ }
+ .nexus-meeting-header{top:env(safe-area-inset-top,0px)}
+ .nexus-stage-layout[data-stage-mode="grid"][data-participants="1"] .nexus-camera-grid{
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:stretch;justify-items:stretch;
+ }
+ .nexus-stage-layout[data-stage-mode="grid"][data-participants="1"] .nexus-camera-grid-tile{
+  width:100%;height:100%;max-width:100%;max-height:100%;aspect-ratio:auto;min-height:0;container-type:size;
+ }
+ .nexus-conference-stage .nexus-camera-grid .lk-participant-tile{
+  width:100%;height:100%;max-height:100%;aspect-ratio:auto!important;min-height:0!important;border-radius:14px!important;
+ }
+ .nexus-conference-stage .nexus-camera-grid .lk-participant-tile video{
+  width:100%!important;height:100%!important;max-width:100%;max-height:100%;object-fit:contain!important;
+ }
+ .nexus-stage-layout[data-stage-mode="grid"][data-participants="1"] .nexus-camera-grid-tile .nexus-camera-avatar{
+  width:clamp(58px,28cqh,148px);font-size:clamp(24px,8cqh,50px);
+ }
+ .nexus-camera-grid .lk-participant-tile[data-lk-speaking="true"]{
+  outline:none!important;border-color:#8c77b6!important;box-shadow:inset 0 0 0 1px #8c77b6!important;
+ }
+ .nexus-camera-grid .lk-participant-tile:focus-visible{outline:2px solid #c4b5fd!important;outline-offset:-3px}
+ .nexus-float-toolbar{
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-areas:"media media media end end" "actions actions people people people";
+  width:min(390px,calc(100% - 16px));max-width:none;gap:4px;bottom:calc(6px + env(safe-area-inset-bottom,0px));align-items:stretch;
+ }
+ .nexus-float-toolbar .nexus-toolbar-media{grid-area:media}
+ .nexus-float-toolbar .nexus-toolbar-actions{grid-area:actions}
+ .nexus-float-toolbar .nexus-toolbar-people{grid-area:people}
+ .nexus-float-toolbar .nexus-toolbar-cluster{min-width:0;display:flex;justify-content:center;gap:3px;padding:3px}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control{flex:1 1 0;width:auto!important;min-width:0!important;height:44px!important}
+ .nexus-float-toolbar .nexus-end-call{grid-area:end;width:100%!important;height:52px!important;min-width:0!important}
+ .nexus-float-toolbar .nexus-end-call span{display:inline}
+ .nexus-meeting-options{bottom:calc(116px + env(safe-area-inset-bottom,0px))}
+ .nexus-media-diagnostics{top:calc(52px + env(safe-area-inset-top,0px));bottom:calc(116px + env(safe-area-inset-bottom,0px));left:8px;right:8px;width:auto}
+}
+
+
+
+/* Fit the dock to the available viewport, including landscape notch insets.
+   Nine equal tracks; menus and error messages remain out of normal flow. */
+@media(max-width:800px), (max-width:1100px) and (orientation:landscape) and (pointer:coarse){
+ .nexus-float-toolbar{
+  display:grid;grid-template-columns:repeat(9,minmax(0,1fr));grid-template-areas:none;
+  left:max(6px,env(safe-area-inset-left,0px));right:max(6px,env(safe-area-inset-right,0px));
+  width:auto;max-width:430px;margin-inline:auto;transform:none;gap:clamp(1px,.55vw,3px);
+  padding:3px;box-sizing:border-box;background:#202027;border:1px solid #37373f;border-radius:12px;
+  bottom:calc(5px + env(safe-area-inset-bottom,0px));align-items:center;justify-content:stretch;
+ }
+ .nexus-float-toolbar .nexus-toolbar-cluster{display:contents}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control,
+ .nexus-float-toolbar .nexus-end-call{
+  grid-area:auto;box-sizing:border-box;width:100%!important;min-width:0!important;max-width:none;
+  height:38px!important;padding:0!important;border-radius:8px!important;
+ }
+ .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control svg,
+ .nexus-float-toolbar .nexus-end-call svg{width:clamp(14px,4vw,17px)!important;height:17px!important;flex-shrink:0}
+ .nexus-float-toolbar .nexus-end-call span{display:none}
+ .nexus-video-area:has(.nexus-stage-layout[data-stage-mode="grid"]){box-sizing:border-box;padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
+ .nexus-meeting-options,.nexus-media-diagnostics{bottom:calc(60px + env(safe-area-inset-bottom,0px))}
+ .nexus-view-menu{max-width:calc(100vw - 24px)}
+}
+@media(max-width:1100px) and (orientation:landscape) and (pointer:coarse){
+ .nexus-video-area:has(.nexus-stage-layout[data-stage-mode="grid"]){padding-top:48px;padding-inline:max(8px,env(safe-area-inset-left,0px)) max(8px,env(safe-area-inset-right,0px))}
+ .nexus-meeting-header{padding-left:max(11px,env(safe-area-inset-left,0px));padding-right:max(11px,env(safe-area-inset-right,0px))}
+}
+
+/* Mobile-only five-button floating dock. Secondary actions live in Meeting
+   options. Single CameraControl instance preserves capture and mute state. */
+.nexus-mobile-options-actions{display:none}
+.nexus-conference-stage .nexus-float-toolbar .nexus-mobile-audio-button{display:none!important}
+@media(max-width:800px), (max-width:1100px) and (orientation:landscape) and (pointer:coarse){
+ .nexus-mobile-options-actions{display:grid;gap:8px}
+ .nexus-float-toolbar{
+  grid-template-columns:repeat(5,minmax(0,1fr));width:auto;max-width:292px;
+  gap:clamp(4px,1.4vw,10px);padding:7px;
+  border-radius:999px;background:#57515f99;border:1px solid #ffffff16;
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  bottom:calc(10px + env(safe-area-inset-bottom,0px));
+ }
+ .nexus-conference-stage .nexus-float-toolbar .nexus-dock-secondary,
+ .nexus-float-toolbar .nexus-toolbar-actions{display:none!important}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control,
+ .nexus-float-toolbar .nexus-end-call{
+  width:100%!important;min-width:0!important;max-width:46px;height:auto!important;
+  aspect-ratio:1;border-radius:50%!important;justify-self:center;
+  background:#29232ebf!important;
+ }
+ .nexus-conference-stage .nexus-float-toolbar .nexus-dock-more{grid-column:1;grid-row:1}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-mobile-audio-button{display:flex!important;grid-column:2;grid-row:1;background:#f5f5f7!important;color:#18181b!important}
+ .nexus-conference-stage .nexus-float-toolbar [data-lk-source="camera"]{grid-column:3;grid-row:1}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-dock-mic{grid-column:4;grid-row:1}
+ .nexus-float-toolbar .nexus-end-call{grid-column:5;grid-row:1;background:#dc123c!important}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control svg,
+ .nexus-float-toolbar .nexus-end-call svg{width:20px!important;height:20px!important;margin:0!important}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control[data-lk-enabled="false"]{background:#29232ebf!important;color:#e9a1ae!important}
+ .nexus-video-area:has(.nexus-stage-layout[data-stage-mode="grid"]){padding-bottom:calc(82px + env(safe-area-inset-bottom,0px))}
+ .nexus-meeting-options,.nexus-media-diagnostics{bottom:calc(82px + env(safe-area-inset-bottom,0px))}
+ .nexus-mobile-audio-panel{bottom:calc(100% + 10px);max-height:55dvh}
+}
+@media(max-width:1100px) and (orientation:landscape) and (pointer:coarse){
+ .nexus-float-toolbar{max-width:250px;padding:4px;bottom:calc(4px + env(safe-area-inset-bottom,0px))}
+ .nexus-conference-stage .nexus-float-toolbar .nexus-meeting-control,.nexus-float-toolbar .nexus-end-call{max-width:38px}
+ .nexus-video-area:has(.nexus-stage-layout[data-stage-mode="grid"]){padding-bottom:calc(59px + env(safe-area-inset-bottom,0px))}
+ .nexus-meeting-options,.nexus-media-diagnostics{bottom:calc(59px + env(safe-area-inset-bottom,0px))}
+}
+
+/* Mobile meeting options: bounded, scrollable sheet above the persistent dock. */
+@media(max-width:800px), (max-width:1100px) and (orientation:landscape) and (pointer:coarse){
+ .nexus-meeting-options{
+  left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));
+  width:auto;max-width:480px;margin-inline:auto;
+  max-height:calc(100dvh - 100px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+  display:flex;flex-direction:column;justify-content:flex-end;min-height:0;
+ }
+ .nexus-meeting-options>div{
+  min-height:0;max-height:inherit;overflow-y:auto;overscroll-behavior-y:contain;
+  border-radius:24px;scroll-padding-block:12px;
+ }
+ .nexus-mobile-options-actions button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+ .nexus-meeting-options button:focus-visible{outline:2px solid #c4b5fd;outline-offset:-3px}
+}
+@media(max-width:1100px) and (orientation:landscape) and (pointer:coarse){
+ .nexus-meeting-options{max-height:calc(100dvh - 76px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+}
+
+/* Neutralize both Tailwind v4 independent translate and legacy transform. */
+@media(max-width:800px), (max-width:1100px) and (orientation:landscape) and (pointer:coarse){
+ .nexus-meeting-options{position:fixed;inset-inline:max(8px,env(safe-area-inset-left,0px)) max(8px,env(safe-area-inset-right,0px));width:auto;max-width:480px;margin-inline:auto;translate:none!important;transform:none!important;box-sizing:border-box}
+ .nexus-meeting-options>div{width:100%;box-sizing:border-box;min-width:0}
+}
+
+/* Single viewport-owned menu. Portal avoids transformed meeting ancestors;
+   no translate utilities or negative offsets at any screen width. */
+.nexus-options-viewport.nexus-meeting-options{position:fixed!important;left:0!important;right:0!important;top:auto!important;bottom:calc(76px + env(safe-area-inset-bottom,0px));width:100%!important;max-width:none!important;margin:0!important;transform:none!important;translate:none!important;display:flex;align-items:center;justify-content:flex-end;flex-direction:column;padding-inline:max(12px,env(safe-area-inset-left,0px)) max(12px,env(safe-area-inset-right,0px));box-sizing:border-box;z-index:100;pointer-events:none}
+.nexus-options-viewport.nexus-meeting-options>div{width:min(380px,100%);max-width:100%;max-height:60dvh;min-width:0;box-sizing:border-box;pointer-events:auto;overflow-y:auto;margin-inline:auto}
+@media(max-width:800px), (max-width:1100px) and (orientation:landscape) and (pointer:coarse){
+ .nexus-options-viewport.nexus-meeting-options{bottom:calc(82px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 102px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+ .nexus-options-viewport.nexus-meeting-options>div{width:min(480px,100%);max-height:inherit;margin-bottom:0}
+}
+@media(max-width:1100px) and (orientation:landscape) and (pointer:coarse){.nexus-options-viewport.nexus-meeting-options{bottom:calc(59px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 76px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}}
+
+/* A presenter must never render the screen that is capturing this meeting.
+   The remote screen track remains unchanged for viewers. */
+.nexus-local-share-status{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px 24px 100px;text-align:center;color:#f4f4f5;background:#18181b;box-sizing:border-box}
+.nexus-local-share-icon{display:grid;place-items:center;width:76px;height:76px;border-radius:22px;background:#312a49;color:#c4b5fd}
+.nexus-local-share-status h2{font-size:clamp(19px,3vw,28px);font-weight:650;margin:0}
+.nexus-local-share-status p{max-width:440px;font-size:14px;line-height:1.55;color:#d4d4d8;margin:0}
+.nexus-local-share-status .nexus-local-share-hint{font-size:12px;color:#a1a1aa}
+
+/* Presenter and viewer camera strip, independent of the shared content. */
+.nexus-stage-layout[data-stage-mode="screen"][data-share-cameras="true"] .nexus-stage-filmstrip{display:flex!important;flex:0 0 auto;max-height:20%;padding:6px 12px 84px;box-sizing:content-box;justify-content:center;background:#18181b}
+.nexus-stage-layout[data-stage-mode="screen"] .nexus-primary-stage{height:auto;min-height:0;flex:1 1 0}
+.nexus-stage-layout[data-stage-mode="screen"] .nexus-stage-thumbnail{position:relative;overflow:hidden;border-radius:10px;flex-shrink:0}
+.nexus-stage-layout[data-stage-mode="screen"][data-share-cameras="false"] .nexus-stage-filmstrip,.nexus-video-area:fullscreen .nexus-stage-layout[data-stage-mode="screen"] .nexus-stage-filmstrip{display:none!important}
+.nexus-share-view-controls{position:absolute;top:52px;right:12px;z-index:15;display:flex;gap:6px}
+.nexus-share-view-controls button,.nexus-share-preview-toggle{background:#302d3d;color:#fff;border:1px solid #565162;border-radius:10px;padding:9px 12px;font-size:12px;cursor:pointer}
+@media(max-width:800px){.nexus-stage-layout[data-stage-mode="screen"][data-share-cameras="true"] .nexus-stage-filmstrip{padding-bottom:calc(74px + env(safe-area-inset-bottom,0px));max-height:18%}.nexus-share-view-controls{top:44px;right:8px}.nexus-local-share-status{padding:16px}}
+
+/* Mobile presentation is content-first. Cameras are optional floating
+   thumbnails, never a second row that consumes the shared screen height. */
+@media(max-width:800px), (max-width:1100px) and (orientation:landscape) and (pointer:coarse){
+ .nexus-stage-layout[data-stage-mode="screen"]{position:relative;background:#090a0c}
+ .nexus-stage-layout[data-stage-mode="screen"] .nexus-primary-stage{height:100%;width:100%;flex:1;min-height:0}
+ .nexus-stage-layout[data-stage-mode="screen"][data-share-cameras="true"] .nexus-stage-filmstrip{position:absolute;z-index:8;bottom:calc(72px + env(safe-area-inset-bottom,0px));right:max(8px,env(safe-area-inset-right,0px));width:min(112px,25vw);max-height:40%;padding:0;gap:5px;flex-direction:column;justify-content:flex-start;overflow:auto;background:transparent}
+ .nexus-stage-layout[data-stage-mode="screen"] .nexus-stage-thumbnail{flex:0 0 auto;width:100%;height:clamp(55px,13vh,100px);border-radius:8px}
+ .nexus-stage-layout[data-stage-mode="screen"] .nexus-stage-thumbnail .lk-participant-metadata{display:none!important}
+ .nexus-stage-layout[data-stage-mode="screen"] .nexus-primary-stage .lk-participant-metadata{display:none!important}
+ .nexus-stage-layout[data-stage-mode="screen"] .nexus-stage-mode-label{display:none}
+ .nexus-share-fullscreen-button{top:max(8px,env(safe-area-inset-top,0px));right:max(8px,env(safe-area-inset-right,0px));padding:7px 9px;font-size:11px}
+ .nexus-share-view-controls{top:48px;right:max(8px,env(safe-area-inset-right,0px))}
+ .nexus-share-view-controls button{padding:7px 9px;font-size:11px}
+ .nexus-conference-stage[data-share-focus="true"] .nexus-stage-filmstrip,.nexus-conference-stage[data-share-focus="true"] .nexus-share-view-controls,.nexus-conference-stage[data-share-focus="true"] .nexus-float-toolbar{display:none!important}
+ .nexus-conference-stage[data-share-focus="true"] .nexus-share-fullscreen-button{z-index:85}
+}
+@media(max-width:1100px) and (orientation:landscape) and (pointer:coarse){.nexus-stage-layout[data-stage-mode="screen"][data-share-cameras="true"] .nexus-stage-filmstrip{bottom:calc(54px + env(safe-area-inset-bottom,0px))}}
+
+.nexus-share-snapshot{display:block;max-width:90%;max-height:48%;min-height:0;object-fit:contain;border-radius:8px;border:1px solid #48484d}.nexus-share-snapshot-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.nexus-share-snapshot-actions button:disabled{opacity:.65;cursor:wait}
+
+.nexus-conference-stage{background:var(--nexus-room-background,#090a0c)}
+.nexus-conference-stage .nexus-camera-grid{background:var(--nexus-room-background,#090a0c)}
+
+/* Options are a viewport-level dialog, independent of stage layout and rotation. */
+.nexus-meeting-settings-overlay{position:fixed;inset:0;z-index:160;display:flex;align-items:center;justify-content:center;background:#0008;padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));box-sizing:border-box}
+.nexus-meeting-settings-panel{width:min(100%,560px);max-height:100%;display:flex;flex-direction:column;overflow:hidden;min-height:0;min-width:0}
+.nexus-meeting-settings-header{flex:none;padding:12px 16px;border-bottom:1px solid #3f3f46}
+.nexus-meeting-settings-content{padding:12px 16px;overflow-y:auto;overscroll-behavior:contain;min-height:0;display:flex;flex-direction:column;gap:10px}
+.nexus-meeting-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.nexus-meeting-settings-grid button{min-height:44px;min-width:0;overflow-wrap:anywhere}
+.nexus-meeting-settings-grid button svg{flex-shrink:0}
+@media(max-height:450px){.nexus-meeting-settings-panel{width:min(100%,680px)}.nexus-meeting-settings-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.nexus-meeting-settings-header{padding:5px 12px}}
+@media(max-width:340px){.nexus-meeting-settings-grid{grid-template-columns:1fr}}

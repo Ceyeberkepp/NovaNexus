@@ -30,6 +30,7 @@ else
  echo "ss unavailable"
 fi
 echo ""
+if [[ -f scripts/media-readiness.sh ]]; then bash scripts/media-readiness.sh || true; fi
 echo "Expected external media path: Public gateway -> Proxmox host -> LightNAS Proxmox LXC -> NovaNexus nested Linux container -> Docker LiveKit."
 echo "Media forwarding needed: TCP 7881, UDP 7882, UDP 3478 (or a separately reachable TURN relay)."
 echo "Cloudflare HTTP tunnels carry WSS signaling on 443, NOT these UDP media packets."

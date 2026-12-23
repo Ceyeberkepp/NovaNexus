@@ -3,6 +3,11 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm install --no-audit --no-fund
 COPY . .
+# Render the existing brand mark into opaque square mobile icons.
+RUN apk add --no-cache imagemagick librsvg \
+    && for size in 180 192 512; do \
+         magick -background none public/nexus-workspace-icon.svg -resize "$((size * 85 / 100))x$((size * 85 / 100))" -background '#2B0746' -gravity center -alpha remove -alpha off -extent "${size}x${size}" "PNG24:public/nexus-icon-${size}.png" || exit 1; \
+       done
 RUN npm run build
 
 FROM golang:1.27-alpine AS backend

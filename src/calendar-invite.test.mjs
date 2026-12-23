@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {calendarInvitation} from './calendar-invite.mjs';
+const event={title:'Weekly & sync',date:'2026-12-15',time:'09:30:00',duration:60,attendees:['a@example.org','b@example.org'],link:'/12345678'};
+test('invitation encodes BCC and meeting details',()=>{const result=calendarInvitation(event,'https://meet.example.org');assert.ok(result.mailto.startsWith('mailto:?bcc=a%40example.org,b%40example.org&'));assert.ok(result.body.includes('https://meet.example.org/12345678'));assert.ok(result.mailto.includes('Weekly%20%26%20sync'));assert.ok(result.body.includes('confirm time zone'));});
+test('rejects empty attendees and header injection',()=>{assert.throws(()=>calendarInvitation({...event,attendees:[]},'https://meet.example.org'));assert.throws(()=>calendarInvitation({...event,attendees:['a@example.org\r\nbcc:x@example.org']},'https://meet.example.org'));});
+test('does not include arbitrary link',()=>{assert.ok(!calendarInvitation({...event,link:'https://evil.example'},'https://meet.example.org').body.includes('evil.example'));});

@@ -1,3 +1,4 @@
+import {T,LanguageSelect} from './LocaleProvider';
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
 import {Phone,PhoneIncoming,PhoneOutgoing,PhoneMissed,Video,Search,Users,SlidersHorizontal,Headphones,ChevronDown,History,PhoneCall,RefreshCw,Voicemail,PhoneForwarded,X} from 'lucide-react';
 import {readChatPreferences} from './ChatPreferences';
@@ -78,7 +79,7 @@ export default function CallsPanel({user,users}){
  },[calls,filter,user.id,sort]);
  return <section className="flex h-full min-h-0 flex-col bg-white text-slate-800">
   <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
-    <div className="flex items-center gap-4"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white"><Phone size={20}/></span><h1 className="text-xl font-bold tracking-tight">Calls</h1><span className="border-b-2 border-indigo-600 px-3 py-2 text-sm font-semibold text-indigo-700">Personal</span></div>
+    <div className="flex items-center gap-4"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white"><Phone size={20}/></span><h1 className="text-xl font-bold tracking-tight"><T>Calls</T></h1><span className="border-b-2 border-indigo-600 px-3 py-2 text-sm font-semibold text-indigo-700">Personal</span></div>
     <button type="button" className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50" onClick={()=>setShowContacts(x=>!x)}><Users size={16}/> {showContacts?'Hide contacts':'View contacts'}</button>
   </header>
   <div className="flex min-h-0 flex-1 flex-col md:flex-row">

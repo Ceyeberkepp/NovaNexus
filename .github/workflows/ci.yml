@@ -28,6 +28,8 @@ jobs:
       PORT: 3000
       OLLAMA_URL: http://127.0.0.1:19000
       OLLAMA_MODEL: qwen2.5:0.5b
+      NEXUS_RESUMABLE_UPLOADS: 'true'
+      NEXUS_RESUMABLE_QUOTA_BYTES: '33554432'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -56,6 +58,12 @@ jobs:
         run: node --test tests/meeting-origin.test.mjs
       - name: Test meeting camera publication and remote subscription diagnostics
         run: node --test tests/meeting-diagnostics.test.mjs
+      - name: Verify group conversation scrolling and new-message counting
+        run: node --test src/group-conversation-scroll.test.mjs
+      - name: Verify GIPHY references and browser-only provider integration
+        run: node --test src/giphy-chat.test.mjs
+      - name: Verify independent NIME PCM playout laboratory
+        run: node --test src/nime-jitter-buffer.test.mjs src/nime-pcm-playout-lab.test.mjs src/nime-video-playout-lab.test.mjs
       - name: Verify Go backend
         run: |
           go mod tidy
@@ -183,6 +191,18 @@ jobs:
           curl -fsS -b /tmp/nova-cookie2 -H "Content-Type: application/json" -d '{"name":"Test Group","description":"Integration"}' "$base/api/admin/groups" | grep -q id
           curl -fsS -b /tmp/nova-cookie2 "$base/api/admin/groups" | grep -q "Test Group"
           curl -fsS -b /tmp/nova-cookie2 "$base/api/admin/logs" | grep -q settings.updated
+      - name: Verify real group conversations and permission revocation
+        run: bash scripts/test-group-chat.sh
+      - name: Verify group directory filtering
+        run: node --test src/group-directory.test.mjs src/group-expression.test.mjs src/group-drafts.test.mjs
+      - name: Verify Workspace Apps approval and personal shortcuts
+        run: |
+          node --test src/workspace-app-catalog.test.mjs
+          bash scripts/test-workspace-apps.sh
+      - name: Verify real resumable attachment transfers
+        run: |
+          node --test src/resumable-attachments.test.mjs
+          bash scripts/test-resumable-attachments.sh
       - name: Verify default Nexus branding paths
         run: |
           node -e "const fs=require('fs');const b=fs.readFileSync('backend/branding.go','utf8');for(const p of ['/nexus-workspace-logo.svg','/nexus-workspace-icon.svg'])if(!b.includes(p))throw Error('Missing default '+p)"
