@@ -26,3 +26,10 @@ test('group app search keeps attached and available links distinct and excludes 
  assert.deepEqual(groupAppSections(apps,' team '),{attached:[attached],available:[]});
  assert.deepEqual(groupAppSections(apps,'no match'),{attached:[],available:[]});
 });
+
+test('workspace catalog matches search terms across name, publisher and category',()=>{
+ const apps=[chat,link];
+ assert.deepEqual(filterApps(apps,{query:' company   organization '}),[link]);
+ assert.deepEqual(filterApps(apps,{query:'company communication'}),[]);
+ assert.deepEqual(filterApps(apps,{query:'chat',category:'Communication'}),[chat]);
+});
