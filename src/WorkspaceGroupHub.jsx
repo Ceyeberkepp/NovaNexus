@@ -1,6 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {MessageCircle,RefreshCw,Send,Paperclip,Search,Plus,Users,ChevronRight,Settings,Lock,ArrowDown} from 'lucide-react';
-import {filterGroupDirectory,retainGroupSelection} from './group-directory.mjs';
+import {filterGroupDirectory,retainGroupSelection,validatedGroupId,selectConfirmedGroup} from './group-directory.mjs';
 import ChatGifPicker from './ChatGifPicker';
 import {GiphyMessage,useGiphyConfig} from './GiphyChat';
 import {gifReference} from './giphy-chat.mjs';
@@ -35,7 +35,15 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
  const [groups,setGroups]=useState([]),[selected,setSelected]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(true),[loaded,setLoaded]=useState(false);
  const [name,setName]=useState(''),[description,setDescription]=useState(''),[member,setMember]=useState(''),[initialMembers,setInitialMembers]=useState([]);
  const [groupQuery,setGroupQuery]=useState(''),[memberQuery,setMemberQuery]=useState(''),[createOpen,setCreateOpen]=useState(false);
- const operation=useRef(null),background=useRef(null);
+ const operation=useRef(null),background=useRef(null),pendingCreated=useRef(null);
+ const [notice,setNotice]=useState('');
+ function applyDirectory(list){
+  setGroups(list);setLoaded(true);
+  const wanted=pendingCreated.current;
+  const matched=selectConfirmedGroup(list,wanted,null);
+  if(matched.confirmed){pendingCreated.current=null;setSelected(matched.selected);setNotice('Group created successfully.');}
+  else {setSelected(id=>retainGroupSelection(list,id));if(wanted!==null)setNotice('Group saved. Waiting for it to appear in your directory.');}
+ }
  const [drafts]=useState(()=>createGroupDraftStore());
  useEffect(()=>drafts.prune(groups.map(g=>g.id)),[groups,drafts]);
  async function refreshBackground(){
@@ -45,8 +53,7 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
    const data=await groupRequest('/api/collaboration/groups',{signal:controller.signal});
    if(!Array.isArray(data.groups))throw Error('Invalid group response');
    if(!controller.signal.aborted&&background.current===controller&&!operation.current){
-    setGroups(data.groups);setLoaded(true);
-    setSelected(id=>retainGroupSelection(data.groups,id));
+    applyDirectory(data.groups);
    }
   }catch(e){if(!controller.signal.aborted&&(e.status===401||e.status===403)){setGroups([]);setSelected(null);setLoaded(false);setError('Group access is no longer available.');}}
   finally{if(background.current===controller)background.current=null;}
@@ -54,16 +61,20 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
  async function run(method,body){
   if(operation.current)return false;
   background.current?.abort();background.current=null;
-  const controller=new AbortController();operation.current=controller;setBusy(true);setError('');
-  let saved=false,created=null;
+  const controller=new AbortController();operation.current=controller;setBusy(true);setError('');setNotice('');
+  let saved=false;
   try{
    if(method){
     const result=await groupRequest('/api/collaboration/groups',{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});
-    saved=true;if(method==='POST')created=result.id;
+    saved=true;if(method==='POST'){
+     const id=validatedGroupId(result.id);
+     if(id===null){setNotice('The server accepted the create request but did not confirm a group ID. Refresh before trying again.');}
+     else pendingCreated.current=id;
+    }
    }
    const data=await groupRequest('/api/collaboration/groups',{signal:controller.signal});
    if(!Array.isArray(data.groups))throw Error('Invalid group response');
-   if(!controller.signal.aborted){setGroups(data.groups);setLoaded(true);refreshUnread?.();setSelected(id=>data.groups.some(g=>g.id===(created??id))?(created??id):null);}
+   if(!controller.signal.aborted){applyDirectory(data.groups);refreshUnread?.();}
    return true;
   }catch(e){if(!controller.signal.aborted){setError(saved?'Change saved, but groups could not be refreshed. Refresh to continue.':e.message);if(saved||!method||e.status===401||e.status===403){setGroups([]);setSelected(null);setLoaded(false);}}return saved;}
   finally{if(operation.current===controller){operation.current=null;setBusy(false);}}
@@ -89,6 +100,7 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
    <div className="flex items-center gap-2"><button type="button" disabled={busy} onClick={()=>run()} className={button+' bg-white flex items-center gap-2 text-slate-600'}><RefreshCw size={15}/> Refresh</button><button type="button" aria-expanded={createOpen} onClick={()=>setCreateOpen(v=>!v)} className="rounded-xl bg-indigo-600 text-white px-4 py-2.5 text-sm font-semibold shadow-sm flex items-center gap-2"><Plus size={17}/>{createOpen?'Close':'New group'}</button></div>
   </header>
   {error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+  {notice&&<p role="status" className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-800">{notice}</p>}
   {busy&&!loaded&&<p role="status" className="text-sm text-slate-500">Loading groups…</p>}
   <div className="grid gap-5 lg:grid-cols-[minmax(255px,330px)_minmax(0,1fr)] items-start">
    <aside className="min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm p-3 sm:p-4 space-y-3">
@@ -102,7 +114,7 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
     {loaded&&!groups.length&&<div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center"><MessageCircle size={25} className="mx-auto mb-2 text-slate-400"/><p className="text-sm text-slate-600">No groups yet.</p><button type="button" onClick={()=>setCreateOpen(true)} className="text-sm text-indigo-700 font-semibold mt-2">Create your first group</button></div>}
     {loaded&&groups.length>0&&<div className="relative"><Search size={17} className="absolute left-3 top-3 text-slate-400"/><input aria-label="Search groups" placeholder="Find groups" value={groupQuery} onChange={e=>setGroupQuery(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2.5 text-base focus:outline-none focus:ring-2 focus:ring-indigo-300"/></div>}
     {loaded&&groups.length>0&&!visibleGroups.length&&<p className="text-sm text-slate-500">No matching groups.</p>}
-    <div className="space-y-2 max-h-[40dvh] lg:max-h-[65dvh] overflow-y-auto">{visibleGroups.map(g=><button key={g.id} type="button" aria-pressed={g.id===selected} className={'flex items-center gap-3 w-full text-left rounded-xl border px-3 py-3 transition-colors '+(g.id===selected?'border-indigo-300 bg-indigo-50 ring-1 ring-indigo-100':'border-transparent bg-white hover:bg-slate-50')} onClick={()=>{setSelected(g.id);setMember('');}}><GroupAvatar group={g}/><span className="min-w-0 flex-1"><strong className="block truncate text-sm text-slate-900">{g.name}</strong><span className="block text-xs text-slate-500 mt-0.5">{g.members.length} members{Number(g.owner)===Number(user.id)?' · Owner':''}</span>{g.description&&<span className="block truncate text-xs text-slate-400 mt-0.5">{g.description}</span>}</span>{unreadByGroup[g.id]>0?<span aria-label={unreadByGroup[g.id]+' unread messages'} className="shrink-0 rounded-full bg-indigo-600 px-2 py-1 text-xs font-bold text-white">{unreadByGroup[g.id]>99?'99+':unreadByGroup[g.id]}</span>:<ChevronRight size={16} className="shrink-0 text-slate-400"/>}</button>)}</div>
+    <div className="space-y-2 max-h-[40dvh] lg:max-h-[65dvh] overflow-y-auto">{visibleGroups.map(g=><button key={g.id} type="button" aria-pressed={g.id===selected} className={'flex items-center gap-3 w-full text-left rounded-xl border px-3 py-3 transition-colors '+(g.id===selected?'border-indigo-300 bg-indigo-50 ring-1 ring-indigo-100':'border-transparent bg-white hover:bg-slate-50')} onClick={()=>{pendingCreated.current=null;setSelected(g.id);setMember('');setNotice('');}}><GroupAvatar group={g}/><span className="min-w-0 flex-1"><strong className="block truncate text-sm text-slate-900">{g.name}</strong><span className="block text-xs text-slate-500 mt-0.5">{g.members.length} members{Number(g.owner)===Number(user.id)?' · Owner':''}</span>{g.description&&<span className="block truncate text-xs text-slate-400 mt-0.5">{g.description}</span>}</span>{unreadByGroup[g.id]>0?<span aria-label={unreadByGroup[g.id]+' unread messages'} className="shrink-0 rounded-full bg-indigo-600 px-2 py-1 text-xs font-bold text-white">{unreadByGroup[g.id]>99?'99+':unreadByGroup[g.id]}</span>:<ChevronRight size={16} className="shrink-0 text-slate-400"/>}</button>)}</div>
    </aside>
    {current?<div className="space-y-4 min-w-0">
     <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center gap-4"><GroupAvatar group={current} size="lg"/><div className="min-w-0 flex-1"><h2 className="text-xl font-bold text-slate-900 break-words">{current.name}</h2><p className="text-sm text-slate-500 break-words">{current.description||'Private collaboration group'}</p><p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Lock size={12}/>{current.members.length} members · {owns?'You are the owner':'Member'}</p></div></div>

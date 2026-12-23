@@ -11,8 +11,8 @@ export function availableApps(apps){
  return Array.isArray(apps)?apps.filter(app=>launchTarget(app)): [];
 }
 export function filterApps(apps,{query='',category='all',added=false}={}){
- const needle=query.trim().toLowerCase();
- return availableApps(apps).filter(app=>(!added||app.added===true)&&(category==='all'||app.category===category)&&(!needle||[app.name,app.description,app.publisher,app.category].some(value=>String(value??'').toLowerCase().includes(needle))));
+ const tokens=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+ return availableApps(apps).filter(app=>(!added||app.added===true)&&(category==='all'||app.category===category)&&tokens.every(token=>[app.name,app.description,app.publisher,app.category].some(value=>String(value??'').toLowerCase().includes(token))));
 }
 export function pinnedApps(apps){return availableApps(apps).filter(app=>app.added===true&&app.pinned===true);}
 

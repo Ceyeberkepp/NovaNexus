@@ -39,8 +39,8 @@ export function useWorkspaceApps(user){
 function Launch({app,onNavigate,children,className}){
  const target=launchTarget(app);
  if(!target)return null;
- if(target.url)return <a className={className} href={target.url} target="_blank" rel="noopener noreferrer" title={app.name}>{children}</a>;
- return <button type="button" className={className} onClick={()=>onNavigate(target.tab)} title={app.name}>{children}</button>;
+ if(target.url)return <a className={className} href={target.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" aria-label={app.name+' (opens in a new tab)'} title={app.name}>{children}</a>;
+ return <button type="button" className={className} onClick={()=>onNavigate(target.tab)} aria-label={app.name} title={app.name}>{children}</button>;
 }
 export function WorkspaceAppPins({apps,onNavigate,collapsed=false}){
  const pins=pinnedApps(apps);
@@ -75,6 +75,7 @@ function AppsPanel({user,catalog,onNavigate}){
  }
  const apps=availableApps(catalog.apps);
  const categories=[...new Set(apps.map(a=>a.category))].sort();
+ useEffect(()=>{if(category!=='all'&&!categories.includes(category))setCategory('all');},[category,categories.join('|')]);
  const visible=filterApps(apps,{query,category,added:section==='added'});
  const admin=user?.role==='Admin';
  function personal(app,action){return mutate('/api/workspace/apps','POST',{key:app.key,action});}

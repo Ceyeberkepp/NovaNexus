@@ -140,7 +140,7 @@ jobs:
           mismatched_email="$(printf '%s' "$body" | python3 -c 'import sys,json; d=json.load(sys.stdin); d["email"]="not-the-owner@local.invalid"; print(json.dumps(d))')"
           test "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d "$mismatched_email" "$create")" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" "$base/api/users")" = 401
-          curl -fsS -b /tmp/nova-cookie2 -X DELETE "$settings" | grep -q '"ok":true'
+          curl -fsS -b /tmp/nova-cookie2 -X DELETE -H 'Content-Type: application/json' -d '{}' "$settings" | grep -q '"ok":true'
           test "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d "$body" "$create")" = 401
       - name: Verify authenticated presence and user-controlled availability
         run: |
@@ -218,6 +218,8 @@ jobs:
         run: bash scripts/test-group-chat.sh
       - name: Verify group directory filtering
         run: node --test src/group-directory.test.mjs src/group-expression.test.mjs src/group-drafts.test.mjs
+      - name: Verify bounded group history and file search
+        run: node --test src/group-search.test.mjs
       - name: Verify Workspace Apps approval and personal shortcuts
         run: |
           node --test src/workspace-app-catalog.test.mjs
