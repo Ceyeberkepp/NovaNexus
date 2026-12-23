@@ -119,6 +119,29 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/nova-cookie2 -H 'Content-Type: application/json' -d '{"version":"invalid","accept":true}' "$base/api/terms")" = "400"
           curl -fsS -b /tmp/nova-cookie2 -H 'Content-Type: application/json' -d "{\"version\":\"$version\",\"accept\":true}" "$base/api/terms" | grep -q '"terms_required":false'
           curl --fail --silent -b /tmp/nova-cookie2 "$base/api/users" | grep -q '"users"'
+      - name: Verify Nova Mail scoped scheduling and idempotency
+        run: |
+          set -euo pipefail
+          base=http://127.0.0.1:3000
+          settings="$base/api/integrations/mail/settings"
+          create="$base/api/integrations/mail/create"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$settings")" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$create")" = 401
+          export MAIL_TEST_EMAIL="$(curl -fsS -b /tmp/nova-cookie2 "$base/api/auth/me" | python3 -c 'import sys,json; print(json.load(sys.stdin)["user"]["email"])')"
+          token="$(curl -fsS -b /tmp/nova-cookie2 -H 'Content-Type: application/json' -d '{"password":"integration-test-new-secure-password"}' "$settings" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+          printf '::add-mask::%s\n' "$token"
+          test "${#token}" = 64
+          body="$(python3 -c 'import json,os; print(json.dumps(dict(requestID="a"*32,title="Mail scheduling integration test",date="2026-12-23",time="10:00",email=os.environ["MAIL_TEST_EMAIL"],duration=30)))')"
+          test "$(curl -s -o /tmp/nova-mail-first.json -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d "$body" "$create")" = 201
+          test "$(curl -s -o /tmp/nova-mail-retry.json -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d "$body" "$create")" = 200
+          python3 -c 'import json; a=json.load(open("/tmp/nova-mail-first.json")); b=json.load(open("/tmp/nova-mail-retry.json")); assert a==b and a["eventId"]>0 and len(a["urlPath"])==9'
+          mismatch="$(printf '%s' "$body" | python3 -c 'import sys,json; d=json.load(sys.stdin); d["title"]="Different meeting"; print(json.dumps(d))')"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d "$mismatch" "$create")" = 409
+          mismatched_email="$(printf '%s' "$body" | python3 -c 'import sys,json; d=json.load(sys.stdin); d["email"]="not-the-owner@local.invalid"; print(json.dumps(d))')"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d "$mismatched_email" "$create")" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" "$base/api/users")" = 401
+          curl -fsS -b /tmp/nova-cookie2 -X DELETE "$settings" | grep -q '"ok":true'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d "$body" "$create")" = 401
       - name: Verify authenticated presence and user-controlled availability
         run: |
           set -euo pipefail
