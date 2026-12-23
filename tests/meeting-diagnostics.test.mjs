@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {summarizeParticipant,summarizeRoom,explainCameraState,summarizeVideoRtpStats,summarizeICETransport,advanceRemoteVideoHealth,remoteVideoTrackChanged} from '../src/meeting-diagnostics.mjs';
+import {summarizeParticipant,summarizeRoom,explainCameraState,summarizeVideoRtpStats,summarizeICETransport,advanceRemoteVideoHealth,remoteVideoTrackChanged,safeCallReport} from '../src/meeting-diagnostics.mjs';
 const mock=(pubs,isLocal=false)=>({name:isLocal?'Me':'Remote',isLocal,trackPublications:new Map(pubs)});
 test('distinguishes remote unpublished from subscription failure',()=>{
  const absent=summarizeParticipant(mock([]));
@@ -152,3 +152,13 @@ test('remote video stall reset clears accumulated packet evidence',()=>{
  report.set('v2',{type:'outbound-rtp',kind:'video'});
  assert.equal(summarizeICETransport(report,'outbound-rtp').state,'no-selected-pair');
  });
+
+
+test('support export includes Android PWA context but excludes raw identifiers and messages',()=>{
+ const key='PRIVATE-SID',secret='private@example.test',ip='192.0.2.1';
+ const report=safeCallReport({snapshot:{connectionState:'connecting',remoteCount:1,participants:[{name:secret,participantKey:key,isLocal:false,cameraState:'not-subscribed'}]},videoStats:{[key]:{packets:10,frames:0,arbitrary:ip,hardware:[{codec:'video/H264',implementation:secret}],ice:{state:'connected',candidateType:'relay',address:ip,protocol:'tcp'}}},remoteVideoHealth:{[key]:{status:'no-video-packets'}},errors:[secret+' '+ip],userAgent:'Android 14 '+secret,standalone:true,network:'wifi',routeAttempt:1,routeSamples:[{at:secret,route:'relay',rttMs:[42,ip]}]});
+ assert.equal(report.platform,'android');assert.equal(report.displayMode,'standalone');assert.equal(report.network,'wifi');assert.equal(report.connectionState,'connecting');
+ assert.equal(report.participants[0].video.packets,10);assert.deepEqual(report.participants[0].video.codecs,['video/h264']);assert.equal(report.participants[0].remoteHealth,'no-video-packets');assert.equal(report.subscriptionErrorCount,1);
+ const encoded=JSON.stringify(report);for(const forbidden of [key,secret,ip,'participantKey','implementation','arbitrary'])assert.ok(!encoded.includes(forbidden),forbidden);
+ assert.equal(safeCallReport().participants.length,0);
+});
