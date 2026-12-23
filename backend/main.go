@@ -173,7 +173,7 @@ func acceptedBrowserOrigin(r *http.Request, secure bool) bool {
 // Only the authenticated attachment upload route accepts multipart bodies.
 func validAPIContentType(method,path,header string) bool {
  if method=="PUT"&&path=="/api/messages/uploads/chunk"{kind,_,err:=mime.ParseMediaType(header);return err==nil&&kind=="application/octet-stream"}
- if method=="POST"&&path=="/api/messages/attachment"{
+ if method=="POST"&&(path=="/api/messages/attachment"||path=="/api/collaboration/groups/attachment"){
   kind,params,err:=mime.ParseMediaType(header)
   return err==nil&&kind=="multipart/form-data"&&params["boundary"]!=""
  }
@@ -194,7 +194,15 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/admin/settings":s.adminSettingsAPI(w,r)
  case "/api/admin/logs":s.adminLogsAPI(w,r)
  case "/api/admin/groups":s.adminGroupsAPI(w,r)
+ case "/api/collaboration/groups":s.groupChatsAPI(w,r)
+ case "/api/collaboration/groups/messages":s.groupChatMessagesAPI(w,r)
+ case "/api/collaboration/groups/search":s.groupMessageSearchAPI(w,r)
+ case "/api/collaboration/groups/apps":s.groupWorkspaceAppsAPI(w,r)
+ case "/api/collaboration/groups/attachment":s.groupAttachmentAPI(w,r)
+ case "/api/collaboration/groups/unread":s.groupUnreadAPI(w,r)
  case "/api/workspace/settings":s.workspaceSettingsAPI(w,r)
+ case "/api/workspace/apps":s.workspaceAppsAPI(w,r)
+ case "/api/admin/workspace/apps":s.adminWorkspaceAppsAPI(w,r)
  case "/api/assistant/chat":s.aiAssistantAPI(w,r)
  case "/api/branding":publicBrandingAPI(s,w,r)
  case "/api/terms":s.termsAPI(w,r)
@@ -207,6 +215,7 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/calls":s.callsAPI(w,r)
  case "/api/presence":s.presenceAPI(w,r)
  case "/api/meetings/token":s.meetingTokenAPI(w,r)
+ case "/api/meetings/moderation":s.meetingModerationAPI(w,r)
  case "/api/meetings/avatars":s.meetingAvatarsAPI(w,r)
  case "/api/meetings/guest-token":s.guestMeetingTokenAPI(w,r)
  case "/api/meetings/guest-info":s.guestMeetingInfoAPI(w,r)
@@ -215,7 +224,9 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/meetings/waiting/cancel":s.cancelMeetingWaitingAPI(w,r)
  case "/api/messages/reactions":s.messageReactionsAPI(w,r)
  case "/api/messages/recent":s.recentMessagesAPI(w,r)
+ case "/api/messages/unread":s.unreadMessagesAPI(w,r)
  case "/api/messages":s.messagesAPI(w,r)
+ case "/api/messages/giphy/config":s.giphyConfigAPI(w,r)
  case "/api/messages/uploads/download":s.resumableDownloadAPI(w,r)
  case "/api/messages/uploads/chunk":s.resumableChunkAPI(w,r)
  case "/api/messages/uploads":s.resumableUploadAPI(w,r)
@@ -256,10 +267,24 @@ func migrate(ctx context.Context,db *pgxpool.Pool) error {
   "CREATE TABLE IF NOT EXISTS user_presence (user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,mode TEXT NOT NULL DEFAULT 'available' CHECK(mode IN ('available','busy','away','offline')),idle BOOLEAN NOT NULL DEFAULT TRUE,last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW())",
   "CREATE TABLE IF NOT EXISTS app_settings (name TEXT PRIMARY KEY,value TEXT NOT NULL)",
   "INSERT INTO app_settings(name,value) VALUES ('workspace_name','NovaNexus Workspace'),('default_meeting_limit','1000'),('session_minutes','480'),('waiting_room_enabled','false'),('waiting_room_message','Please wait for your host to admit you.'),('ai_enabled','true'),('meeting_public_url','') ON CONFLICT(name) DO NOTHING",
+  "CREATE TABLE IF NOT EXISTS workspace_external_apps (id BIGSERIAL PRIMARY KEY,name TEXT NOT NULL UNIQUE,description TEXT NOT NULL,publisher TEXT NOT NULL,url TEXT NOT NULL,enabled BOOLEAN NOT NULL DEFAULT FALSE)",
+  "CREATE TABLE IF NOT EXISTS workspace_app_selections (user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,app_key TEXT NOT NULL CHECK(length(app_key) BETWEEN 1 AND 80),pinned BOOLEAN NOT NULL DEFAULT FALSE,PRIMARY KEY(user_id,app_key))",
+  "CREATE INDEX IF NOT EXISTS workspace_app_selection_key_idx ON workspace_app_selections(app_key)",
   "CREATE TABLE IF NOT EXISTS audit_events (id BIGSERIAL PRIMARY KEY,actor_id BIGINT REFERENCES users(id) ON DELETE SET NULL,event TEXT NOT NULL,target TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
   "CREATE TABLE IF NOT EXISTS workspace_groups (id BIGSERIAL PRIMARY KEY,name TEXT NOT NULL UNIQUE,description TEXT NOT NULL DEFAULT '')",
   "CREATE TABLE IF NOT EXISTS group_members (group_id BIGINT NOT NULL REFERENCES workspace_groups(id) ON DELETE CASCADE,user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,PRIMARY KEY(group_id,user_id))",
+  "CREATE TABLE IF NOT EXISTS collaboration_groups (id BIGSERIAL PRIMARY KEY,name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',owner_id BIGINT NOT NULL REFERENCES users(id),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
+  "CREATE TABLE IF NOT EXISTS collaboration_group_members (group_id BIGINT NOT NULL REFERENCES collaboration_groups(id) ON DELETE CASCADE,user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,PRIMARY KEY(group_id,user_id))",
+  "CREATE TABLE IF NOT EXISTS collaboration_group_apps (group_id BIGINT NOT NULL REFERENCES collaboration_groups(id) ON DELETE CASCADE,app_id BIGINT NOT NULL REFERENCES workspace_external_apps(id) ON DELETE CASCADE,PRIMARY KEY(group_id,app_id))",
+  "CREATE INDEX IF NOT EXISTS collaboration_group_apps_app_idx ON collaboration_group_apps(app_id)",
+  "ALTER TABLE collaboration_group_members ADD COLUMN IF NOT EXISTS last_read_id BIGINT NOT NULL DEFAULT 0 CHECK(last_read_id>=0)",
+  "CREATE INDEX IF NOT EXISTS collaboration_members_user_idx ON collaboration_group_members(user_id,group_id)",
+  "CREATE TABLE IF NOT EXISTS collaboration_group_messages (id BIGSERIAL PRIMARY KEY,group_id BIGINT NOT NULL REFERENCES collaboration_groups(id) ON DELETE CASCADE,sender_id BIGINT NOT NULL REFERENCES users(id),body TEXT NOT NULL CHECK(octet_length(body) BETWEEN 1 AND 4000),client_nonce TEXT NOT NULL CHECK(length(client_nonce) BETWEEN 16 AND 64),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(group_id,sender_id,client_nonce))",
+  "CREATE INDEX IF NOT EXISTS collaboration_group_messages_history_idx ON collaboration_group_messages(group_id,id DESC)",
+  "CREATE TABLE IF NOT EXISTS collaboration_group_attachments (message_id BIGINT PRIMARY KEY REFERENCES collaboration_group_messages(id) ON DELETE CASCADE,filename TEXT NOT NULL,content_type TEXT NOT NULL,content BYTEA NOT NULL,size_bytes INT NOT NULL CHECK(size_bytes BETWEEN 1 AND 10485760 AND size_bytes=octet_length(content)))",
   "CREATE TABLE IF NOT EXISTS direct_messages (id BIGSERIAL PRIMARY KEY,sender_id BIGINT NOT NULL REFERENCES users(id),recipient_id BIGINT NOT NULL REFERENCES users(id),body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 4000),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
+  "CREATE TABLE IF NOT EXISTS message_read_cursors (user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,peer_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,last_read_id BIGINT NOT NULL CHECK(last_read_id>0),PRIMARY KEY(user_id,peer_id))",
+  "CREATE INDEX IF NOT EXISTS direct_messages_recipient_sender_idx ON direct_messages(recipient_id,sender_id,id)",
   "CREATE TABLE IF NOT EXISTS message_attachments (message_id BIGINT PRIMARY KEY REFERENCES direct_messages(id) ON DELETE CASCADE,filename TEXT NOT NULL,content_type TEXT NOT NULL,content BYTEA NOT NULL,size_bytes INT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS message_reactions (message_id BIGINT NOT NULL REFERENCES direct_messages(id) ON DELETE CASCADE,user_id BIGINT NOT NULL REFERENCES users(id),emoji TEXT NOT NULL,PRIMARY KEY(message_id,user_id,emoji))",
   "CREATE TABLE IF NOT EXISTS attachment_uploads (id UUID PRIMARY KEY,owner_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,recipient_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,filename TEXT NOT NULL,total_bytes BIGINT NOT NULL CHECK(total_bytes BETWEEN 1 AND 45000000000),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),expires_at TIMESTAMPTZ NOT NULL,completed_message_id BIGINT UNIQUE REFERENCES direct_messages(id) ON DELETE CASCADE,CHECK(owner_id<>recipient_id))",
@@ -295,7 +320,7 @@ func migrate(ctx context.Context,db *pgxpool.Pool) error {
   "CREATE INDEX IF NOT EXISTS calendar_events_owner_date_idx ON calendar_events(owner_id,event_date,event_time)",
  }
  for _,query:=range statements {if _,e:=db.Exec(ctx,query);e!=nil{return e}}
- return nil
+ return migrateRoleGroups(ctx,db)
 }
 func main() {
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
@@ -359,3 +384,5 @@ func main() {
  log.Println("NovaNexus Go API starting");log.Fatal(srv.ListenAndServe())
 }
 func fallback(v,otherwise string) string {if v==""{return otherwise};return v}
+
+
