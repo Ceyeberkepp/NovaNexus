@@ -27,7 +27,11 @@ test "$(code -b "$admin" -X PATCH -d "{\"groupID\":$group,\"userID\":1,\"action\
 # A nonmember (even an admin) cannot be made owner, and ownership cannot be self-transferred.
 test "$(code -b "$member" -X PATCH -d "{\"groupID\":$group,\"userID\":1,\"action\":\"transfer_owner\"}" "$api")" = 404
 test "$(code -b "$member" -X PATCH -d "{\"groupID\":$group,\"userID\":$second_id,\"action\":\"transfer_owner\"}" "$api")" = 403
+# A missing target must not create a dangling membership.
+test "$(code -b "$member" -X PATCH -d "{\"groupID\":$group,\"userID\":9223372036854775807,\"action\":\"add_member\"}" "$api")" = 404
 request "$member" -X PATCH -d "{\"groupID\":$group,\"userID\":1,\"action\":\"add_member\"}" "$api" | grep -q true
+request "$member" -X PATCH -d "{\"groupID\":$group,\"userID\":1,\"action\":\"add_member\"}" "$api" | grep -q true
+request "$member" "$api" | python3 -c 'import json,sys; g=next(g for g in json.load(sys.stdin)["groups"] if g["id"]==int(sys.argv[1])); assert g["members"].count(1)==1' "$group"
 payload='{"text":"Actual persisted collaboration message","nonce":"group-ci-message-001"}'
 first=$(request "$member" -d "$payload" "$url" | python3 -c 'import sys,json;print(json.load(sys.stdin)["message"]["id"])')
 second=$(request "$member" -d "$payload" "$url" | python3 -c 'import sys,json;print(json.load(sys.stdin)["message"]["id"])')
