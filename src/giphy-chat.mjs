@@ -4,13 +4,16 @@ const prefix='nexus:giphy:v1:';
 export function gifReference(id){if(typeof id!=='string'||!pattern.test(id))throw Error('Invalid GIPHY ID');return prefix+id;}
 export function parseGifReference(text){if(typeof text!=='string'||!text.startsWith(prefix))return null;const id=text.slice(prefix.length);return pattern.test(id)?id:null;}
 export function normalizeGiphyQuery(query){return typeof query==='string'?query.trim().slice(0,50):'';}
-export function giphyUrl(key,{query='',id}={}){
+const pageSize=24;
+const maxOffset=query=>query?4999:499;
+export function giphyUrl(key,{query='',id,offset=0}={}){
  query=normalizeGiphyQuery(query);
  if(typeof key!=='string'||!key.trim())throw Error('GIPHY is not configured');
  if(id!==undefined&&(typeof id!=='string'||!pattern.test(id)))throw Error('Invalid GIPHY ID');
+ if(!id&&(!Number.isSafeInteger(offset)||offset<0||offset>maxOffset(query)))throw Error('Invalid GIPHY page offset');
  const endpoint=id?'/'+id:query?'/search':'/trending';
  const url=new URL('https://api.giphy.com/v1/gifs'+endpoint);
- url.searchParams.set('api_key',key);if(!id){url.searchParams.set('rating','pg');url.searchParams.set('limit','24');if(query)url.searchParams.set('q',query.slice(0,50));}
+ url.searchParams.set('api_key',key);if(!id){url.searchParams.set('rating','pg');url.searchParams.set('limit',String(pageSize));if(offset)url.searchParams.set('offset',String(offset));if(query)url.searchParams.set('q',query.slice(0,50));}
  return url.href;
 }
 export function safeGiphyMedia(raw){
@@ -23,12 +26,28 @@ export function giphyItem(item,preview=false){
  const url=names.map(name=>safeGiphyMedia(item.images?.[name]?.url)).find(Boolean);
  return url?{id:item.id,label:String(item.title||'GIF').slice(0,180),url}:null;
 }
-export async function requestGiphy(key,options={},signal){
+async function fetchGiphy(key,options,signal){
  const r=await fetch(giphyUrl(key,options),{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal});
  if(!r.ok)throw Error(r.status===429?'GIPHY rate limit reached; try again later.':'GIPHY is temporarily unavailable.');
- const data=await r.json();
+ return r.json();
+}
+export async function requestGiphy(key,options={},signal){
+ const data=await fetchGiphy(key,options,signal);
  if(options.id){const item=giphyItem(data.data);return item?.id===options.id?item:null;}
  if(!Array.isArray(data.data))throw Error('Invalid GIPHY response');
  // Preserve provider ordering; malformed/unsafe renditions are not rendered.
  return data.data.map(item=>giphyItem(item,true));
+}
+
+// Keep provider ordering, including unavailable slots, and move the cursor by
+// returned records rather than rendered GIFs. Stop on malformed metadata.
+export async function requestGiphyPage(key,{query='',offset=0}={},signal){
+ query=normalizeGiphyQuery(query);
+ const data=await fetchGiphy(key,{query,offset},signal);
+ if(!Array.isArray(data.data)||data.data.length>pageSize)throw Error('Invalid GIPHY response');
+ const items=data.data.map(item=>giphyItem(item,true));
+ const p=data.pagination,count=items.length,next=offset+count;
+ const valid=p?.offset===offset&&p?.count===count&&count>0&&next<=maxOffset(query);
+ const more=Number.isSafeInteger(p?.total_count)?next<p.total_count:count===pageSize;
+ return {items,nextOffset:valid&&more?next:null};
 }
