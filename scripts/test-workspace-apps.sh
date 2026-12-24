@@ -16,7 +16,9 @@ key="external:$id"
 request "$admin" "$apps" | python3 -c 'import json,sys; key=sys.argv[1]; assert any(x["key"]==key and not x["enabled"] for x in json.load(sys.stdin)["apps"])' "$key"
 request "$member" "$apps" | python3 -c 'import json,sys; assert not any(x["key"]==sys.argv[1] for x in json.load(sys.stdin)["apps"])' "$key"
 test "$(code -b "$member" -d "{\"key\":\"$key\",\"action\":\"add\"}" "$apps")" = 403
-request "$admin" -X PATCH -d "{\"id\":$id,\"enabled\":true}" "$manage" | grep -q true
+test "$(code -b "$admin" -X PATCH -d "{\"id\":$id,\"enabled\":true}" "$manage")" = 400
+digest=$(request "$admin" "$apps" | python3 -c 'import json,sys; print(next(x["approvalDigest"] for x in json.load(sys.stdin)["apps"] if x["key"]==sys.argv[1]))' "$key")
+request "$admin" -X PATCH -d "{\"id\":$id,\"enabled\":true,\"approvalDigest\":\"$digest\"}" "$manage" | grep -q true
 test "$(code -b "$member" -d "{\"key\":\"$key\",\"action\":\"pin\"}" "$apps")" = 409
 request "$member" -d "{\"key\":\"$key\",\"action\":\"add\"}" "$apps" | grep -q true
 request "$member" -d "{\"key\":\"$key\",\"action\":\"pin\"}" "$apps" | grep -q true
@@ -41,7 +43,8 @@ request "$admin" -X PATCH -d "{\"id\":$id,\"enabled\":false}" "$manage" | grep -
 request "$admin" "$group_apps" | python3 -c 'import json,sys; assert json.load(sys.stdin)["apps"]==[]'
 test "$(code -b "$member" -d "{\"key\":\"$key\",\"action\":\"add\"}" "$group_apps")" = 403
 test "$(code -b "$member" -d "{\"key\":\"$key\",\"action\":\"add\"}" "$apps")" = 403
-request "$admin" -X PATCH -d "{\"id\":$id,\"enabled\":true}" "$manage" | grep -q true
+digest=$(request "$admin" "$apps" | python3 -c 'import json,sys; print(next(x["approvalDigest"] for x in json.load(sys.stdin)["apps"] if x["key"]==sys.argv[1]))' "$key")
+request "$admin" -X PATCH -d "{\"id\":$id,\"enabled\":true,\"approvalDigest\":\"$digest\"}" "$manage" | grep -q true
 request "$member" "$apps" | python3 -c 'import json,sys; a=next(x for x in json.load(sys.stdin)["apps"] if x["key"]==sys.argv[1]); assert not a["added"] and not a["pinned"]' "$key"
 request "$admin" "$group_apps" | python3 -c 'import json,sys; assert json.load(sys.stdin)["apps"]==[]'
 request "$member" -d "{\"key\":\"$key\",\"action\":\"add\"}" "$group_apps" | grep -q true
@@ -59,11 +62,14 @@ test "$(code -b "$member" -X PUT -d "$edit" "$manage")" = 403
 test "$(code -b "$admin" -X PUT -d "{\"id\":$id,\"enabled\":true}" "$manage")" = 400
 test "$(code -b "$admin" -X PUT -d "{\"id\":$id,\"name\":\"Bad\",\"description\":\"Bad\",\"publisher\":\"Test\",\"url\":\"http://unsafe.example.test\"}" "$manage")" = 400
 request "$member" "$apps" | python3 -c 'import json,sys; a=next(x for x in json.load(sys.stdin)["apps"] if x["key"]==sys.argv[1]); assert a["enabled"] and a["added"] and a["pinned"]' "$key"
+old_digest=$digest
 request "$admin" -X PUT -d "$edit" "$manage" | grep -q true
+test "$(code -b "$admin" -X PATCH -d "{\"id\":$id,\"enabled\":true,\"approvalDigest\":\"$old_digest\"}" "$manage")" = 409
 request "$member" "$apps" | python3 -c 'import json,sys; assert not any(x["key"]==sys.argv[1] for x in json.load(sys.stdin)["apps"])' "$key"
 request "$member" "$group_apps" | python3 -c 'import json,sys; assert not any(a["key"]==sys.argv[1] for a in json.load(sys.stdin)["apps"])' "$key"
 request "$admin" "$apps" | python3 -c 'import json,sys; a=next(x for x in json.load(sys.stdin)["apps"] if x["key"]==sys.argv[1]); assert not a["enabled"] and a["name"]=="Edited portal" and a["url"]=="https://new.example.test/"' "$key"
-request "$admin" -X PATCH -d "{\"id\":$id,\"enabled\":true}" "$manage" | grep -q true
+digest=$(request "$admin" "$apps" | python3 -c 'import json,sys; print(next(x["approvalDigest"] for x in json.load(sys.stdin)["apps"] if x["key"]==sys.argv[1]))' "$key")
+request "$admin" -X PATCH -d "{\"id\":$id,\"enabled\":true,\"approvalDigest\":\"$digest\"}" "$manage" | grep -q true
 request "$member" "$apps" | python3 -c 'import json,sys; a=next(x for x in json.load(sys.stdin)["apps"] if x["key"]==sys.argv[1]); assert a["enabled"] and not a["added"] and not a["pinned"]' "$key"
 request "$admin" -X DELETE -d "{\"id\":$id}" "$manage" | grep -q true
 request "$member" "$apps" | python3 -c 'import json,sys; assert not any(x["key"]==sys.argv[1] for x in json.load(sys.stdin)["apps"])' "$key"
