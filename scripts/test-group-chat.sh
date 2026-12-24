@@ -10,6 +10,15 @@ code(){ curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/js
 test "$(code "$api")" = 401
 # Regular users can create private collaboration groups; workspace Admin role grants no access.
 group=$(request "$member" -d '{"name":"Collaboration CI","description":"Separate from RBAC"}' "$api" | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
+
+# The directory must page all memberships without revealing another user's group.
+page_group=$(request "$member" -d '{"name":"A directory page CI"}' "$api" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
+test "$(code -b "$member" "$api?limit=251")" = 400
+test "$(code -b "$member" "$api?after=-1")" = 400
+request "$member" "$api?after=$((group-1))&limit=1" | python3 -c 'import json,sys; d=json.load(sys.stdin); g=int(sys.argv[1]); assert [r["id"] for r in d["groups"]]==[g] and d["nextAfter"]==g' "$group"
+request "$member" "$api?after=$group&limit=1" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert [r["id"] for r in d["groups"]]==[int(sys.argv[1])] and d["nextAfter"] is None' "$page_group"
+request "$admin" "$api?after=$((group-1))&limit=1" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert not any(r["id"] in [int(x) for x in sys.argv[1:]] for r in d["groups"])' "$group" "$page_group"
+request "$member" -X PATCH -d "{\"groupID\":$page_group,\"action\":\"delete_group\",\"confirmName\":\"A directory page CI\"}" "$api" | grep -q true
 url="$base/api/collaboration/groups/messages?group=$group"
 request "$member" "$api" | python3 -c 'import json,sys; assert any(g["id"]==int(sys.argv[1]) for g in json.load(sys.stdin)["groups"])' "$group"
 request "$admin" "$api" | python3 -c 'import json,sys; assert not any(g["id"]==int(sys.argv[1]) for g in json.load(sys.stdin)["groups"])' "$group"
