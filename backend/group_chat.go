@@ -98,9 +98,12 @@ func (s *Server) groupChatsAPI(w http.ResponseWriter,r *http.Request){
   if req.UserID!=actor.ID||owner==actor.ID{fail(w,403,"The group owner cannot leave");return}
  }else if owner!=actor.ID||req.UserID==owner{fail(w,403,"Only the group owner can change other members");return}
  if req.Action=="add_member"{
-  var active bool
-  if err=tx.QueryRow(ctx,"SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND active)",req.UserID).Scan(&active);err!=nil{fail(w,503,"User unavailable");return}
-  if !active{fail(w,404,"Active user not found");return}
+  // As with initial invitations and owner transfer, hold the active user row
+  // through the membership write; account deactivation must serialize with it.
+  var activeID int64
+  err=tx.QueryRow(ctx,"SELECT id FROM users WHERE id=$1 AND active FOR SHARE",req.UserID).Scan(&activeID)
+  if errors.Is(err,pgx.ErrNoRows){fail(w,404,"Active user not found");return}
+  if err!=nil{fail(w,503,"User unavailable");return}
   _,err=tx.Exec(ctx,"INSERT INTO collaboration_group_members(group_id,user_id,last_read_id) SELECT $1,$2,COALESCE(MAX(id),0) FROM collaboration_group_messages WHERE group_id=$1 ON CONFLICT DO NOTHING",req.GroupID,req.UserID)
  }else if req.Action=="transfer_owner"{
   // The locked group row serializes transfers, membership changes and sends.
