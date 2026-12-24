@@ -62,6 +62,8 @@ jobs:
         run: node --test src/group-conversation-scroll.test.mjs
       - name: Verify GIPHY references and browser-only provider integration
         run: node --test src/giphy-chat.test.mjs
+      - name: Verify direct-chat scheduling and recipient boundaries
+        run: node --test src/chat-meeting-actions.test.mjs
       - name: Verify independent NIME PCM playout laboratory
         run: node --test src/nime-jitter-buffer.test.mjs src/nime-pcm-playout-lab.test.mjs src/nime-video-playout-lab.test.mjs
       - name: Verify Go backend
