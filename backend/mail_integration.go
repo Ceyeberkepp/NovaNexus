@@ -31,18 +31,24 @@ func(s *Server) mailIntegrationSettings(w http.ResponseWriter,r *http.Request){
  switch r.Method{
  case "GET":
   var active bool
-  err=s.db.QueryRow(r.Context(),"SELECT EXISTS(SELECT 1 FROM mail_integration_tokens WHERE owner_id=$1 AND expires_at>now())",u.ID).Scan(&active)
+  err=s.db.QueryRow(r.Context(),"SELECT EXISTS(SELECT 1 FROM mail_integration_tokens t JOIN users u ON u.id=t.owner_id WHERE t.owner_id=$1 AND t.expires_at>now() AND t.credential_epoch=u.mail_credential_epoch AND u.active AND NOT u.must_change_password)",u.ID).Scan(&active)
   if err!=nil{fail(w,503,"Integration unavailable");return};respond(w,200,map[string]any{"active":active})
  case "POST":
   var c struct{Password,Code string}
   if asJSON(r,&c)!=nil||len(c.Password)>1024{fail(w,400,"Invalid request");return}
   if s.limited(r,"mail-integration:"+u.Email){fail(w,429,"Too many attempts");return}
-  var hash string
-  if err=s.db.QueryRow(r.Context(),"SELECT password_hash FROM users WHERE id=$1 AND active=TRUE",u.ID).Scan(&hash);err!=nil||!verifyPassword(c.Password,hash){fail(w,403,"Password verification failed");return}
-  if u.MFAEnabled&&!s.verifySecondFactor(w,r,u.ID,c.Code){return}
+  var hash string;var mfaEnabled bool;var epoch int64
+  if err=s.db.QueryRow(r.Context(),"SELECT password_hash,mfa_enabled,mail_credential_epoch FROM users WHERE id=$1 AND active AND NOT must_change_password AND terms_version=$2",u.ID,termsVersion).Scan(&hash,&mfaEnabled,&epoch);err!=nil||!verifyPassword(c.Password,hash){fail(w,403,"Password verification failed");return}
+  if mfaEnabled&&!s.verifySecondFactor(w,r,u.ID,c.Code){return}
   token:=randomHex(32)
-  _,err=s.db.Exec(r.Context(),"INSERT INTO mail_integration_tokens(owner_id,token_hash,expires_at) VALUES($1,$2,now()+interval '30 days') ON CONFLICT(owner_id) DO UPDATE SET token_hash=excluded.token_hash,expires_at=excluded.expires_at",u.ID,tokenHash(token))
+  // Credential changes after verification must not produce a usable token.
+  tag,err:=s.db.Exec(r.Context(),`INSERT INTO mail_integration_tokens(owner_id,token_hash,expires_at,credential_epoch)
+   SELECT id,$2,now()+interval '30 days',mail_credential_epoch FROM users
+   WHERE id=$1 AND mail_credential_epoch=$3 AND active AND NOT must_change_password AND terms_version=$4
+   ON CONFLICT(owner_id) DO UPDATE SET token_hash=excluded.token_hash,expires_at=excluded.expires_at,credential_epoch=excluded.credential_epoch
+   WHERE mail_integration_tokens.credential_epoch<=excluded.credential_epoch`,u.ID,tokenHash(token),epoch,termsVersion)
   if err!=nil{fail(w,503,"Integration unavailable");return}
+  if tag.RowsAffected()!=1{fail(w,409,"Account security changed. Sign in and try again.");return}
   s.audit(r,u.ID,"mail.integration.token.created","30 day scheduling token")
   respond(w,201,map[string]any{"token":token,"expiresInDays":30})
  case "DELETE":
@@ -66,7 +72,7 @@ func(s *Server) mailIntegrationCreate(w http.ResponseWriter,r *http.Request){
  ctx:=r.Context();tx,err:=s.db.Begin(ctx);if err!=nil{fail(w,503,"Integration unavailable");return};defer tx.Rollback(ctx)
  var owner int64
  err=tx.QueryRow(ctx,`SELECT u.id FROM mail_integration_tokens t JOIN users u ON u.id=t.owner_id
- WHERE t.token_hash=$1 AND t.expires_at>now() AND u.active AND NOT u.must_change_password AND u.terms_version=$2 AND lower(u.email)=lower($3) FOR UPDATE OF t`,tokenHash(token),termsVersion,c.Email).Scan(&owner)
+ WHERE t.token_hash=$1 AND t.expires_at>now() AND u.active AND NOT u.must_change_password AND u.terms_version=$2 AND lower(u.email)=lower($3) AND t.credential_epoch=u.mail_credential_epoch FOR UPDATE OF t FOR SHARE OF u`,tokenHash(token),termsVersion,c.Email).Scan(&owner)
  if err!=nil{fail(w,401,"Integration authorization unavailable");return}
  var id int64;var room,previousDigest string
  err=tx.QueryRow(ctx,"SELECT event_id,room,request_hash FROM mail_integration_requests WHERE owner_id=$1 AND request_id=$2",owner,c.RequestID).Scan(&id,&room,&previousDigest)

@@ -56,6 +56,7 @@ export default function WorkspaceApps({user,catalog,onNavigate}){
 function AppsPanel({user,catalog,onNavigate}){
  const [query,setQuery]=useState(''),[category,setCategory]=useState('all'),[section,setSection]=useState('all'),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[failure,setFailure]=useState('');
  const [form,setForm]=useState({name:'',description:'',publisher:'',url:''});
+ const [editing,setEditing]=useState(null);
  const lock=useRef(false),lifecycle=useRef(null);
  useEffect(()=>{const controller=new AbortController();lifecycle.current=controller;return()=>controller.abort();},[]);
  async function mutate(path,method,body){
@@ -80,7 +81,9 @@ function AppsPanel({user,catalog,onNavigate}){
  const admin=user?.role==='Admin';
  function personal(app,action){return mutate('/api/workspace/apps','POST',{key:app.key,action});}
  function organization(app,method,extra={}){return mutate('/api/admin/workspace/apps',method,{id:Number(app.key.split(':')[1]),...extra});}
- async function create(e){e.preventDefault();if(await mutate('/api/admin/workspace/apps','POST',form)&&!lifecycle.current?.signal.aborted)setForm({name:'',description:'',publisher:'',url:''});}
+ function resetForm(){setEditing(null);setForm({name:'',description:'',publisher:'',url:''});}
+ function edit(app){setEditing(app.key);setForm({name:app.name,description:app.description,publisher:app.publisher,url:app.url});setFailure('');setNotice('');}
+ async function create(e){e.preventDefault();const body=editing?{...form,id:Number(editing.split(':')[1])}:form;if(await mutate('/api/admin/workspace/apps',editing?'PUT':'POST',body)&&!lifecycle.current?.signal.aborted)resetForm();}
  const button='rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold disabled:opacity-50';
  return <section className="mx-auto max-w-6xl p-4 space-y-5 md:p-8">
   <header className="flex flex-wrap justify-between items-center gap-3"><div><h1 className="text-2xl font-bold">Workspace Apps</h1><p className="text-sm text-slate-500">Browse built-in apps and organization-approved links.</p></div><button className={button} disabled={busy} onClick={()=>catalog.refresh()}>Refresh</button></header>
@@ -91,13 +94,13 @@ function AppsPanel({user,catalog,onNavigate}){
   {catalog.loading?<p role="status" className="text-sm text-slate-500">Loading apps…</p>:section==='manage'&&admin?
    <div className="grid lg:grid-cols-[minmax(260px,1fr)_minmax(0,2fr)] gap-4">
     <form onSubmit={create} className="border rounded-xl p-4 space-y-3 h-fit">
-     <h2 className="font-semibold">New organization link</h2><p className="text-xs text-slate-500">Links open in a new tab. No connector credentials or tokens should be included in the URL. New links require a separate approval action.</p>
+     <h2 className="font-semibold">{editing?'Edit organization link':'New organization link'}</h2>{editing&&<p role="status" className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Saving removes existing personal and group shortcuts and revokes approval. Review and approve the updated link before members can add it again.</p>}<p className="text-xs text-slate-500">Links open in a new tab. No connector credentials or tokens should be included in the URL. New and edited links require a separate approval action.</p>
      {[['name','App name',100],['publisher','Publisher',100],['description','Description',500],['url','HTTPS URL',2048]].map(([key,label,max])=><label key={key} className="block text-sm font-medium">{label}<input required type={key==='url'?'url':'text'} maxLength={max} value={form[key]} onChange={e=>setForm(old=>({...old,[key]:e.target.value}))} className="block w-full border rounded-lg px-3 py-2 mt-1 text-base" /></label>)}
-     <button type="submit" disabled={busy} className="rounded-lg bg-indigo-600 text-white px-4 py-2 text-sm disabled:opacity-50">Create link</button>
+     <div className="flex flex-wrap gap-2"><button type="submit" disabled={busy} className="rounded-lg bg-indigo-600 text-white px-4 py-2 text-sm disabled:opacity-50">{editing?'Save and revoke approval':'Create link'}</button>{editing&&<button type="button" disabled={busy} className={button} onClick={resetForm}>Cancel edit</button>}</div>
     </form>
     <div className="space-y-3">
      {!catalog.apps.some(a=>a.kind==='external')&&<p className="text-sm text-slate-500">No organization links configured.</p>}
-     {catalog.apps.filter(a=>a.kind==='external').map(app=><article key={app.key} className="border rounded-xl p-4 space-y-2"><h3 className="font-semibold">{app.name}</h3><p className="text-xs text-slate-500 break-all">{app.url}</p><p className="text-xs">{app.enabled?'Approved':'Not approved'}</p><div className="flex flex-wrap gap-2"><button className={button} disabled={busy} onClick={()=>organization(app,'PATCH',{enabled:!app.enabled})}>{app.enabled?'Revoke approval':'Approve link'}</button><button className={button+' text-rose-600'} disabled={busy} onClick={()=>{if(window.confirm('Remove '+app.name+' and all personal shortcuts?'))organization(app,'DELETE')}}>Remove link</button></div></article>)}
+     {catalog.apps.filter(a=>a.kind==='external').map(app=><article key={app.key} className="border rounded-xl p-4 space-y-2"><h3 className="font-semibold">{app.name}</h3><p className="text-xs text-slate-500">{app.publisher}</p><p className="text-sm text-slate-600 break-words">{app.description}</p><p className="text-xs text-slate-500 break-all">{app.url}</p><p className="text-xs">{app.enabled?'Approved':'Not approved'}</p><div className="flex flex-wrap gap-2"><button type="button" className={button} disabled={busy} onClick={()=>edit(app)}>Edit link</button><button className={button} disabled={busy||(!app.enabled&&!app.approvalDigest)} onClick={()=>organization(app,'PATCH',{enabled:!app.enabled,...(!app.enabled?{approvalDigest:app.approvalDigest}:{})})}>{app.enabled?'Revoke approval':'Approve link'}</button><button className={button+' text-rose-600'} disabled={busy} onClick={()=>{if(window.confirm('Remove '+app.name+' and all personal shortcuts?'))organization(app,'DELETE')}}>Remove link</button></div></article>)}
     </div>
    </div>:
    <><div className="flex flex-wrap gap-2"><input aria-label="Search workspace apps" placeholder="Search apps" value={query} onChange={e=>setQuery(e.target.value)} className="flex-1 min-w-[150px] border rounded-lg p-3 text-base"/><select aria-label="App category" value={category} onChange={e=>setCategory(e.target.value)} className="min-w-0 border rounded-lg px-3 py-2 text-sm"><option value="all">All categories</option>{categories.map(c=><option key={c}>{c}</option>)}</select></div>

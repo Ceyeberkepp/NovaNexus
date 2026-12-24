@@ -77,7 +77,7 @@ export default function AccountSecurity({user,embedded=false}){
    </div>
    <div className="mt-5 rounded-2xl border border-slate-100 bg-white p-6">
     <h2 className="text-xl font-black text-slate-900">Nova Mail integration</h2>
-    <p className="mt-2 text-sm text-slate-500">Allow Nova Mail to schedule Nexus meetings for this account only. Enter your current password and authenticator code above before generating the scoped token.</p>
+    <p className="mt-2 text-sm text-slate-500">Allow Nova Mail to schedule Nexus meetings for this account only. Account security changes invalidate existing scheduling tokens. Enter your current password and authenticator code above before generating the scoped token.</p>
     <div className="mt-4 flex flex-wrap gap-3">
      <button disabled={mailBusy||busy||!password||(enabled&&!code)} className="rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-40" onClick={()=>mailIntegration('create')}>Generate scheduling token</button>
      <button disabled={mailBusy||busy} className="rounded-xl border px-4 py-3 text-sm font-bold disabled:opacity-40" onClick={()=>mailIntegration('revoke')}>Revoke token</button>

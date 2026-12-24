@@ -1,6 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {MessageCircle,RefreshCw,Send,Paperclip,Search,Plus,Users,ChevronRight,Settings,Lock,ArrowDown} from 'lucide-react';
-import {filterGroupDirectory,retainGroupSelection,validatedGroupId,selectConfirmedGroup} from './group-directory.mjs';
+import {filterGroupDirectory,retainGroupSelection,validatedGroupId,selectConfirmedGroup,loadGroupDirectory} from './group-directory.mjs';
 import ChatGifPicker from './ChatGifPicker';
 import {GiphyMessage,useGiphyConfig} from './GiphyChat';
 import {gifReference} from './giphy-chat.mjs';
@@ -50,10 +50,9 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
   if(document.visibilityState!=='visible'||operation.current||background.current)return;
   const controller=new AbortController();background.current=controller;
   try{
-   const data=await groupRequest('/api/collaboration/groups',{signal:controller.signal});
-   if(!Array.isArray(data.groups))throw Error('Invalid group response');
+   const list=await loadGroupDirectory(after=>groupRequest('/api/collaboration/groups?after='+after,{signal:controller.signal}));
    if(!controller.signal.aborted&&background.current===controller&&!operation.current){
-    applyDirectory(data.groups);
+    applyDirectory(list);
    }
   }catch(e){if(!controller.signal.aborted&&(e.status===401||e.status===403)){setGroups([]);setSelected(null);setLoaded(false);setError('Group access is no longer available.');}}
   finally{if(background.current===controller)background.current=null;}
@@ -72,9 +71,8 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
      else pendingCreated.current=id;
     }
    }
-   const data=await groupRequest('/api/collaboration/groups',{signal:controller.signal});
-   if(!Array.isArray(data.groups))throw Error('Invalid group response');
-   if(!controller.signal.aborted){applyDirectory(data.groups);refreshUnread?.();}
+   const list=await loadGroupDirectory(after=>groupRequest('/api/collaboration/groups?after='+after,{signal:controller.signal}));
+   if(!controller.signal.aborted){applyDirectory(list);refreshUnread?.();}
    return true;
   }catch(e){if(!controller.signal.aborted){setError(saved?'Change saved, but groups could not be refreshed. Refresh to continue.':e.message);if(saved||!method||e.status===401||e.status===403){setGroups([]);setSelected(null);setLoaded(false);}}return saved;}
   finally{if(operation.current===controller){operation.current=null;setBusy(false);}}
@@ -119,7 +117,7 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
    {current?<div className="space-y-4 min-w-0">
     <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center gap-4"><GroupAvatar group={current} size="lg"/><div className="min-w-0 flex-1"><h2 className="text-xl font-bold text-slate-900 break-words">{current.name}</h2><p className="text-sm text-slate-500 break-words">{current.description||'Private collaboration group'}</p><p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Lock size={12}/>{current.members.length} members · {owns?'You are the owner':'Member'}</p></div></div>
     <details className="border border-slate-200 bg-white shadow-sm rounded-xl p-4"><summary className="font-semibold text-slate-800 cursor-pointer"><Users size={17} className="inline mr-2 text-indigo-600"/>Members ({current.members.length})</summary>
-      <ul className="space-y-1 mt-3">{current.members.map(id=><li key={id} className="flex justify-between gap-2 items-center text-sm"><span>{display(id)}{Number(id)===Number(current.owner)?' · Owner':''}</span>{owns&&Number(id)!==Number(current.owner)&&<div className="flex flex-wrap justify-end gap-2"><button type="button" className={button} disabled={busy||users.find(u=>Number(u.id)===Number(id))?.active===false} onClick={()=>{if(window.confirm('Transfer ownership to '+display(id)+'? You will remain a member but lose group management access.'))run('PATCH',{groupID:current.id,userID:Number(id),action:'transfer_owner'});}}>Make owner</button><button type="button" className={button+' text-rose-700'} disabled={busy} onClick={()=>run('PATCH',{groupID:current.id,userID:Number(id),action:'remove_member'})}>Remove</button></div>}</li>)}</ul>
+      <ul className="space-y-1 mt-3">{current.members.map(id=><li key={id} className="flex justify-between gap-2 items-center text-sm"><span>{display(id)}{Number(id)===Number(current.owner)?' · Owner':''}</span>{owns&&Number(id)!==Number(current.owner)&&<div className="flex flex-wrap justify-end gap-2"><button type="button" className={button} disabled={busy||users.find(u=>Number(u.id)===Number(id))?.active===false} onClick={()=>{if(window.confirm('Transfer ownership to '+display(id)+'? You will remain a member but lose group management access.'))run('PATCH',{groupID:current.id,userID:Number(id),action:'transfer_owner'});}}>Make owner</button><button type="button" className={button+' text-rose-700'} disabled={busy} onClick={()=>{if(window.confirm('Remove '+display(id)+' from this private group? They will lose access to its conversation and files.'))run('PATCH',{groupID:current.id,userID:Number(id),action:'remove_member'});}}>Remove</button></div>}</li>)}</ul>
       {owns?<div className="flex flex-wrap gap-2 mt-3"><select aria-label="Add group member" value={member} onChange={e=>setMember(e.target.value)} className="min-w-0 border rounded-lg p-2"><option value="">Select member</option>{candidates.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select><button type="button" disabled={busy||!member} className={button} onClick={async()=>{if(await run('PATCH',{groupID:current.id,userID:Number(member),action:'add_member'}))setMember('');}}>Add member</button></div>:<button type="button" disabled={busy} className={button+' mt-3 text-rose-700'} onClick={()=>{if(window.confirm('Leave this group?'))run('PATCH',{groupID:current.id,userID:Number(user.id),action:'leave'});}}>Leave group</button>}
     </details>
     {owns&&<GroupSettings key={String(current.id)+':'+String(current.owner)} group={current} busy={busy} run={run}/>}
