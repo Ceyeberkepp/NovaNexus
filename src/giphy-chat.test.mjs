@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {gifReference,parseGifReference,giphyUrl,giphyItem,safeGiphyMedia,requestGiphy,normalizeGiphyQuery} from './giphy-chat.mjs';
+import {gifReference,parseGifReference,giphyUrl,giphyItem,safeGiphyMedia,requestGiphy,normalizeGiphyQuery,requestGiphyPage} from './giphy-chat.mjs';
 test('persist only bounded opaque IDs and reject arbitrary URLs or markup',()=>{
  assert.equal(parseGifReference(gifReference('abc123')),'abc123');
  for(const value of ['https://example.test','abc/def','<script>','a'.repeat(65)])assert.throws(()=>gifReference(value),/Invalid/);
@@ -30,4 +30,19 @@ test('trim empty search terms to trending and bound provider queries',()=>{
  assert.equal(new URL(giphyUrl('client-key',{query:'  '})).pathname,'/v1/gifs/trending');
  assert.equal(new URL(giphyUrl('client-key',{query:'  hello  '})).searchParams.get('q'),'hello');
  assert.equal(normalizeGiphyQuery('a'.repeat(60)).length,50);
+});
+
+test('page offsets are bounded separately for trending and search',()=>{
+ assert.equal(new URL(giphyUrl('key',{offset:499})).searchParams.get('offset'),'499');
+ assert.equal(new URL(giphyUrl('key',{query:'cat',offset:4999})).searchParams.get('offset'),'4999');
+ for(const offset of [-1,500,1.5,NaN])assert.throws(()=>giphyUrl('key',{offset}),/offset/);
+ assert.throws(()=>giphyUrl('key',{query:'cat',offset:5000}),/offset/);
+});
+test('pagination consumes all provider records even when some renditions are unsafe',async t=>{
+ const original=globalThis.fetch;t.after(()=>globalThis.fetch=original);
+ const media='https://media.giphy.com/a.gif';let payload={data:[{id:'abc',rating:'pg',images:{fixed_width:{url:media}}},{id:'bad',rating:'r'}],pagination:{offset:24,count:2,total_count:40}};
+ globalThis.fetch=async(url,opts)=>{assert.equal(new URL(url).searchParams.get('offset'),'24');assert.equal(opts.credentials,'omit');return new Response(JSON.stringify(payload));};
+ const page=await requestGiphyPage('key',{query:'cat',offset:24});assert.equal(page.nextOffset,26);assert.equal(page.items.length,2);assert.equal(page.items[1],null);
+ payload={...payload,pagination:{offset:24,count:2,total_count:26}};assert.equal((await requestGiphyPage('key',{query:'cat',offset:24})).nextOffset,null);
+ payload={...payload,pagination:{offset:0,count:2,total_count:40}};assert.equal((await requestGiphyPage('key',{query:'cat',offset:24})).nextOffset,null);
 });
