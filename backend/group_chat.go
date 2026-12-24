@@ -23,11 +23,14 @@ func (s *Server) groupChatsAPI(w http.ResponseWriter,r *http.Request){
  if actor.MustChange{fail(w,403,"Password change required");return}
  ctx:=r.Context()
  if r.Method=="GET"{
+  after,limit:=int64(0),250
+  if raw:=r.URL.Query().Get("after");raw!=""{v,e:=strconv.ParseInt(raw,10,64);if e!=nil||v<0{fail(w,400,"Invalid group directory cursor");return};after=v}
+  if raw:=r.URL.Query().Get("limit");raw!=""{v,e:=strconv.Atoi(raw);if e!=nil||v<1||v>250{fail(w,400,"Group directory limit must be 1–250");return};limit=v}
   rows,err:=s.db.Query(ctx,`SELECT g.id,g.name,g.description,g.owner_id,
   COALESCE(array_agg(m.user_id ORDER BY m.user_id),'{}'::bigint[])
   FROM collaboration_groups g JOIN collaboration_group_members own ON own.group_id=g.id AND own.user_id=$1
   JOIN collaboration_group_members m ON m.group_id=g.id
-  GROUP BY g.id ORDER BY g.name,g.id LIMIT 250`,actor.ID)
+  WHERE g.id>$2 GROUP BY g.id ORDER BY g.id LIMIT $3`,actor.ID,after,limit+1)
   if err!=nil{fail(w,503,"Collaboration groups unavailable");return};defer rows.Close()
   groups:=make([]map[string]any,0)
   for rows.Next(){var id,owner int64;var name,description string;var members []int64
@@ -35,7 +38,9 @@ func (s *Server) groupChatsAPI(w http.ResponseWriter,r *http.Request){
    groups=append(groups,map[string]any{"id":id,"name":name,"description":description,"owner":owner,"members":members})
   }
   if rows.Err()!=nil{fail(w,503,"Collaboration groups unavailable");return}
-  respond(w,200,map[string]any{"groups":groups});return
+  var nextAfter any
+  if len(groups)>limit{groups=groups[:limit];nextAfter=groups[len(groups)-1]["id"]}
+  respond(w,200,map[string]any{"groups":groups,"nextAfter":nextAfter});return
  }
  if r.Method!="POST"&&r.Method!="PATCH"{fail(w,405,"Method not allowed");return}
  var req struct{GroupID,UserID int64;Name,Description,Action,ConfirmName string;MemberIDs []int64}

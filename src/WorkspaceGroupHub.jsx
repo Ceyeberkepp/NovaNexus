@@ -1,6 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {MessageCircle,RefreshCw,Send,Paperclip,Search,Plus,Users,ChevronRight,Settings,Lock,ArrowDown} from 'lucide-react';
-import {filterGroupDirectory,retainGroupSelection,validatedGroupId,selectConfirmedGroup} from './group-directory.mjs';
+import {filterGroupDirectory,retainGroupSelection,validatedGroupId,selectConfirmedGroup,loadGroupDirectory} from './group-directory.mjs';
 import ChatGifPicker from './ChatGifPicker';
 import {GiphyMessage,useGiphyConfig} from './GiphyChat';
 import {gifReference} from './giphy-chat.mjs';
@@ -50,10 +50,9 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
   if(document.visibilityState!=='visible'||operation.current||background.current)return;
   const controller=new AbortController();background.current=controller;
   try{
-   const data=await groupRequest('/api/collaboration/groups',{signal:controller.signal});
-   if(!Array.isArray(data.groups))throw Error('Invalid group response');
+   const list=await loadGroupDirectory(after=>groupRequest('/api/collaboration/groups?after='+after,{signal:controller.signal}));
    if(!controller.signal.aborted&&background.current===controller&&!operation.current){
-    applyDirectory(data.groups);
+    applyDirectory(list);
    }
   }catch(e){if(!controller.signal.aborted&&(e.status===401||e.status===403)){setGroups([]);setSelected(null);setLoaded(false);setError('Group access is no longer available.');}}
   finally{if(background.current===controller)background.current=null;}
@@ -72,9 +71,8 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
      else pendingCreated.current=id;
     }
    }
-   const data=await groupRequest('/api/collaboration/groups',{signal:controller.signal});
-   if(!Array.isArray(data.groups))throw Error('Invalid group response');
-   if(!controller.signal.aborted){applyDirectory(data.groups);refreshUnread?.();}
+   const list=await loadGroupDirectory(after=>groupRequest('/api/collaboration/groups?after='+after,{signal:controller.signal}));
+   if(!controller.signal.aborted){applyDirectory(list);refreshUnread?.();}
    return true;
   }catch(e){if(!controller.signal.aborted){setError(saved?'Change saved, but groups could not be refreshed. Refresh to continue.':e.message);if(saved||!method||e.status===401||e.status===403){setGroups([]);setSelected(null);setLoaded(false);}}return saved;}
   finally{if(operation.current===controller){operation.current=null;setBusy(false);}}
