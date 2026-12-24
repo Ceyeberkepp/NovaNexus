@@ -7,7 +7,7 @@ import {compareNimeRoutes} from './nime-route-comparison.mjs';
 import {videoLatencyCounters,videoLatencyInterval} from './video-latency.mjs';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {RoomEvent,Track} from 'livekit-client';
-import {summarizeRoom,explainCameraState,summarizeVideoRtpStats,summarizeICETransport,advanceRemoteVideoHealth,remoteVideoTrackChanged,videoQualityLayers,videoTransportPair,videoFeedback} from './meeting-diagnostics.mjs';
+import {summarizeRoom,explainCameraState,summarizeVideoRtpStats,summarizeICETransport,advanceRemoteVideoHealth,remoteVideoTrackChanged,videoQualityLayers,videoTransportPair,videoFeedback,safeCallReport} from './meeting-diagnostics.mjs';
 
 import {mediaInterval,advanceQuality,cameraProfile,cameraDegradationPreference,actualCameraProfile} from './media-quality.mjs';
 const WATCHED=[
@@ -28,6 +28,7 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
  },[expanded]);
  const [snapshot,setSnapshot]=useState(()=>summarizeRoom(room));
  const [errors,setErrors]=useState([]);
+ const [copyStatus,setCopyStatus]=useState(''),[manualReport,setManualReport]=useState('');
  const [videoStats,setVideoStats]=useState({});
  const [remoteVideoHealth,setRemoteVideoHealth]=useState({});
  const healthRef=useRef({});
@@ -228,7 +229,13 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
        </div>)}
        {errors.length>0&&<div className="rounded-lg border border-amber-700 bg-amber-900/30 p-3"><strong>Recent subscription errors</strong>{errors.map((e,i)=><p key={i} className="mt-2 break-words">{e}</p>)}</div>}
        <p className="text-zinc-400">This panel reports actual LiveKit track and video frame counters. A local camera preview does not prove remote media delivery. If the connection never reaches connected, check ICE routing first.</p>
-       <button type="button" className="rounded-lg border border-indigo-500 px-3 py-2 text-indigo-200" onClick={()=>navigator.clipboard?.writeText(JSON.stringify({room:snapshot,videoRtpStats:videoStats,remoteVideoHealth,icePath,routeSamples,subscriptionErrors:errors},null,2)).catch(()=>{})}>Copy safe diagnostic report</button>
+       <button type="button" className="rounded-lg border border-indigo-500 px-3 py-2 text-indigo-200" onClick={async()=>{
+        const report=JSON.stringify(safeCallReport({snapshot,videoStats,remoteVideoHealth,icePath,routeSamples,errors,requestedRoute,transportPolicy,routeAttempt,userAgent:navigator.userAgent,standalone:window.matchMedia?.('(display-mode: standalone)').matches||navigator.standalone===true,network:navigator.connection?.type}),null,2);
+        setManualReport('');setCopyStatus('');
+        try{if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable');await navigator.clipboard.writeText(report);setCopyStatus('Diagnostic report copied.');}catch{setManualReport(report);setCopyStatus('Clipboard unavailable. Select and copy the report below.');}
+       }}>Copy safe diagnostic report</button>
+       {copyStatus&&<p role="status">{copyStatus}</p>}
+       {manualReport&&<textarea aria-label="Safe diagnostic report" readOnly rows={8} value={manualReport} onFocus={e=>e.target.select()} className="w-full rounded-lg bg-zinc-900 border border-zinc-700 p-2 text-xs"/>}
      </div>
    </div>}
  </>;

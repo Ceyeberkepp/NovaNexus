@@ -155,3 +155,20 @@ export function videoFeedback(report,stream){
  report?.forEach?.(s=>{if(s.type==='remote-inbound-rtp'&&s.localId===stream.id)result=s;});
  return result;
 }
+
+
+// Support exports have a strict allowlist rather than serializing internal UI
+// state, which contains names, participant keys and arbitrary SDK error text.
+export function safeCallReport({snapshot,videoStats,remoteVideoHealth,icePath,routeSamples,errors,requestedRoute,transportPolicy,routeAttempt,userAgent='',standalone=false,network}={}){
+ const pick=(value,allowed)=>allowed.includes(value)?value:null;
+ const numeric=value=>Number.isFinite(value)&&value>=0?value:null;
+ const fields=(row,keys)=>Object.fromEntries(keys.map(k=>[k,numeric(row?.[k])]));
+ const ice=row=>row?{state:pick(row.state,['connected','checking','no-selected-pair']),candidateType:pick(row.candidateType,['host','srflx','prflx','relay','unknown']),protocol:pick(row.protocol,['udp','tcp','unknown']),relayProtocol:pick(row.relayProtocol,['udp','tcp','tls']),relayed:row.relayed===true}:null;
+ const dims=row=>row?fields(row,['width','height','fps']):null;
+ const lookup=(rows,key)=>rows&&Object.prototype.hasOwnProperty.call(rows,key)?rows[key]:null;
+ const participants=(Array.isArray(snapshot?.participants)?snapshot.participants:[]).slice(0,1001).map((p,i)=>{
+  const v=lookup(videoStats,p.participantKey),h=lookup(remoteVideoHealth,p.participantKey);
+  return {label:p.isLocal?'local':'remote-'+(i+1),local:p.isLocal===true,cameraState:pick(p.cameraState,['not-published','camera-off','not-subscribed','waiting-for-track','publishing','track-ended','video-active']),cameraPublished:p.cameraPublished===true,cameraSubscribed:p.isLocal?null:p.cameraSubscribed===true,video:v?{...fields(v,['packets','bytes','frames','streams','deltaFrames','availableOutgoingBitrate','playoutDelay']),capture:dims(v.capture),received:dims(v.received),publishedDimensions:dims(v.publishedDimensions),ice:ice(v.ice),layers:(Array.isArray(v.layers)?v.layers:[]).slice(0,12).map(row=>({...dims(row),packetsLost:numeric(row.packetsLost),limitation:pick(row.limitation,['none','cpu','bandwidth','other'])})),codecs:(Array.isArray(v.hardware)?v.hardware:[]).slice(0,12).map(row=>pick(row.codec?.toLowerCase?.(),['video/h264','video/vp8','video/vp9','video/av1','video/h265'])).filter(Boolean)}:null,remoteHealth:pick(h?.status,['unavailable','warming-up','receiving','decode-stalled','no-video-packets'])};
+ });
+ return {version:1,platform:/Android/i.test(userAgent)?'android':/iPhone|iPad|iPod/i.test(userAgent)?'apple-mobile':'other',displayMode:standalone?'standalone':'browser',network:pick(network,['wifi','cellular','ethernet','none','unknown','other']),connectionState:pick(snapshot?.connectionState,['connected','connecting','disconnected','reconnecting','signalReconnecting']),requestedRoute:pick(requestedRoute,['auto','relay','relay-only']),transportPolicy:pick(transportPolicy,['all','relay']),routeAttempt:numeric(routeAttempt),remoteCount:numeric(snapshot?.remoteCount),icePath:ice(icePath),participants,routeSamples:(Array.isArray(routeSamples)?routeSamples:[]).slice(-150).map(r=>({route:pick(r.route,['host','srflx','prflx','relay','unknown']),protocol:pick(r.protocol,['udp','tcp','unknown']),relayProtocol:pick(r.relayProtocol,['udp','tcp','tls']),estimatedBps:numeric(r.estimatedBps),videoBps:numeric(r.videoBps),rttMs:(Array.isArray(r.rttMs)?r.rttMs:[]).slice(0,12).map(numeric)})),subscriptionErrorCount:Array.isArray(errors)?errors.length:0};
+}
