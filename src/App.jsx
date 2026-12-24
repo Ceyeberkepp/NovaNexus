@@ -6,6 +6,7 @@ import {gifReference,parseGifReference} from './giphy-chat.mjs';
 import {makeChatGifFile} from './chat-gifs.mjs';
 import CalendarEventDialog from './CalendarEventDialog';
 import {calendarInvitation} from './calendar-invite.mjs';
+import {chatMeetingDraft,chatCallRecipient} from './chat-meeting-actions.mjs';
 import {calendarWeekdays} from './calendar-locales.mjs';
 import {T,LanguageSelect,useLocale} from './LocaleProvider';
 import PersonalMeeting from './PersonalMeeting';
@@ -436,17 +437,18 @@ const MeetingDetailsModal = ({ onClose, onSave }) => {
 };
 
 // --- SCHEDULE PANEL ---
-const SchedulePanel = ({ startMeeting }) => {
+const SchedulePanel = ({ startMeeting,initialDraft,onConsumeDraft }) => {
     const {t:ct,locale}=useLocale();
     const [meetings, setMeetings] = useState([]);
     const [calendarError, setCalendarError] = useState("");
     useEffect(() => { let live=true; getCalendarEvents().then(data=>{if(live)setMeetings(data.events);}).catch(e=>{if(live)setCalendarError(e.message);}); return ()=>{live=false;}; }, []);
-    const [showModal, setShowModal] = useState(false);
+    const [showModal, setShowModal] = useState(!!initialDraft);
     const [showNewMenu, setShowNewMenu] = useState(false); 
     const eventTypes=[['work','Event'],['channel','Channel meeting'],['webinar','Webinar'],['townhall','Town hall'],['appointment','Virtual appointment'],['live','Live Event']];
-    const [newMeeting, setNewMeeting] = useState({ title: '', date: '', time: '', duration: 60 });
+    const [newMeeting, setNewMeeting] = useState(()=>initialDraft?.event||{ title: '', date: '', time: '', duration: 60 });
+    useEffect(()=>{if(initialDraft)onConsumeDraft?.();},[initialDraft,onConsumeDraft]);
     const [editingEvent, setEditingEvent] = useState(null);
-    const [attendeeText,setAttendeeText]=useState('');
+    const [attendeeText,setAttendeeText]=useState(initialDraft?.attendeeText||'');
     const [calendarBusy, setCalendarBusy] = useState(false);
     const [inviteNotice,setInviteNotice]=useState('');
     const [invitations,setInvitations]=useState([]);
@@ -1179,7 +1181,7 @@ const VideoRoom = ({ roomId, user, onEnd }) => {
 };
 
 // --- ADMIN CONTROL ---
-const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByPeer={}, refreshUnread, unreadByGroup={}, refreshGroupUnread }) => {
+const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPeer={}, refreshUnread, unreadByGroup={}, refreshGroupUnread }) => {
     // ... existing Messenger code ...
     // Note: Re-pasting the Messenger component to ensure it's not lost if user copies this block
     const [selectedChat, setSelectedChat] = useState(null);
@@ -1191,6 +1193,7 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
     const forcePeer=useRef(null);
     const [newMessages,setNewMessages]=useState(false);
     const peerId=selectedChat?.id;
+    const peer=chatCallRecipient(selectedChat,users,currentUser?.id);
     useEffect(()=>{onThreadChange?.(Boolean(peerId));return ()=>onThreadChange?.(false)},[peerId,onThreadChange]);
     useEffect(()=>{followLatest.current=true;setNewMessages(false);setThreadQuery('');setShowSearch(false);setShowChatMenu(false);setShowPeopleMenu(false)},[peerId]);
     const scrollLatest=()=>{const el=messageScroll.current;if(el)el.scrollTop=el.scrollHeight;followLatest.current=true;setNewMessages(false)};
@@ -1547,6 +1550,7 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
                                                         <UserAvatar name="You" className="w-8 h-8 text-[10px]"/>
                                                         <div className="text-xs font-bold text-slate-700">You</div>
                                                     </div>
+                                                    {peer&&<div className="px-4 py-2 flex items-center gap-3"><UserAvatar name={peer.name} src={peer.avatar} className="w-8 h-8 text-[10px]"/><div className="text-xs font-bold text-slate-700 break-words">{peer.name}</div></div>}
                                                 </div>
                                             </div>
                                         )}
@@ -1561,8 +1565,8 @@ const Messenger = ({ startMeeting, users, currentUser, onThreadChange, unreadByP
                                          {showChatMenu && (
                                             <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-100 z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
                                                 <div className="py-1">
-                                                    <button onClick={() => { startMeeting(`Meeting-${selectedChat.id}`); setShowChatMenu(false); }} className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3"><Calendar size={14}/> Schedule meeting</button>
-                                                    <button onClick={() => { startMeeting("unavailable");setShowChatMenu(false); }} className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3"><MonitorUp size={14}/> Screen sharing</button>
+                                                    <button type="button" disabled={!peer} onClick={() => { if(peer)onSchedule(peer); setShowChatMenu(false); }} className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3"><Calendar size={14}/> Schedule meeting</button>
+                                                    <button type="button" disabled={!peer} onClick={() => { if(peer)window.dispatchEvent(new CustomEvent('novanexus:call',{detail:{recipientId:peer.id,name:peer.name,audioOnly:false}}));setShowChatMenu(false); }} className="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-3"><MonitorUp size={14}/> Start call to share screen</button>
                                                     {/* ... other items ... */}
                                                 </div>
                                             </div>
@@ -2079,6 +2083,8 @@ function App() {
   const [view, setView] = useState('auth'); 
   const [mobileChatThread,setMobileChatThread]=useState(false);
   const [currentTab, setCurrentTab] = useState('dashboard');
+  const [calendarDraft,setCalendarDraft]=useState(null);
+  const scheduleChatMeeting=peer=>{const draft=chatMeetingDraft(peer);if(draft){setCalendarDraft(draft);setCurrentTab('schedule');}};
   const unread=useUnreadMessages(user,{notify:view==='meeting'||currentTab!=='chats'});
   const groupUnread=useGroupUnread(user);
   const appCatalog=useWorkspaceApps(user);
@@ -2300,10 +2306,10 @@ function App() {
                     </>
                 )}
                 {currentTab === 'groups' && <WorkspaceGroupHub user={user} users={usersWithPresence} unreadByGroup={groupUnread.byGroup} refreshUnread={groupUnread.refresh} />}
-                {currentTab === 'chats' && <Messenger startMeeting={startMeeting} users={usersWithPresence} currentUser={user} onThreadChange={setMobileChatThread} unreadByPeer={unread.byPeer} refreshUnread={unread.refresh} unreadByGroup={groupUnread.byGroup} refreshGroupUnread={groupUnread.refresh} />}
+                {currentTab === 'chats' && <Messenger onSchedule={scheduleChatMeeting} users={usersWithPresence} currentUser={user} onThreadChange={setMobileChatThread} unreadByPeer={unread.byPeer} refreshUnread={unread.refresh} unreadByGroup={groupUnread.byGroup} refreshGroupUnread={groupUnread.refresh} />}
                 {currentTab === 'calls' && <CallsPanel user={user} users={usersWithPresence} />}
                 {currentTab === 'security' && <AccountSecurity user={user} />}
-                {currentTab === 'schedule' && <SchedulePanel startMeeting={startMeeting} />}
+                {currentTab === 'schedule' && <SchedulePanel startMeeting={startMeeting} initialDraft={calendarDraft} onConsumeDraft={()=>setCalendarDraft(null)} />}
                 {currentTab === 'ai' && <WorkspaceAssistant />}
                 {currentTab === 'apps' && <WorkspaceApps user={user} catalog={appCatalog} onNavigate={setCurrentTab}/>}
                 {currentTab === 'admin' && (user?.role === 'Admin' ? <AdminConsole users={users} setUsers={setUsers} initialTab={adminInitialTab} user={user} /> : <p className="p-12" role="alert">{dashboardT("Administrator access required.")}</p>)}
