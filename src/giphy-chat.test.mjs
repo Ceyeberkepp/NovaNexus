@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {gifReference,parseGifReference,giphyUrl,giphyItem,safeGiphyMedia,requestGiphy,normalizeGiphyQuery,requestGiphyPage} from './giphy-chat.mjs';
+import {gifReference,parseGifReference,giphyUrl,giphyItem,safeGiphyMedia,requestGiphy,normalizeGiphyQuery,requestGiphyPage,failGiphyImage} from './giphy-chat.mjs';
 test('persist only bounded opaque IDs and reject arbitrary URLs or markup',()=>{
  assert.equal(parseGifReference(gifReference('abc123')),'abc123');
  for(const value of ['https://example.test','abc/def','<script>','a'.repeat(65)])assert.throws(()=>gifReference(value),/Invalid/);
@@ -45,4 +45,11 @@ test('pagination consumes all provider records even when some renditions are uns
  const page=await requestGiphyPage('key',{query:'cat',offset:24});assert.equal(page.nextOffset,26);assert.equal(page.items.length,2);assert.equal(page.items[1],null);
  payload={...payload,pagination:{offset:24,count:2,total_count:26}};assert.equal((await requestGiphyPage('key',{query:'cat',offset:24})).nextOffset,null);
  payload={...payload,pagination:{offset:0,count:2,total_count:40}};assert.equal((await requestGiphyPage('key',{query:'cat',offset:24})).nextOffset,null);
+});
+
+test('failed media rendition is retryable and late errors leave new results intact',()=>{
+ const state={id:'abc',key:'client-key',attempt:2,item:{url:'https://media.giphy.com/a.gif',label:'GIF'},failed:false};
+ const error={id:state.id,key:state.key,attempt:state.attempt,url:state.item.url};
+ assert.deepEqual(failGiphyImage(state,error),{...state,item:null,failed:true});
+ for(const mismatch of [{id:'other'},{key:'rotated'},{attempt:1},{url:'https://media.giphy.com/b.gif'}])assert.equal(failGiphyImage(state,{...error,...mismatch}),state);
 });

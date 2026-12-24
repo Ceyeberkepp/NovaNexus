@@ -3,6 +3,11 @@ import {X} from 'lucide-react';
 import {findChatGifs} from './chat-gifs.mjs';
 import {requestGiphyPage,normalizeGiphyQuery} from './giphy-chat.mjs';
 import {GiphyAttribution} from './GiphyChat';
+function GifTile({g,live,disabled,onChoose,onGiphy}){
+ const [failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
+ if(failed)return <button type="button" disabled={disabled} onClick={()=>{setFailed(false);setRetry(n=>n+1)}} aria-label={'Retry preview for '+g.label} className="rounded-lg border border-slate-200 bg-slate-50 p-2 min-h-24 text-xs text-slate-600 disabled:opacity-40"><span className="block font-semibold">Preview unavailable</span><span>Retry GIF</span></button>;
+ return <button type="button" disabled={disabled} onClick={()=>live?onGiphy(g.id):onChoose(g.id)} aria-label={'Send '+g.label+' GIF'} className="rounded-lg overflow-hidden border border-slate-100 hover:border-indigo-400 disabled:opacity-40"><img key={retry} src={live?g.url:'data:image/gif;base64,'+g.base64} alt={g.label} onError={()=>setFailed(true)} referrerPolicy="no-referrer" loading="lazy" className="w-full h-24 object-contain bg-slate-50"/><span className="block text-xs p-1 text-slate-700 truncate">{g.label}</span></button>;
+}
 export default function ChatGifPicker({disabled,onChoose,onGiphy,onClose,config}){
  const [query,setQuery]=useState(''),[source,setSource]=useState('giphy'),[state,setState]=useState({items:[],query:null,key:null,error:''});
  const [attempt,setAttempt]=useState(0),term=normalizeGiphyQuery(query);
@@ -30,7 +35,7 @@ export default function ChatGifPicker({disabled,onChoose,onGiphy,onClose,config}
   {live&&!matching&&<p role="status" className="text-xs text-slate-500 mt-2">Loading GIFs…</p>}
   <div className="max-h-[min(40dvh,320px)] overflow-y-auto overscroll-contain mt-2">
    {!(live&&!matching)&&!items.some(Boolean)&&!(live&&state.error)&&<p className="text-sm text-slate-500 p-2">{live&&!term?'No trending GIFs are available.':'No matching GIFs.'}</p>}
-   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{items.some(Boolean)&&items.map((g,index)=>g?<button type="button" disabled={disabled} onClick={()=>live?onGiphy(g.id):onChoose(g.id)} key={g.id+':'+index} aria-label={'Send '+g.label+' GIF'} className="rounded-lg overflow-hidden border border-slate-100 hover:border-indigo-400 disabled:opacity-40"><img src={live?g.url:'data:image/gif;base64,'+g.base64} alt={g.label} referrerPolicy="no-referrer" loading="lazy" className="w-full h-24 object-contain bg-slate-50"/><span className="block text-xs p-1 text-slate-700 truncate">{g.label}</span></button>:<div key={'unavailable:'+index} className="h-24 rounded bg-slate-50 flex items-center justify-center text-xs text-slate-400">Unavailable</div>)}</div>
+   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{items.some(Boolean)&&items.map((g,index)=>g?<GifTile key={JSON.stringify([live,term,attempt,g.id,g.url,index])} g={g} live={live} disabled={disabled} onChoose={onChoose} onGiphy={onGiphy}/>:<div key={'unavailable:'+index} className="h-24 rounded bg-slate-50 flex items-center justify-center text-xs text-slate-400">Unavailable</div>)}</div>
    {live&&matching&&Number.isSafeInteger(state.nextOffset)&&items.length<240&&<div className="mt-3 space-y-2 text-center">{moreError&&<p role="alert" className="text-xs text-rose-700">{moreError}</p>}<button type="button" disabled={disabled||moreBusy} onClick={loadMore} className="w-full rounded-lg border border-indigo-200 px-3 py-2 text-sm text-indigo-700 font-semibold disabled:opacity-50">{moreBusy?'Loading more…':moreError?'Retry loading more':'Load more GIFs'}</button></div>}
    {live&&matching&&items.length>=240&&Number.isSafeInteger(state.nextOffset)&&<p className="mt-2 text-center text-xs text-slate-500">Showing up to 240 results. Refine your search for more.</p>}
   </div>
