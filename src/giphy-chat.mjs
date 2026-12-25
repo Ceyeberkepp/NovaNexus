@@ -56,3 +56,14 @@ export async function requestGiphyPage(key,{query='',offset=0}={},signal){
 export function failGiphyImage(state,{id,key,attempt,url}){
  return state.id===id&&state.key===key&&state.attempt===attempt&&state.item?.url===url?{...state,item:null,failed:true}:state;
 }
+
+// A successful empty key means disabled by configuration. Transport, auth and
+// malformed-response failures must never be reported as "not configured".
+export async function requestGiphyConfig(scope,signal){
+ if(!['direct','group'].includes(scope))throw Error('Invalid GIF scope');
+ const response=await fetch('/api/messages/giphy/config?scope='+encodeURIComponent(scope),{credentials:'same-origin',cache:'no-store',redirect:'error',signal});
+ if(!response.ok)throw Error('GIPHY configuration is temporarily unavailable.');
+ const data=await response.json();
+ if(typeof data?.key!=='string'||data.key.length>128)throw Error('Invalid GIPHY configuration response.');
+ return data.key.trim();
+}
