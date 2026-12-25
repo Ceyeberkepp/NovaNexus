@@ -8,6 +8,7 @@ import CalendarEventDialog from './CalendarEventDialog';
 import {calendarInvitation} from './calendar-invite.mjs';
 import {chatMeetingDraft,chatCallRecipient} from './chat-meeting-actions.mjs';
 import {calendarWeekdays} from './calendar-locales.mjs';
+import {layoutCalendarDay} from './calendar-overlap.mjs';
 import {T,LanguageSelect,useLocale} from './LocaleProvider';
 import PersonalMeeting from './PersonalMeeting';
 import DesktopOverview from './DesktopOverview';
@@ -522,17 +523,17 @@ const SchedulePanel = ({ startMeeting,initialDraft,onConsumeDraft }) => {
     
 
 
-    const getEventStyle = (m) => {
-        const [h, min] = m.time.split(':').map(Number);
-        const top = ((h - startHour) * hourHeight) + ((min / 60) * hourHeight);
-        const height = (m.duration / 60) * hourHeight;
+    const getEventStyle = ({event:m,start,end,column,columns}) => {
+        const top = ((start - startHour * 60) / 60) * hourHeight;
+        const height = ((end - start) / 60) * hourHeight;
+        const laneWidth = 100 / columns;
         
         let colorClass = 'bg-indigo-50 border-indigo-200 text-indigo-700';
         if (m.type === 'work') colorClass = 'bg-blue-50 border-blue-200 text-blue-700';
         if (m.type === 'personal') colorClass = 'bg-emerald-50 border-emerald-200 text-emerald-700';
         if (m.type === 'external') colorClass = 'bg-amber-50 border-amber-200 text-amber-700';
 
-        return { top: `${top}px`, height: `${height}px`, position: 'absolute', width: '90%', left: '5%', zIndex: 10, className: colorClass };
+        return { top: `${top}px`, height: `${height}px`, position: 'absolute', width: 'calc('+laneWidth+'% - 4px)', left: 'calc('+(column*laneWidth)+'% + 2px)', zIndex: 10, className: colorClass };
     };
 
     const localDateKey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -619,7 +620,7 @@ const SchedulePanel = ({ startMeeting,initialDraft,onConsumeDraft }) => {
                 <div className="flex-1 flex min-w-max">
                     {visibleDays.map((dayItem) => {
                         const dateStr = dayItem.dateStr;
-                        const dayEvents = meetings.filter(m => m.date === dateStr);
+                        const dayEvents = layoutCalendarDay(meetings.filter(m => m.date === dateStr));
                         const now=new Date(); const isToday = dateStr === `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`; 
                         
                         return (
@@ -637,10 +638,11 @@ const SchedulePanel = ({ startMeeting,initialDraft,onConsumeDraft }) => {
                                             <div className="absolute -left-1 -top-1.5 w-3 h-3 bg-red-500 rounded-full"></div>
                                         </div>
                                     )}
-                                    {dayEvents.map(m => {
-                                        const style = getEventStyle(m);
+                                    {dayEvents.map(placement => {
+                                        const m = placement.event;
+                                        const style = getEventStyle(placement);
                                         return (
-                                            <button type="button" key={m.id} style={{ top: style.top, height: style.height, left: style.left, width: style.width, zIndex: style.zIndex }} className={`absolute text-left rounded-xl border-l-4 p-3 shadow-sm cursor-pointer hover:shadow-md transition-all overflow-hidden ${style.className}`} onClick={() => openEvent(m)}>
+                                            <button type="button" key={m.id} style={{ top: style.top, height: style.height, left: style.left, width: style.width, zIndex: style.zIndex }} title={m.time.slice(0,5)+' '+m.title} aria-label={m.time.slice(0,5)+' '+m.title} className={`absolute text-left rounded-xl border-l-4 px-1.5 py-1 shadow-sm cursor-pointer hover:shadow-md transition-all overflow-hidden ${style.className}`} onClick={() => openEvent(m)}>
                                                 <div className="text-[11px] font-bold truncate">{m.title}</div>{m.type&&m.type!=="work"&&<div className="text-[9px] truncate">{ct(eventTypes.find(([key])=>key===m.type)?.[1]||m.type)}</div>}
                                                 <div className="text-[9px] opacity-70 truncate flex items-center gap-1 mt-0.5"><Clock size={10}/> {m.time.slice(0,5)}</div>
                                             </button>
