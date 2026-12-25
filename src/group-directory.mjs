@@ -32,3 +32,10 @@ export async function loadGroupDirectory(fetchPage,{maxPages=100}={}){
  }
  throw Error('Group directory is too large to load completely');
 }
+
+// Desktop preserves the directory and conversation side by side; narrow screens
+// only mount a selected conversation after the user opens it.
+export function groupPaneVisibility(compact,conversationOpen,hasCurrent){
+ const conversation=!compact||(conversationOpen&&hasCurrent);
+ return {directory:!compact||!conversation,conversation};
+}

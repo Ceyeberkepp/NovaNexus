@@ -8,6 +8,7 @@ import CalendarEventDialog from './CalendarEventDialog';
 import {calendarInvitation} from './calendar-invite.mjs';
 import {chatMeetingDraft,chatCallRecipient} from './chat-meeting-actions.mjs';
 import {calendarWeekdays} from './calendar-locales.mjs';
+import {layoutCalendarDay} from './calendar-overlap.mjs';
 import {T,LanguageSelect,useLocale} from './LocaleProvider';
 import PersonalMeeting from './PersonalMeeting';
 import DesktopOverview from './DesktopOverview';
@@ -463,7 +464,7 @@ const SchedulePanel = ({ startMeeting,initialDraft,onConsumeDraft }) => {
     const respondInvite=async(id,status)=>{if(rsvpBusy)return;setRsvpBusy(true);try{const d=await rsvpRequest('?id='+id,status);setInvitations(old=>old.map(v=>v.id===id?{...v,status:d.status}:v));}catch(e){setCalendarError(e.message)}finally{setRsvpBusy(false)}};
 
     const [viewDate, setViewDate] = useState(() => new Date()); 
-    const [viewMode, setViewMode] = useState('week'); 
+    const [viewMode, setViewMode] = useState(()=>typeof window!=='undefined'&&window.matchMedia?.('(max-width: 639px)').matches?'day':'week'); 
 
     const startHour = 0;
     const endHour = 24; 
@@ -522,17 +523,17 @@ const SchedulePanel = ({ startMeeting,initialDraft,onConsumeDraft }) => {
     
 
 
-    const getEventStyle = (m) => {
-        const [h, min] = m.time.split(':').map(Number);
-        const top = ((h - startHour) * hourHeight) + ((min / 60) * hourHeight);
-        const height = (m.duration / 60) * hourHeight;
+    const getEventStyle = ({event:m,start,end,column,columns}) => {
+        const top = ((start - startHour * 60) / 60) * hourHeight;
+        const height = ((end - start) / 60) * hourHeight;
+        const laneWidth = 100 / columns;
         
         let colorClass = 'bg-indigo-50 border-indigo-200 text-indigo-700';
         if (m.type === 'work') colorClass = 'bg-blue-50 border-blue-200 text-blue-700';
         if (m.type === 'personal') colorClass = 'bg-emerald-50 border-emerald-200 text-emerald-700';
         if (m.type === 'external') colorClass = 'bg-amber-50 border-amber-200 text-amber-700';
 
-        return { top: `${top}px`, height: `${height}px`, position: 'absolute', width: '90%', left: '5%', zIndex: 10, className: colorClass };
+        return { top: `${top}px`, height: `${height}px`, position: 'absolute', width: 'calc('+laneWidth+'% - 4px)', left: 'calc('+(column*laneWidth)+'% + 2px)', zIndex: 10, className: colorClass };
     };
 
     const localDateKey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -550,30 +551,30 @@ const SchedulePanel = ({ startMeeting,initialDraft,onConsumeDraft }) => {
     const visibleDays = getVisibleDays();
 
     return (
-        <div className="flex min-h-0 flex-col h-full bg-white text-slate-600">
+        <div className="flex min-h-0 min-w-0 flex-col h-full bg-white text-slate-600">
              {calendarError && <div role="alert" className="p-3 bg-red-50 text-red-700 text-sm">{ct(calendarError)}</div>}
              {!!invitations.length&&<section className="border-b border-slate-100 p-4 max-h-56 overflow-auto"><h2 className="font-bold text-sm mb-2">Meeting invitations</h2>{invitations.map(v=><div key={v.id} className="flex flex-wrap items-center gap-2 p-2 border-b border-slate-100 text-xs"><strong>{v.title}</strong><span>{v.date} {v.time.slice(0,5)} · {v.status}</span>{['accepted','tentative','declined'].map(status=><button type="button" key={status} disabled={rsvpBusy} aria-pressed={v.status===status} className="rounded border border-slate-200 px-2 py-1" onClick={()=>respondInvite(v.id,status)}>{status}</button>)}{v.link&&<button type="button" onClick={()=>startMeeting(v.link.slice(1))} className="text-indigo-700 font-bold">Join</button>}</div>)}</section>}
              {/* Meeting Details Modal */}
 
-             <div className="flex justify-between items-center px-8 py-6 border-b border-slate-100 bg-white sticky top-0 z-20">
-                <div className="flex items-center gap-6">
-                    <h1 className="text-2xl font-black text-slate-800 tracking-tight uppercase"><T>Calendar</T></h1>
-                    <div className="flex items-center gap-2 bg-slate-50 p-1 rounded-xl border border-slate-200">
-                        <button aria-label={ct("Previous calendar period")} onClick={() => moveCalendar(-1)} className="p-1 hover:text-indigo-600 transition-colors"><ChevronLeft size={20}/></button>
-                        <span className="text-xs font-bold px-4 text-slate-700">{viewMode==='month'?viewDate.toLocaleDateString(locale,{month:'long',year:'numeric'}):viewMode==='day'?localDateKey(viewDate):`${visibleDates[0].dateStr} – ${visibleDates[6].dateStr}`}</span>
-                        <button aria-label={ct("Next calendar period")} onClick={() => moveCalendar(1)} className="p-1 hover:text-indigo-600 transition-colors"><ChevronRight size={20}/></button>
+             <div className="flex flex-wrap justify-between items-center gap-3 px-3 py-3 sm:px-8 sm:py-6 border-b border-slate-100 bg-white sticky top-0 z-20">
+                <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:gap-6">
+                    <h1 className="text-xl sm:text-2xl font-black text-slate-800 tracking-tight uppercase"><T>Calendar</T></h1>
+                    <div className="flex max-w-full min-w-0 items-center gap-1 sm:gap-2 bg-slate-50 p-1 rounded-xl border border-slate-200">
+                        <button aria-label={ct("Previous calendar period")} onClick={() => moveCalendar(-1)} className="shrink-0 p-2 sm:p-1 hover:text-indigo-600 transition-colors"><ChevronLeft size={20}/></button>
+                        <span className="min-w-0 text-center text-xs font-bold px-1 sm:px-4 break-words text-slate-700">{viewMode==='month'?viewDate.toLocaleDateString(locale,{month:'long',year:'numeric'}):viewMode==='day'?localDateKey(viewDate):`${visibleDates[0].dateStr} – ${visibleDates[6].dateStr}`}</span>
+                        <button aria-label={ct("Next calendar period")} onClick={() => moveCalendar(1)} className="shrink-0 p-2 sm:p-1 hover:text-indigo-600 transition-colors"><ChevronRight size={20}/></button>
                     </div>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:gap-4">
                      <div className="flex bg-slate-50 p-1 rounded-xl border border-slate-200">
-                         <button onClick={() => setViewMode('day')} className={`px-4 py-1.5 rounded-lg text-[10px] font-bold ${viewMode === 'day' ? 'bg-white text-indigo-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-700'}`}><T>Day</T></button>
-                         <button onClick={() => setViewMode('week')} className={`px-4 py-1.5 rounded-lg text-[10px] font-bold ${viewMode === 'week' ? 'bg-white text-indigo-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-700'}`}><T>Week</T></button>
-                         <button onClick={() => setViewMode('month')} className={`px-4 py-1.5 rounded-lg text-[10px] font-bold ${viewMode === 'month' ? 'bg-white text-indigo-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-700'}`}><T>Month</T></button>
+                         <button onClick={() => setViewMode('day')} className={`px-2.5 sm:px-4 py-2 sm:py-1.5 rounded-lg text-[10px] font-bold ${viewMode === 'day' ? 'bg-white text-indigo-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-700'}`}><T>Day</T></button>
+                         <button onClick={() => setViewMode('week')} className={`px-2.5 sm:px-4 py-2 sm:py-1.5 rounded-lg text-[10px] font-bold ${viewMode === 'week' ? 'bg-white text-indigo-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-700'}`}><T>Week</T></button>
+                         <button onClick={() => setViewMode('month')} className={`px-2.5 sm:px-4 py-2 sm:py-1.5 rounded-lg text-[10px] font-bold ${viewMode === 'month' ? 'bg-white text-indigo-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-700'}`}><T>Month</T></button>
                      </div>
-                     <div className="relative">
+                     <div className="relative ml-auto sm:ml-0">
                         <button 
                             onClick={() => setShowNewMenu(!showNewMenu)}
-                            className="bg-indigo-600 text-white px-5 py-2.5 rounded-xl font-bold text-[10px] uppercase tracking-widest shadow-lg hover:bg-indigo-700 transition-all flex items-center gap-2"
+                            className="bg-indigo-600 text-white px-3 sm:px-5 py-2.5 rounded-xl font-bold text-[10px] uppercase tracking-widest shadow-lg hover:bg-indigo-700 transition-all flex items-center gap-2"
                         >
                             <Plus size={14}/> {ct("New")} <ChevronDown size={12}/>
                         </button>
@@ -610,16 +611,16 @@ const SchedulePanel = ({ startMeeting,initialDraft,onConsumeDraft }) => {
                     </div>
                 </div>
              </div>
-             {viewMode==='month'?<div className="flex-1 overflow-auto p-3"><div className="grid grid-cols-7">{calendarWeekdays(locale).map(day=><div key={day} className="p-2 text-center text-xs font-bold">{day}</div>)}{monthDays.map(d=><div key={localDateKey(d)} className={`min-h-[100px] min-w-0 border border-slate-100 p-2 ${d.getMonth()!==viewDate.getMonth()?'bg-slate-50 text-slate-400':'bg-white'}`}><button type="button" className="font-bold" onClick={()=>{setViewDate(d);setViewMode('day')}}>{d.getDate()}</button>{meetings.filter(m=>m.date===localDateKey(d)).map(m=><button type="button" key={m.id} className="block w-full truncate rounded bg-indigo-50 p-1 text-left text-xs text-indigo-700" onClick={()=>openEvent(m)}>{m.time.slice(0,5)} {m.title}</button>)}</div>)}</div></div>:<div className="flex-1 min-h-0 overflow-auto relative flex bg-white">
-                <div className="w-16 border-r border-slate-100 bg-slate-50/50 pt-12 shrink-0 relative z-10">
+             {viewMode==='month'?<div className="flex-1 min-h-0 min-w-0 overflow-auto p-2 sm:p-3"><div className="grid min-w-[560px] grid-cols-7">{calendarWeekdays(locale).map(day=><div key={day} className="p-2 text-center text-xs font-bold">{day}</div>)}{monthDays.map(d=><div key={localDateKey(d)} className={`min-h-[100px] min-w-0 border border-slate-100 p-2 ${d.getMonth()!==viewDate.getMonth()?'bg-slate-50 text-slate-400':'bg-white'}`}><button type="button" className="font-bold" onClick={()=>{setViewDate(d);setViewMode('day')}}>{d.getDate()}</button>{meetings.filter(m=>m.date===localDateKey(d)).map(m=><button type="button" key={m.id} className="block w-full truncate rounded bg-indigo-50 p-1 text-left text-xs text-indigo-700" onClick={()=>openEvent(m)}>{m.time.slice(0,5)} {m.title}</button>)}</div>)}</div></div>:<div className="flex-1 min-h-0 min-w-0 overflow-auto relative flex bg-white">
+                <div className="w-12 sm:w-16 border-r border-slate-100 bg-slate-50/50 pt-12 shrink-0 relative z-10">
                     {Array.from({ length: totalHours }).map((_, i) => (
-                        <div key={i} className="h-[80px] text-[10px] font-bold text-slate-400 text-right pr-4 relative -top-2">{startHour + i}:00</div>
+                        <div key={i} className="h-[80px] text-[10px] font-bold text-slate-400 text-right pr-2 sm:pr-4 relative -top-2">{startHour + i}:00</div>
                     ))}
                 </div>
                 <div className="flex-1 flex min-w-max">
                     {visibleDays.map((dayItem) => {
                         const dateStr = dayItem.dateStr;
-                        const dayEvents = meetings.filter(m => m.date === dateStr);
+                        const dayEvents = layoutCalendarDay(meetings.filter(m => m.date === dateStr));
                         const now=new Date(); const isToday = dateStr === `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`; 
                         
                         return (
@@ -637,10 +638,11 @@ const SchedulePanel = ({ startMeeting,initialDraft,onConsumeDraft }) => {
                                             <div className="absolute -left-1 -top-1.5 w-3 h-3 bg-red-500 rounded-full"></div>
                                         </div>
                                     )}
-                                    {dayEvents.map(m => {
-                                        const style = getEventStyle(m);
+                                    {dayEvents.map(placement => {
+                                        const m = placement.event;
+                                        const style = getEventStyle(placement);
                                         return (
-                                            <button type="button" key={m.id} style={{ top: style.top, height: style.height, left: style.left, width: style.width, zIndex: style.zIndex }} className={`absolute text-left rounded-xl border-l-4 p-3 shadow-sm cursor-pointer hover:shadow-md transition-all overflow-hidden ${style.className}`} onClick={() => openEvent(m)}>
+                                            <button type="button" key={m.id} style={{ top: style.top, height: style.height, left: style.left, width: style.width, zIndex: style.zIndex }} title={m.time.slice(0,5)+' '+m.title} aria-label={m.time.slice(0,5)+' '+m.title} className={`absolute text-left rounded-xl border-l-4 px-1.5 py-1 shadow-sm cursor-pointer hover:shadow-md transition-all overflow-hidden ${style.className}`} onClick={() => openEvent(m)}>
                                                 <div className="text-[11px] font-bold truncate">{m.title}</div>{m.type&&m.type!=="work"&&<div className="text-[9px] truncate">{ct(eventTypes.find(([key])=>key===m.type)?.[1]||m.type)}</div>}
                                                 <div className="text-[9px] opacity-70 truncate flex items-center gap-1 mt-0.5"><Clock size={10}/> {m.time.slice(0,5)}</div>
                                             </button>
@@ -660,7 +662,7 @@ const SchedulePanel = ({ startMeeting,initialDraft,onConsumeDraft }) => {
                                 <section className="min-w-0 space-y-4">
                                     <label className="calendar-event-field">{ct("Event")}<select value={newMeeting.type||"work"} onChange={e=>setNewMeeting({...newMeeting,type:e.target.value,createMeeting:!!editingEvent?.link||e.target.value!=="work"})}>{[...eventTypes,...(!eventTypes.some(([key])=>key===newMeeting.type)&&newMeeting.type?[[newMeeting.type,newMeeting.type]]:[])].map(([key,label])=><option key={key} value={key}>{ct(label)}</option>)}</select></label>
                                     <label className="calendar-event-field">{ct("Title")}<input data-calendar-title required maxLength={160} placeholder={ct("e.g. Weekly Sync")} value={newMeeting.title} onChange={e=>setNewMeeting({...newMeeting,title:e.target.value})}/></label>
-                                    <div className="grid grid-cols-2 gap-3">
+                                    <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
                                         <label className="calendar-event-field">{ct("Date")}<input required type="date" value={newMeeting.date} onChange={e=>setNewMeeting({...newMeeting,date:e.target.value})}/></label>
                                         <label className="calendar-event-field">{ct("Time")}<input required type="time" value={newMeeting.time} onChange={e=>setNewMeeting({...newMeeting,time:e.target.value})}/></label>
                                     </div>

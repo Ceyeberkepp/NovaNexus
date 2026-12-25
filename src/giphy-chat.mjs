@@ -51,3 +51,8 @@ export async function requestGiphyPage(key,{query='',offset=0}={},signal){
  const more=Number.isSafeInteger(p?.total_count)?next<p.total_count:count===pageSize;
  return {items,nextOffset:valid&&more?next:null};
 }
+
+// Late image errors must never replace a newer message or retry result.
+export function failGiphyImage(state,{id,key,attempt,url}){
+ return state.id===id&&state.key===key&&state.attempt===attempt&&state.item?.url===url?{...state,item:null,failed:true}:state;
+}
