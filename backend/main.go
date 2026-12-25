@@ -233,6 +233,8 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/messages/uploads":s.resumableUploadAPI(w,r)
  case "/api/messages/attachment":s.messageAttachmentAPI(w,r)
  case "/api/calendar":s.calendarAPI(w,r)
+ case "/api/integrations/mail/settings":s.mailIntegrationSettings(w,r)
+ case "/api/integrations/mail/create":s.mailIntegrationCreate(w,r)
  case "/api/calendar/rsvp":s.calendarRSVPAPI(w,r)
  case "/api/admin/security/saml":s.samlConfigurationAPI(w,r)
  case "/api/auth/saml/status":s.samlStatusAPI(w,r)
@@ -319,6 +321,22 @@ func migrate(ctx context.Context,db *pgxpool.Pool) error {
   "ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS event_type TEXT NOT NULL DEFAULT 'work'",
   "CREATE TABLE IF NOT EXISTS calendar_rsvps (event_id BIGINT NOT NULL REFERENCES calendar_events(id) ON DELETE CASCADE,attendee_email TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('accepted','declined','tentative')),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(event_id,attendee_email))",
   "CREATE INDEX IF NOT EXISTS calendar_events_owner_date_idx ON calendar_events(owner_id,event_date,event_time)",
+  "CREATE TABLE IF NOT EXISTS mail_integration_tokens(owner_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,token_hash TEXT UNIQUE NOT NULL,expires_at TIMESTAMPTZ NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS mail_integration_requests(owner_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,request_id TEXT NOT NULL,event_id BIGINT NOT NULL,room TEXT NOT NULL,request_hash TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,request_id))",
+  "ALTER TABLE mail_integration_requests ADD COLUMN IF NOT EXISTS request_hash TEXT NOT NULL DEFAULT ''",
+  "CREATE INDEX IF NOT EXISTS mail_integration_requests_owner_created_idx ON mail_integration_requests(owner_id,created_at)",
+  "ALTER TABLE users ADD COLUMN IF NOT EXISTS mail_credential_epoch BIGINT NOT NULL DEFAULT 0",
+  "ALTER TABLE mail_integration_tokens ADD COLUMN IF NOT EXISTS credential_epoch BIGINT NOT NULL DEFAULT -1",
+  `CREATE OR REPLACE FUNCTION nexus_mail_credential_epoch() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN
+   IF ROW(NEW.password_hash,NEW.mfa_enabled,NEW.mfa_secret,NEW.email,NEW.active,NEW.must_change_password,NEW.terms_version)
+      IS DISTINCT FROM ROW(OLD.password_hash,OLD.mfa_enabled,OLD.mfa_secret,OLD.email,OLD.active,OLD.must_change_password,OLD.terms_version) THEN
+    NEW.mail_credential_epoch:=OLD.mail_credential_epoch+1;
+   END IF;
+   RETURN NEW;
+  END;
+  $$`,
+  "CREATE OR REPLACE TRIGGER nexus_mail_credential_epoch BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION nexus_mail_credential_epoch()",
  }
  for _,query:=range statements {if _,e:=db.Exec(ctx,query);e!=nil{return e}}
  return migrateRoleGroups(ctx,db)
