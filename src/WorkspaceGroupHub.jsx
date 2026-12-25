@@ -1,6 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {MessageCircle,RefreshCw,Send,Paperclip,Search,Plus,Users,ChevronRight,Settings,Lock,ArrowDown} from 'lucide-react';
-import {filterGroupDirectory,retainGroupSelection,validatedGroupId,selectConfirmedGroup,loadGroupDirectory} from './group-directory.mjs';
+import {MessageCircle,RefreshCw,Send,Paperclip,Search,Plus,Users,ChevronRight,Settings,Lock,ArrowDown,ChevronLeft} from 'lucide-react';
+import {filterGroupDirectory,retainGroupSelection,validatedGroupId,selectConfirmedGroup,loadGroupDirectory,groupPaneVisibility} from './group-directory.mjs';
 import ChatGifPicker from './ChatGifPicker';
 import {GiphyMessage,useGiphyConfig} from './GiphyChat';
 import {gifReference} from './giphy-chat.mjs';
@@ -35,13 +35,16 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
  const [groups,setGroups]=useState([]),[selected,setSelected]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(true),[loaded,setLoaded]=useState(false);
  const [name,setName]=useState(''),[description,setDescription]=useState(''),[member,setMember]=useState(''),[initialMembers,setInitialMembers]=useState([]);
  const [groupQuery,setGroupQuery]=useState(''),[memberQuery,setMemberQuery]=useState(''),[createOpen,setCreateOpen]=useState(false);
+ const [compact,setCompact]=useState(()=>typeof window!=='undefined'&&!!window.matchMedia?.('(max-width: 1023px)').matches);
+ const [conversationOpen,setConversationOpen]=useState(false);
+ useEffect(()=>{if(!window.matchMedia)return;const media=window.matchMedia('(max-width: 1023px)');const sync=()=>setCompact(media.matches);sync();media.addEventListener?.('change',sync);return()=>media.removeEventListener?.('change',sync);},[]);
  const operation=useRef(null),background=useRef(null),pendingCreated=useRef(null);
  const [notice,setNotice]=useState('');
  function applyDirectory(list){
   setGroups(list);setLoaded(true);
   const wanted=pendingCreated.current;
   const matched=selectConfirmedGroup(list,wanted,null);
-  if(matched.confirmed){pendingCreated.current=null;setSelected(matched.selected);setNotice('Group created successfully.');}
+  if(matched.confirmed){pendingCreated.current=null;setSelected(matched.selected);setConversationOpen(true);setNotice('Group created successfully.');}
   else {setSelected(id=>retainGroupSelection(list,id));if(wanted!==null)setNotice('Group saved. Waiting for it to appear in your directory.');}
  }
  const [drafts]=useState(()=>createGroupDraftStore());
@@ -84,6 +87,7 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
   return()=>{clearInterval(timer);window.removeEventListener('focus',refreshBackground);document.removeEventListener('visibilitychange',refreshBackground);const current=operation.current;operation.current=null;current?.abort();background.current?.abort();background.current=null;};
  },[]);
  const current=groups.find(g=>g.id===selected);
+ const panes=groupPaneVisibility(compact,conversationOpen,!!current);
  const owns=current&&Number(current.owner)===Number(user.id);
  const memberIds=new Set((current?.members||[]).map(Number));
  const initialCandidates=users.filter(u=>u.active!==false&&Number(u.id)!==Number(user.id));
@@ -95,13 +99,13 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
  return <section className="min-h-full bg-gradient-to-b from-indigo-50/60 to-slate-50 p-3 sm:p-5 lg:p-8 space-y-5">
   <header className="rounded-2xl border border-indigo-100 bg-white shadow-sm px-5 py-5 sm:px-7 flex flex-wrap items-center justify-between gap-4">
    <div className="flex items-center gap-4 min-w-0"><div className="shrink-0 grid place-items-center w-12 h-12 rounded-2xl bg-indigo-600 text-white shadow-md shadow-indigo-200"><Users size={25}/></div><div className="min-w-0"><h1 className="text-2xl font-bold tracking-tight text-slate-900">Groups</h1><p className="text-sm text-slate-500">Private spaces for team conversations and shared work.</p></div></div>
-   <div className="flex items-center gap-2"><button type="button" disabled={busy} onClick={()=>run()} className={button+' bg-white flex items-center gap-2 text-slate-600'}><RefreshCw size={15}/> Refresh</button><button type="button" aria-expanded={createOpen} onClick={()=>setCreateOpen(v=>!v)} className="rounded-xl bg-indigo-600 text-white px-4 py-2.5 text-sm font-semibold shadow-sm flex items-center gap-2"><Plus size={17}/>{createOpen?'Close':'New group'}</button></div>
+   <div className="flex items-center gap-2"><button type="button" disabled={busy} onClick={()=>run()} className={button+' bg-white flex items-center gap-2 text-slate-600'}><RefreshCw size={15}/> Refresh</button><button type="button" aria-expanded={createOpen} onClick={()=>{setConversationOpen(false);setCreateOpen(v=>!v)}} className="rounded-xl bg-indigo-600 text-white px-4 py-2.5 text-sm font-semibold shadow-sm flex items-center gap-2"><Plus size={17}/>{createOpen?'Close':'New group'}</button></div>
   </header>
   {error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
   {notice&&<p role="status" className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-800">{notice}</p>}
   {busy&&!loaded&&<p role="status" className="text-sm text-slate-500">Loading groups…</p>}
   <div className="grid gap-5 lg:grid-cols-[minmax(255px,330px)_minmax(0,1fr)] items-start">
-   <aside className="min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm p-3 sm:p-4 space-y-3">
+   {panes.directory&&<aside className="min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm p-3 sm:p-4 space-y-3">
     <div className="flex items-center justify-between gap-3 px-1"><h2 className="font-semibold text-slate-800">Your groups</h2>{loaded&&<span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{groups.length}</span>}</div>
     {createOpen&&<form className="border border-indigo-100 bg-indigo-50/50 rounded-xl p-3 space-y-3" onSubmit={async e=>{e.preventDefault();if(await run('POST',{name,description,memberIDs:initialMembers})){setName('');setDescription('');setInitialMembers([]);setMemberQuery('');setGroupQuery('');setCreateOpen(false);}}}>
      <h3 className="font-semibold text-slate-800">Create group</h3><input aria-label="Group name" placeholder="Group name" required minLength={2} maxLength={100} value={name} onChange={e=>setName(e.target.value)} className="w-full rounded-lg border p-2 text-base"/>
@@ -112,9 +116,10 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
     {loaded&&!groups.length&&<div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center"><MessageCircle size={25} className="mx-auto mb-2 text-slate-400"/><p className="text-sm text-slate-600">No groups yet.</p><button type="button" onClick={()=>setCreateOpen(true)} className="text-sm text-indigo-700 font-semibold mt-2">Create your first group</button></div>}
     {loaded&&groups.length>0&&<div className="relative"><Search size={17} className="absolute left-3 top-3 text-slate-400"/><input aria-label="Search groups" placeholder="Find groups" value={groupQuery} onChange={e=>setGroupQuery(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2.5 text-base focus:outline-none focus:ring-2 focus:ring-indigo-300"/></div>}
     {loaded&&groups.length>0&&!visibleGroups.length&&<p className="text-sm text-slate-500">No matching groups.</p>}
-    <div className="space-y-2 max-h-[40dvh] lg:max-h-[65dvh] overflow-y-auto">{visibleGroups.map(g=><button key={g.id} type="button" aria-pressed={g.id===selected} className={'flex items-center gap-3 w-full text-left rounded-xl border px-3 py-3 transition-colors '+(g.id===selected?'border-indigo-300 bg-indigo-50 ring-1 ring-indigo-100':'border-transparent bg-white hover:bg-slate-50')} onClick={()=>{pendingCreated.current=null;setSelected(g.id);setMember('');setNotice('');}}><GroupAvatar group={g}/><span className="min-w-0 flex-1"><strong className="block truncate text-sm text-slate-900">{g.name}</strong><span className="block text-xs text-slate-500 mt-0.5">{g.members.length} members{Number(g.owner)===Number(user.id)?' · Owner':''}</span>{g.description&&<span className="block truncate text-xs text-slate-400 mt-0.5">{g.description}</span>}</span>{unreadByGroup[g.id]>0?<span aria-label={unreadByGroup[g.id]+' unread messages'} className="shrink-0 rounded-full bg-indigo-600 px-2 py-1 text-xs font-bold text-white">{unreadByGroup[g.id]>99?'99+':unreadByGroup[g.id]}</span>:<ChevronRight size={16} className="shrink-0 text-slate-400"/>}</button>)}</div>
-   </aside>
-   {current?<div className="space-y-4 min-w-0">
+    <div className="space-y-2 max-h-[60dvh] lg:max-h-[65dvh] overflow-y-auto">{visibleGroups.map(g=><button key={g.id} type="button" aria-pressed={g.id===selected} className={'flex items-center gap-3 w-full text-left rounded-xl border px-3 py-3 transition-colors '+(g.id===selected?'border-indigo-300 bg-indigo-50 ring-1 ring-indigo-100':'border-transparent bg-white hover:bg-slate-50')} onClick={()=>{pendingCreated.current=null;setSelected(g.id);setConversationOpen(true);setMember('');setNotice('');}}><GroupAvatar group={g}/><span className="min-w-0 flex-1"><strong className="block truncate text-sm text-slate-900">{g.name}</strong><span className="block text-xs text-slate-500 mt-0.5">{g.members.length} members{Number(g.owner)===Number(user.id)?' · Owner':''}</span>{g.description&&<span className="block truncate text-xs text-slate-400 mt-0.5">{g.description}</span>}</span>{unreadByGroup[g.id]>0?<span aria-label={unreadByGroup[g.id]+' unread messages'} className="shrink-0 rounded-full bg-indigo-600 px-2 py-1 text-xs font-bold text-white">{unreadByGroup[g.id]>99?'99+':unreadByGroup[g.id]}</span>:<ChevronRight size={16} className="shrink-0 text-slate-400"/>}</button>)}</div>
+   </aside>}
+   {panes.conversation&&(current?<div className="space-y-4 min-w-0">
+    {compact&&<button type="button" onClick={()=>setConversationOpen(false)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-indigo-700"><ChevronLeft size={18}/> All groups</button>}
     <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center gap-4"><GroupAvatar group={current} size="lg"/><div className="min-w-0 flex-1"><h2 className="text-xl font-bold text-slate-900 break-words">{current.name}</h2><p className="text-sm text-slate-500 break-words">{current.description||'Private collaboration group'}</p><p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Lock size={12}/>{current.members.length} members · {owns?'You are the owner':'Member'}</p></div></div>
     <details className="border border-slate-200 bg-white shadow-sm rounded-xl p-4"><summary className="font-semibold text-slate-800 cursor-pointer"><Users size={17} className="inline mr-2 text-indigo-600"/>Members ({current.members.length})</summary>
       <ul className="space-y-1 mt-3">{current.members.map(id=><li key={id} className="flex justify-between gap-2 items-center text-sm"><span>{display(id)}{Number(id)===Number(current.owner)?' · Owner':''}</span>{owns&&Number(id)!==Number(current.owner)&&<div className="flex flex-wrap justify-end gap-2"><button type="button" className={button} disabled={busy||users.find(u=>Number(u.id)===Number(id))?.active===false} onClick={()=>{if(window.confirm('Transfer ownership to '+display(id)+'? You will remain a member but lose group management access.'))run('PATCH',{groupID:current.id,userID:Number(id),action:'transfer_owner'});}}>Make owner</button><button type="button" className={button+' text-rose-700'} disabled={busy} onClick={()=>{if(window.confirm('Remove '+display(id)+' from this private group? They will lose access to its conversation and files.'))run('PATCH',{groupID:current.id,userID:Number(id),action:'remove_member'});}}>Remove</button></div>}</li>)}</ul>
@@ -122,7 +127,7 @@ function GroupHub({user,users=[],unreadByGroup={},refreshUnread}){
     </details>
     {owns&&<GroupSettings key={String(current.id)+':'+String(current.owner)} group={current} busy={busy} run={run}/>}
     <GroupConversation key={String(current.id)} group={current} user={user} refreshUnread={refreshUnread} drafts={drafts}/>
-   </div>:<div className="border border-slate-200 bg-white rounded-2xl shadow-sm min-h-[310px] grid place-items-center p-8"><div className="text-center max-w-sm"><div className="mx-auto w-16 h-16 rounded-2xl bg-indigo-50 grid place-items-center text-indigo-600"><MessageCircle size={31}/></div><h2 className="mt-4 text-lg font-semibold text-slate-800">Choose a conversation</h2><p className="mt-1 text-sm text-slate-500">Select a group from your directory or create a new one.</p></div></div>}
+   </div>:<div className="border border-slate-200 bg-white rounded-2xl shadow-sm min-h-[310px] grid place-items-center p-8"><div className="text-center max-w-sm"><div className="mx-auto w-16 h-16 rounded-2xl bg-indigo-50 grid place-items-center text-indigo-600"><MessageCircle size={31}/></div><h2 className="mt-4 text-lg font-semibold text-slate-800">Choose a conversation</h2><p className="mt-1 text-sm text-slate-500">Select a group from your directory or create a new one.</p></div></div>)}
   </div>
  </section>;
 }

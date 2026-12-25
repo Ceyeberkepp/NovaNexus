@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {filterGroupDirectory,retainGroupSelection,validatedGroupId,selectConfirmedGroup,loadGroupDirectory} from './group-directory.mjs';
+import {filterGroupDirectory,retainGroupSelection,validatedGroupId,selectConfirmedGroup,loadGroupDirectory,groupPaneVisibility} from './group-directory.mjs';
 test('member search matches names and email across tokens without changing the roster',()=>{
  const users=[{id:11,name:'Devon Johnson',email:'devon@example.test'},{id:12,name:'Alex Lee',email:'alex@example.test'}];
  assert.deepEqual(filterGroupDirectory(users,' JOHNSON EXAMPLE ',['name','email']).map(x=>x.id),[11]);
@@ -31,4 +31,11 @@ test('directory rejects incomplete, non-advancing and invalid pages',async()=>{
  await assert.rejects(()=>loadGroupDirectory(async()=>({groups:[{id:1},{id:1}],nextAfter:null})),/order/);
  await assert.rejects(()=>loadGroupDirectory(async()=>({groups:[{id:1}],nextAfter:1}),{maxPages:1}),/too large/);
  await assert.rejects(()=>loadGroupDirectory(async()=>({groups:[{id:1}]})),/cursor/);
+});
+
+test('compact directory does not mount an unopened or revoked conversation',()=>{
+ assert.deepEqual(groupPaneVisibility(true,false,true),{directory:true,conversation:false});
+ assert.deepEqual(groupPaneVisibility(true,true,true),{directory:false,conversation:true});
+ assert.deepEqual(groupPaneVisibility(true,true,false),{directory:true,conversation:false});
+ assert.deepEqual(groupPaneVisibility(false,false,true),{directory:true,conversation:true});
 });
