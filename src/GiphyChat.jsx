@@ -1,14 +1,15 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {parseGifReference,requestGiphy,failGiphyImage} from './giphy-chat.mjs';
+import {parseGifReference,requestGiphy,failGiphyImage,requestGiphyConfig} from './giphy-chat.mjs';
 export function useGiphyConfig(scope){
- const [config,setConfig]=useState({scope:null,key:'',loading:true});
+ const [attempt,setAttempt]=useState(0),[config,setConfig]=useState({scope:null,attempt:-1,key:'',loading:true,error:''});
  useEffect(()=>{const controller=new AbortController();
-  fetch('/api/messages/giphy/config?scope='+encodeURIComponent(scope),{credentials:'same-origin',cache:'no-store',signal:controller.signal})
-   .then(r=>r.ok?r.json():{}).then(d=>{if(!controller.signal.aborted)setConfig({scope,key:typeof d.key==='string'?d.key:'',loading:false});})
-   .catch(()=>{if(!controller.signal.aborted)setConfig({scope,key:'',loading:false});});
+  requestGiphyConfig(scope,controller.signal)
+   .then(key=>{if(!controller.signal.aborted)setConfig({scope,attempt,key,loading:false,error:''});})
+   .catch(()=>{if(!controller.signal.aborted)setConfig({scope,attempt,key:'',loading:false,error:'GIPHY configuration is temporarily unavailable.'});});
   return()=>controller.abort();
- },[scope]);
- return config.scope===scope?config:{key:'',loading:true};
+ },[scope,attempt]);
+ const current=config.scope===scope&&config.attempt===attempt?config:{key:'',loading:true,error:''};
+ return {...current,retry:()=>{if(!current.loading)setAttempt(n=>n+1);}};
 }
 export function GiphyAttribution(){
  return <a href="https://giphy.com/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[10px] font-bold tracking-wide text-current">Powered by GIPHY</a>;
@@ -24,6 +25,7 @@ export function GiphyMessage({text,config}){
  const match=state.id===id&&state.key===config?.key&&state.attempt===attempt;
  return <div ref={target} className="space-y-1 min-h-10">
   {match&&state.item?<img key={id+':'+attempt+':'+state.item.url} src={state.item.url} onError={()=>setState(previous=>failGiphyImage(previous,{id,key:config.key,attempt,url:state.item.url}))} alt={state.item.label} referrerPolicy="no-referrer" loading="lazy" className="max-h-64 max-w-full rounded-lg object-contain"/>:<span className="text-xs">{config?.loading||config?.key&&(!match||!state.failed)?'Loading GIF…':'GIF unavailable'}</span>}
+  {visible&&config?.error&&<button type="button" onClick={config.retry} className="block rounded border border-current px-2 py-1 text-xs">Retry GIF connection</button>}
   {match&&state.failed&&config?.key&&<button type="button" onClick={()=>setAttempt(n=>n+1)} className="block rounded border border-current px-2 py-1 text-xs">Retry GIF</button>}
   <div><GiphyAttribution/></div>
  </div>;

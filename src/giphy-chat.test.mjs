@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {gifReference,parseGifReference,giphyUrl,giphyItem,safeGiphyMedia,requestGiphy,normalizeGiphyQuery,requestGiphyPage,failGiphyImage} from './giphy-chat.mjs';
+import {gifReference,parseGifReference,giphyUrl,giphyItem,safeGiphyMedia,requestGiphy,normalizeGiphyQuery,requestGiphyPage,failGiphyImage,requestGiphyConfig} from './giphy-chat.mjs';
 test('persist only bounded opaque IDs and reject arbitrary URLs or markup',()=>{
  assert.equal(parseGifReference(gifReference('abc123')),'abc123');
  for(const value of ['https://example.test','abc/def','<script>','a'.repeat(65)])assert.throws(()=>gifReference(value),/Invalid/);
@@ -52,4 +52,16 @@ test('failed media rendition is retryable and late errors leave new results inta
  const error={id:state.id,key:state.key,attempt:state.attempt,url:state.item.url};
  assert.deepEqual(failGiphyImage(state,error),{...state,item:null,failed:true});
  for(const mismatch of [{id:'other'},{key:'rotated'},{attempt:1},{url:'https://media.giphy.com/b.gif'}])assert.equal(failGiphyImage(state,{...error,...mismatch}),state);
+});
+
+test('configuration distinguishes a disabled provider from HTTP or malformed responses',async t=>{
+ const original=globalThis.fetch;t.after(()=>globalThis.fetch=original);
+ let response=new Response(JSON.stringify({key:''}));const signal=new AbortController().signal;
+ globalThis.fetch=async(url,options)=>{assert.equal(url,'/api/messages/giphy/config?scope=group');assert.equal(options.credentials,'same-origin');assert.equal(options.cache,'no-store');assert.equal(options.redirect,'error');assert.equal(options.signal,signal);return response;};
+ assert.equal(await requestGiphyConfig('group',signal),'');
+ response=new Response(JSON.stringify({key:' public-key '}));assert.equal(await requestGiphyConfig('group',signal),'public-key');
+ for(const status of [401,403,503]){response=new Response('{}',{status});await assert.rejects(()=>requestGiphyConfig('group',signal),/unavailable/);}
+ response=new Response('{}');await assert.rejects(()=>requestGiphyConfig('group',signal),/Invalid/);
+ response=new Response(JSON.stringify({key:'a'.repeat(129)}));await assert.rejects(()=>requestGiphyConfig('group',signal),/Invalid/);
+ await assert.rejects(()=>requestGiphyConfig('invalid',signal),/scope/);
 });
