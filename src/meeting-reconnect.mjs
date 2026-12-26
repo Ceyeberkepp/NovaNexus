@@ -21,3 +21,12 @@ export function meetingTransportPolicy(preference,attempt=0){
  if(preference==='relay')return attempt===0?'relay':'all';
  return recoveryTransportPolicy(attempt);
 }
+
+ 
+// Only a failed Android startup in automatic mode gets the final, bounded
+// separate-connection trial. Never override explicit settings or a call that
+// has already established media. Keep the normal first attempt unchanged.
+export function startupPeerConnectionMode({mode='auto',route='auto',userAgent='',attempt=0,hasConnected=false}={}){
+ if(mode!=='auto'||route!=='auto'||hasConnected||attempt!==2||!/Android/i.test(userAgent))return mode;
+ return 'separate';
+}
