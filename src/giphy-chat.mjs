@@ -18,7 +18,7 @@ export function giphyUrl(key,{query='',id,offset=0}={}){
 }
 export function safeGiphyMedia(raw){
  if(typeof raw!=='string')return null;
- try{const u=new URL(raw);return u.protocol==='https:'&&!u.username&&!u.password&&(!u.port||u.port==='443')&&(u.hostname==='media.giphy.com'||/^media[0-9]+\.giphy\.com$/.test(u.hostname))?raw:null;}catch{return null;}
+ try{const u=new URL(raw);return u.protocol==='https:'&&!u.username&&!u.password&&(!u.port||u.port==='443')&&(u.hostname==='media.giphy.com'||/^media[0-9]\.giphy\.com$/.test(u.hostname))?raw:null;}catch{return null;}
 }
 export function giphyItem(item,preview=false){
  if(!item||typeof item.id!=='string'||!pattern.test(item.id)||!['g','pg'].includes(item.rating))return null;
