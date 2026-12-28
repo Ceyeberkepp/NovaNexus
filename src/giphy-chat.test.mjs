@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gifReference,parseGifReference,giphyUrl,giphyItem,safeGiphyMedia,requestGiphy,normalizeGiphyQuery,requestGiphyPage,failGiphyImage,requestGiphyConfig} from './giphy-chat.mjs';
@@ -64,4 +65,19 @@ test('configuration distinguishes a disabled provider from HTTP or malformed res
  response=new Response('{}');await assert.rejects(()=>requestGiphyConfig('group',signal),/Invalid/);
  response=new Response(JSON.stringify({key:'a'.repeat(129)}));await assert.rejects(()=>requestGiphyConfig('group',signal),/Invalid/);
  await assert.rejects(()=>requestGiphyConfig('invalid',signal),/scope/);
+});
+
+// Verify the policy served by our HTTPS proxy permits the exact browser API
+// and media origins while keeping the rest of the policy restricted.
+test('deployed CSP matches the GIPHY API and media host allowlist',()=>{
+ const caddy=readFileSync(new URL('../Caddyfile',import.meta.url),'utf8');
+ const policy=caddy.match(/Content-Security-Policy "([^"]+)"/)?.[1];assert.ok(policy);
+ const directives=Object.fromEntries(policy.split(';').map(p=>{const [name,...values]=p.trim().split(/\s+/);return [name,values]}));
+ assert.deepEqual(directives['connect-src'],["'self'",'https://api.giphy.com']);
+ const hosts=['media.giphy.com',...Array.from({length:10},(_,i)=>'media'+i+'.giphy.com')];
+ assert.deepEqual(directives['img-src'],["'self'",'data:','blob:',...hosts.map(h=>'https://'+h)]);
+ for(const host of hosts)assert.ok(safeGiphyMedia('https://'+host+'/media/test.gif'));
+ for(const host of ['media12.giphy.com','api.giphy.com','www.giphy.com','media2.giphy.com.example.test'])assert.equal(safeGiphyMedia('https://'+host+'/media/test.gif'),null);
+ assert.deepEqual(directives['default-src'],["'self'"]);assert.deepEqual(directives['script-src'],["'self'"]);assert.deepEqual(directives['object-src'],["'none'"]);
+ assert.deepEqual(directives['frame-ancestors'],["'none'"]);
 });
