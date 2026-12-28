@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,recoveryTransportPolicy,meetingTransportPolicy,startupPeerConnectionMode} from './meeting-reconnect.mjs';
+import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,recoveryTransportPolicy,meetingTransportPolicy,startupPeerConnectionMode,mayConfirmStableConnection} from './meeting-reconnect.mjs';
 assert.equal(mayStartJoin({active:true,inFlight:false}),true);
 assert.equal(mayStartJoin({active:true,inFlight:true}),false);
 assert.equal(mayStartJoin({active:false,inFlight:false}),false);
@@ -32,9 +32,17 @@ assert.equal(startupPeerConnectionMode(android),'auto');
 assert.equal(startupPeerConnectionMode({...android,attempt:1}),'auto');
 assert.equal(startupPeerConnectionMode({...android,attempt:2}),'separate');
 assert.equal(startupPeerConnectionMode({...android,attempt:3}),'auto');
-assert.equal(startupPeerConnectionMode({...android,attempt:2,hasConnected:true}),'auto');
+assert.equal(startupPeerConnectionMode({...android,attempt:2,hasStableConnection:true}),'auto');
 assert.equal(startupPeerConnectionMode({...android,attempt:2,mode:'shared'}),'shared');
 assert.equal(startupPeerConnectionMode({...android,attempt:2,mode:'separate'}),'separate');
 for(const route of ['relay','relay-only'])assert.equal(startupPeerConnectionMode({...android,attempt:2,route}),'auto');
 for(const userAgent of ['iPhone','iPad','Chrome Windows','Safari MacIntel',''])assert.equal(startupPeerConnectionMode({...android,attempt:2,userAgent}),'auto');
 console.log('Android startup compatibility retry and baseline isolation tests passed.');
+
+// A transient onConnected event alone does not establish a stable session.
+assert.equal(startupPeerConnectionMode({...android,attempt:2,hasStableConnection:false}),'separate');
+assert.equal(startupPeerConnectionMode({...android,attempt:2,hasStableConnection:true}),'auto');
+const stable={active:true,connected:true,activeToken:'current',token:'current'};
+assert.equal(mayConfirmStableConnection(stable),true);
+for(const change of [{active:false},{connected:false},{activeToken:'retired'},{token:''},{token:null,activeToken:null}])assert.equal(mayConfirmStableConnection({...stable,...change}),false);
+console.log('Transient startup and retired-token stability tests passed.');

@@ -2,6 +2,9 @@ package main
 
 import (
  "context"
+ "crypto/sha256"
+ "encoding/hex"
+ "encoding/json"
  "errors"
  "net/http"
  "net/url"
@@ -23,6 +26,7 @@ type workspaceApp struct {
  Enabled bool `json:"enabled"`
  Added bool `json:"added"`
  Pinned bool `json:"pinned"`
+ ApprovalDigest string `json:"approvalDigest,omitempty"`
 }
 
 var coreWorkspaceApps=[]workspaceApp{
@@ -31,6 +35,13 @@ var coreWorkspaceApps=[]workspaceApp{
  {Key:"schedule",Name:"Schedule",Description:"Create and manage calendar events and meetings.",Category:"Productivity",Publisher:"Cyverax",Kind:"native",Tab:"schedule",Enabled:true},
  {Key:"groups",Name:"Groups",Description:"View and manage your workspace groups.",Category:"Collaboration",Publisher:"Cyverax",Kind:"native",Tab:"groups",Enabled:true},
  {Key:"assistant",Name:"AI Assistant",Description:"Use the workspace-configured AI assistant.",Category:"Productivity",Publisher:"Cyverax",Kind:"native",Tab:"ai",Enabled:true},
+}
+
+// Bind approval to the exact content shown to the administrator, not just the ID.
+func workspaceAppApprovalDigest(app workspaceApp) string {
+ payload,_:=json.Marshal([]string{app.Key,app.Name,app.Description,app.Publisher,app.URL})
+ digest:=sha256.Sum256(payload)
+ return hex.EncodeToString(digest[:])
 }
 
 func externalWorkspaceAppID(key string)(int64,bool){
@@ -77,6 +88,7 @@ func(s *Server)workspaceAppsAPI(w http.ResponseWriter,r *http.Request){
    var id int64;var a workspaceApp
    if rows.Scan(&id,&a.Name,&a.Description,&a.Publisher,&a.URL,&a.Enabled)!=nil{fail(w,503,"App catalog unavailable");return}
    a.Key="external:"+strconv.FormatInt(id,10);a.Kind="external";a.Category="Organization links"
+   if u.Role=="Admin"{a.ApprovalDigest=workspaceAppApprovalDigest(a)}
    if !a.Enabled{a.Pinned=false;a.Added=false}else{a.Pinned,a.Added=selected[a.Key]}
    apps=append(apps,a)
   }
@@ -116,8 +128,8 @@ func(s *Server)workspaceAppsAPI(w http.ResponseWriter,r *http.Request){
 }
 func(s *Server)adminWorkspaceAppsAPI(w http.ResponseWriter,r *http.Request){
  actor,ok:=s.administrator(w,r);if !ok{return}
- if r.Method!="POST"&&r.Method!="PATCH"&&r.Method!="DELETE"{fail(w,405,"Method not allowed");return}
- var req struct{ID int64;Name,Description,Publisher,URL string;Enabled *bool}
+ if r.Method!="POST"&&r.Method!="PUT"&&r.Method!="PATCH"&&r.Method!="DELETE"{fail(w,405,"Method not allowed");return}
+ var req struct{ID int64;Name,Description,Publisher,URL,ApprovalDigest string;Enabled *bool}
  if asJSON(r,&req)!=nil{fail(w,400,"Invalid integration request");return}
  ctx:=r.Context()
  tx,err:=s.db.Begin(ctx);if err!=nil{fail(w,503,"App catalog unavailable");return};defer tx.Rollback(ctx)
@@ -137,8 +149,26 @@ func(s *Server)adminWorkspaceAppsAPI(w http.ResponseWriter,r *http.Request){
  if req.ID<=0{fail(w,400,"Invalid app ID");return}
  key:="external:"+strconv.FormatInt(req.ID,10)
  var operation string
- if r.Method=="PATCH"{
+ if r.Method=="PUT"{
+  // Editing any catalog entry revokes the prior approval and its shortcuts.
+  // The replacement must be explicitly reviewed and approved separately.
+  if req.Enabled!=nil{fail(w,400,"Approval must be a separate action");return}
+  name,nOK:=workspaceAppLabel(req.Name,100);desc,dOK:=workspaceAppLabel(req.Description,500);pub,pOK:=workspaceAppLabel(req.Publisher,100);link,uOK:=safeWorkspaceAppURL(req.URL)
+  if !nOK||!dOK||!pOK||!uOK{fail(w,400,"Name, description, publisher and HTTPS URL required");return}
+  tag,e:=tx.Exec(ctx,"UPDATE workspace_external_apps SET name=$2,description=$3,publisher=$4,url=$5,enabled=FALSE WHERE id=$1",req.ID,name,desc,pub,link)
+  if e!=nil{fail(w,409,"Unable to edit organization app");return}
+  if tag.RowsAffected()!=1{fail(w,404,"App not found");return}
+  operation="catalog_edited";_,err=tx.Exec(ctx,"DELETE FROM workspace_app_selections WHERE app_key=$1",key);if err==nil{_,err=tx.Exec(ctx,"DELETE FROM collaboration_group_apps WHERE app_id=$1",req.ID)}
+ }else if r.Method=="PATCH"{
   if req.Enabled==nil{fail(w,400,"Explicit approval required");return}
+  if *req.Enabled{
+   if len(req.ApprovalDigest)!=64{fail(w,400,"Review the current organization link before approving");return}
+   current:=workspaceApp{Key:key}
+   e:=tx.QueryRow(ctx,"SELECT name,description,publisher,url FROM workspace_external_apps WHERE id=$1 FOR UPDATE",req.ID).Scan(&current.Name,&current.Description,&current.Publisher,&current.URL)
+   if errors.Is(e,pgx.ErrNoRows){fail(w,404,"App not found");return}
+   if e!=nil{fail(w,503,"Unable to review organization app");return}
+   if req.ApprovalDigest!=workspaceAppApprovalDigest(current){fail(w,409,"Organization link changed. Refresh and review before approving.");return}
+  }
   tag,e:=tx.Exec(ctx,"UPDATE workspace_external_apps SET enabled=$2 WHERE id=$1",req.ID,*req.Enabled)
   if e!=nil{fail(w,503,"Unable to update organization app");return}
   if tag.RowsAffected()!=1{fail(w,404,"App not found");return}

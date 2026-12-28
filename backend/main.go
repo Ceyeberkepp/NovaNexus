@@ -193,6 +193,7 @@ func (s *Server) api(w http.ResponseWriter,r *http.Request) {
  case "/api/admin/users":s.adminUsersAPI(w,r)
  case "/api/admin/settings":s.adminSettingsAPI(w,r)
  case "/api/admin/logs":s.adminLogsAPI(w,r)
+ case "/api/admin/storage/health":s.adminStorageHealthAPI(w,r)
  case "/api/admin/groups":s.adminGroupsAPI(w,r)
  case "/api/collaboration/groups":s.groupChatsAPI(w,r)
  case "/api/collaboration/groups/messages":s.groupChatMessagesAPI(w,r)

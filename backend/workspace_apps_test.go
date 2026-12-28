@@ -16,3 +16,12 @@ func TestExternalWorkspaceAppID(t *testing.T){
   if _,ok:=externalWorkspaceAppID(s);ok{t.Errorf("invalid external ID accepted: %q",s)}
  }
 }
+
+func TestWorkspaceAppApprovalDigest(t *testing.T){
+ a:=workspaceApp{Key:"external:1",Name:"Portal",Description:"Docs",Publisher:"Org",URL:"https://example.test/"}
+ digest:=workspaceAppApprovalDigest(a)
+ if len(digest)!=64||digest!=workspaceAppApprovalDigest(a){t.Fatal("unstable digest")}
+ variants:=[]workspaceApp{a,a,a,a,a}
+ variants[0].Key="external:2";variants[1].Name="Changed";variants[2].Description="Changed";variants[3].Publisher="Changed";variants[4].URL="https://other.example.test/"
+ for _,v:=range variants{if workspaceAppApprovalDigest(v)==digest{t.Fatal("reviewed metadata changed without changing digest")}}
+}
