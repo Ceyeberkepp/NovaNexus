@@ -210,7 +210,10 @@ jobs:
           curl -fsS -b /tmp/nova-cookie2 "$base/api/admin/groups" | grep -q "Test Group"
           curl -fsS -b /tmp/nova-cookie2 "$base/api/admin/logs" | grep -q settings.updated
       - name: Verify real group conversations and permission revocation
-        run: bash scripts/test-group-chat.sh
+        run: |
+          bash scripts/test-group-chat.sh
+          bash scripts/test-group-message-edits.sh
+          node --test src/group-message-revisions.test.mjs
       - name: Verify group directory filtering
         run: node --test src/group-directory.test.mjs src/group-expression.test.mjs src/group-drafts.test.mjs
       - name: Verify bounded group history and file search
