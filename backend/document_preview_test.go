@@ -26,3 +26,19 @@ func TestDocumentPreviewPrivateResponse(t *testing.T){
   if w.Code!=f.code||w.Header().Get("Cache-Control")!="private, no-store"||w.Header().Get("X-Content-Type-Options")!="nosniff"{t.Fatalf("response %s: %d %#v",f.name,w.Code,w.Header())}
  }
 }
+
+func TestDocumentWorksheetNavigation(t *testing.T){
+ entries:=map[string]string{
+  "xl/workbook.xml":`<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Revenue" r:id="rId2"/><sheet name="Costs" r:id="rId1"/></sheets></workbook>`,
+  "xl/_rels/workbook.xml.rels":`<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet2.xml"/></Relationships>`,
+  "xl/worksheets/sheet1.xml":`<worksheet><row><c r="A1"><v>20</v></c></row></worksheet>`,
+  "xl/worksheets/sheet2.xml":`<worksheet><row><c r="B2"><v>40</v></c></row></worksheet>`,
+ }
+ data:=previewFixture(t,entries)
+ first,e:=buildDocumentPreviewSheet("book.xlsx",data,0);if e!=nil||first.Sheet!="Revenue"||first.SheetIndex!=0||len(first.Sheets)!=2||first.Rows[1][1]!="40"{t.Fatalf("workbook order: %#v %v",first,e)}
+ second,e:=buildDocumentPreviewSheet("book.xlsx",data,1);if e!=nil||second.Sheet!="Costs"||second.SheetIndex!=1||second.Rows[1][1]!="20"{t.Fatalf("selected sheet: %#v %v",second,e)}
+ if _,e=buildDocumentPreviewSheet("book.xlsx",data,2);e==nil{t.Fatal("invalid sheet index accepted")}
+ if _,e=buildDocumentPreviewSheet("plain.txt",[]byte("text"),1);e==nil{t.Fatal("sheet index accepted for text")}
+ entries["xl/_rels/workbook.xml.rels"]=`<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" TargetMode="External" Target="https://example.invalid/sheet.xml"/></Relationships>`
+ if _,e=buildDocumentPreview("book.xlsx",previewFixture(t,entries));e==nil{t.Fatal("external relationship accepted")}
+}
