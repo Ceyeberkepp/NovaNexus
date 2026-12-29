@@ -31,7 +31,7 @@ import AccountSecurity from './AccountSecurity';
 import TermsConsent from './TermsConsent';
 import WorkspaceAssistant from './WorkspaceAssistant';
 import ChatPreferences,{readChatPreferences,chatThemes,chatBackgrounds} from './ChatPreferences';
-import { signIn, getSession, rotateInitialPassword, fetchUsers, provisionUser, signOut, getMessages, postMessage, getCalendarEvents, postCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from './auth-client';
+import { signIn, getSession, rotateInitialPassword, fetchUsers, provisionUser, signOut, getMessages, postMessage, editMessage, getCalendarEvents, postCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from './auth-client';
 import { 
   Sparkles, ShieldCheck, Video, Users, Calendar, LogOut, Shield, Activity, LayoutGrid, Plus, 
   Link as LinkIcon, Monitor, Lock, AlertTriangle, Mic, MicOff, Camera, 
@@ -1303,7 +1303,7 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
           lastSeenRef.current[peer]=Math.max(lastSeen||0,newest);
           setMessages(previous=>({...previous,[peer]:list.map(m=>({
             id:m.id,text:m.text,sender:Number(m.sender)===Number(currentUser?.id)?'me':String(m.sender),
-            timestamp:m.created_at,time:formatMessageTime(m.created_at),attachment:m.attachment||null
+            timestamp:m.created_at,time:formatMessageTime(m.created_at),attachment:m.attachment||null,priority:m.priority||'normal',revision:m.revision||0
           }))}));
         }catch(e){if(active)setChatError(e.message);}
       }
@@ -1311,6 +1311,21 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
       return ()=>{active=false;clearInterval(timer)};
     },[selectedChat?.id,currentUser?.id,prefs.clock24,prefs.timezone,prefs.desktopNotifications,prefs.notificationSound]);
     const [inputText, setInputText] = useState('');
+    const [messagePriority,setMessagePriority]=useState('normal');
+    const [editingMessage,setEditingMessage]=useState(null);
+    const [editBusy,setEditBusy]=useState(false);
+    useEffect(()=>{setMessagePriority('normal');setEditingMessage(null)},[selectedChat?.id]);
+    const saveMessageEdit=async()=>{
+      const edit=editingMessage;
+      if(!edit||editBusy||!edit.text.trim())return;
+      setEditBusy(true);setChatError('');
+      try{
+        const {message:m}=await editMessage(Number(edit.peer),{id:edit.id,text:edit.text.trim(),priority:edit.priority,revision:edit.revision});
+        setMessages(previous=>({...previous,[edit.peer]:(previous[edit.peer]||[]).map(old=>old.id===m.id?{...old,text:m.text,priority:m.priority,revision:m.revision}:old)}));
+        setEditingMessage(current=>current?.peer===edit.peer&&current?.id===edit.id?null:current);
+      }catch(e){if(stickerPeer.current===edit.peer)setChatError(e.message||'Message edit failed');}
+      finally{setEditBusy(false)}
+    };
     const [emojiOpen,setEmojiOpen]=useState(false);
     const [stickerOpen,setStickerOpen]=useState(false);
     const [gifOpen,setGifOpen]=useState(false);
@@ -1350,12 +1365,12 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
       if(selectedChat.members){setChatError("Group messaging is not yet available");return;}
       setChatError("");
       try {
-        const result=await postMessage(Number(selectedChat.id),inputText.trim());
+        const result=await postMessage(Number(selectedChat.id),inputText.trim(),messagePriority);
         forcePeer.current=selectedChat.id;
-        setMessages(previous=>({...previous,[selectedChat.id]:[...(previous[selectedChat.id]||[]),{id:result.message.id,text:result.message.text,sender:"me",timestamp:result.message.created_at,time:formatMessageTime(result.message.created_at)}]}));
+        setMessages(previous=>({...previous,[selectedChat.id]:[...(previous[selectedChat.id]||[]),{id:result.message.id,text:result.message.text,sender:"me",timestamp:result.message.created_at,time:formatMessageTime(result.message.created_at),priority:result.message.priority,revision:result.message.revision}]}));
         lastSeenRef.current[Number(selectedChat.id)]=Math.max(lastSeenRef.current[Number(selectedChat.id)]||0,Number(result.message.id));
         setRecentMap(p=>({...p,[Number(selectedChat.id)]:Date.now()}));
-        setInputText("");
+        if(stickerPeer.current===selectedChat.id){setInputText("");setMessagePriority("normal");}
       } catch(e){setChatError(e.message||"Message not sent");}
     };
     
@@ -1608,13 +1623,19 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
                                         <div key={msg.id||idx} className={`flex ${msg.sender === 'me' ? 'justify-end' : 'justify-start'}`}>
                                             <div className={`group relative max-w-[85%] sm:max-w-[70%] break-words p-3 sm:p-4 rounded-2xl text-[12px] font-medium leading-relaxed shadow-sm ${msg.sender === 'me' ? 'bg-indigo-600 text-white rounded-br-none' : 'bg-white border border-slate-100 text-slate-700 rounded-bl-none'}`}>
                                                 {msg.sender !== 'me' && selectedChat.members && <div className="text-[10px] font-bold text-indigo-600 mb-1">{msg.sender}</div>}
-                                                {msg.attachment
+                                                {msg.priority&&msg.priority!=='normal'&&<div className={'mb-1 inline-block rounded px-2 py-0.5 text-xs font-bold '+(msg.priority==='urgent'?'bg-rose-100 text-rose-800':'bg-amber-100 text-amber-900')}>{msg.priority==='urgent'?'Urgent':'Important'}</div>}
+                                                {editingMessage?.peer===selectedChat.id&&editingMessage.id===msg.id?<div className="space-y-2">
+                                                  <textarea aria-label="Edit message" maxLength={4000} value={editingMessage.text} disabled={editBusy} onChange={e=>setEditingMessage(v=>({...v,text:e.target.value}))} className="w-full min-w-0 rounded p-2 bg-white text-slate-900 text-base"/>
+                                                  <select aria-label="Edit priority" value={editingMessage.priority} disabled={editBusy} onChange={e=>setEditingMessage(v=>({...v,priority:e.target.value}))} className="rounded p-1 text-slate-900 bg-white"><option value="normal">Normal</option><option value="important">Important</option><option value="urgent">Urgent</option></select>
+                                                  <div className="flex flex-wrap gap-2"><button type="button" disabled={editBusy||!editingMessage.text.trim()} onClick={saveMessageEdit} className="rounded bg-white text-indigo-700 px-2 py-1">Save</button><button type="button" disabled={editBusy} onClick={()=>setEditingMessage(null)} className="rounded border border-current px-2 py-1">Cancel</button></div>
+                                                </div>:msg.attachment
                                                   ? <div className="space-y-2">
                                                       {msg.attachment.type?.startsWith('image/')&&<a href={msg.attachment.url} target="_blank" rel="noopener noreferrer"><img src={msg.attachment.url} alt={msg.attachment.name} loading="lazy" className="nexus-chat-media-preview"/></a>}
                                                       <a href={msg.attachment.url} download={msg.attachment.name} className={'block break-all underline underline-offset-2'+(msg.attachment.type?.startsWith('image/')?' nexus-chat-media-caption':'')}>{msg.attachment.name} · {Math.ceil(msg.attachment.size/1024)} KB</a>
                                                     </div>
                                                   : <GiphyMessage text={msg.text} config={giphyConfig}/>}
-                                                <div className={`mt-1.5 text-[9px] font-bold uppercase tracking-wider opacity-70 text-right ${msg.sender === 'me' ? 'text-indigo-200' : 'text-slate-400'}`}>{msg.time}</div>
+                                                {msg.sender==='me'&&!msg.attachment&&!parseGifReference(msg.text)&&!editingMessage&&<button type="button" className="mt-1 text-xs underline" onClick={()=>setEditingMessage({peer:selectedChat.id,id:msg.id,text:msg.text,priority:msg.priority||'normal',revision:msg.revision||0})}>Edit</button>}
+                                                <div className={`mt-1.5 text-[9px] font-bold uppercase tracking-wider opacity-70 text-right ${msg.sender === 'me' ? 'text-indigo-200' : 'text-slate-400'}`}>{msg.revision>0?'Edited · ':''}{msg.time}</div>
 
 
                                             </div>
@@ -1636,6 +1657,7 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
                                     {!emojiQuery&&emojiRecent.length>0&&<div className="flex flex-wrap gap-1 mt-2" aria-label="Recent emojis">{emojiRecent.map(value=><button type="button" key={value} onClick={()=>insertEmoji(value)} className="p-2 text-xl">{value}</button>)}</div>}
                                     <div className="grid grid-cols-6 sm:grid-cols-10 gap-1 mt-2">{emojiChoices.filter(([value,name])=>name.includes(emojiQuery.trim().toLowerCase())||value.includes(emojiQuery.trim())).map(([value,name])=>{const glyph=/^(👍|👎|👏|🙌|🙏|👋|💪)$/.test(value)?value+emojiTone:value;return <button type="button" key={value} aria-label={name} title={name} onClick={()=>insertEmoji(glyph)} className="p-2 text-xl hover:bg-slate-100 rounded">{glyph}</button>;})}</div></div>
                                 </section>}
+                                <div className="max-w-4xl mx-auto mb-1 flex items-center justify-end gap-2 text-xs text-slate-600"><label htmlFor="direct-message-priority">Priority</label><select id="direct-message-priority" className="rounded border border-slate-200 bg-white px-2 py-1" value={messagePriority} onChange={e=>setMessagePriority(e.target.value)}><option value="normal">Normal</option><option value="important">Important</option><option value="urgent">Urgent</option></select></div>
                                 <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex gap-1 sm:gap-3 max-w-4xl mx-auto w-full">
                                     <div className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl flex items-center px-1 sm:px-2 focus-within:ring-2 focus-within:ring-indigo-50 focus-within:border-indigo-200 transition-all">
                                         <input className="flex-1 min-w-0 px-2 sm:px-3 py-3.5 bg-transparent border-none outline-none text-base md:text-xs font-medium text-slate-700 placeholder:text-slate-400" placeholder="Type a message..." value={inputText} onChange={(e) => setInputText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&prefs.sendCtrlEnter){e.preventDefault();if(e.ctrlKey)sendMessage();}}}/>
