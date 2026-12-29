@@ -26,7 +26,17 @@ jobs:
           tmp=$(mktemp -d)
           lan=$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([^ ]*\).*/\1/p' | head -1)
           compose() { docker compose -p nexus-relay-ci -f "$tmp/base.yml" -f "$tmp/media-relay-staging/compose.yml" "$@"; }
-          cleanup() { if [[ -f "$tmp/media-relay-staging/compose.yml" ]]; then compose down --remove-orphans || true; fi; sudo rm -rf "$tmp"; }
+          cleanup() {
+            rc=$?
+            if [[ -f "$tmp/media-relay-staging/compose.yml" ]]; then
+              if [[ "$rc" != 0 ]]; then
+                compose ps -a || true
+                compose logs --no-color nexus-media-relay 2>&1 | sed -E 's/[[:xdigit:]]{64}/[REDACTED]/g' | tail -80 || true
+              fi
+              compose down --remove-orphans || true
+            fi
+            sudo rm -rf "$tmp"
+          }
           trap cleanup EXIT
           cp scripts/media-relay-stage.py "$tmp/prepare.py"
           cat >"$tmp/livekit.yaml" <<'EOF'
