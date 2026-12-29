@@ -1,0 +1,23 @@
+/* Chat previews are intentionally compact; attachment files are not resized. */
+.nexus-chat-media-preview {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(100%, 200px);
+  max-height: 150px;
+  object-fit: contain;
+  border-radius: 0.5rem;
+}
+.nexus-chat-media-caption {
+  max-width: min(100%, 200px);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 639px) {
+  .nexus-chat-media-preview {
+    max-width: min(100%, 160px);
+    max-height: 120px;
+  }
+  .nexus-chat-media-caption {
+    max-width: min(100%, 160px);
+  }
+}

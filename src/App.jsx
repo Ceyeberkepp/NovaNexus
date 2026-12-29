@@ -1586,8 +1586,8 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
                                                 {msg.sender !== 'me' && selectedChat.members && <div className="text-[10px] font-bold text-indigo-600 mb-1">{msg.sender}</div>}
                                                 {msg.attachment
                                                   ? <div className="space-y-2">
-                                                      {msg.attachment.type?.startsWith('image/')&&<a href={msg.attachment.url} target="_blank" rel="noopener noreferrer"><img src={msg.attachment.url} alt={msg.attachment.name} loading="lazy" className="max-h-64 max-w-full rounded-lg object-contain"/></a>}
-                                                      <a href={msg.attachment.url} download={msg.attachment.name} className="block break-all underline underline-offset-2">{msg.attachment.name} · {Math.ceil(msg.attachment.size/1024)} KB</a>
+                                                      {msg.attachment.type?.startsWith('image/')&&<a href={msg.attachment.url} target="_blank" rel="noopener noreferrer"><img src={msg.attachment.url} alt={msg.attachment.name} loading="lazy" className="nexus-chat-media-preview"/></a>}
+                                                      <a href={msg.attachment.url} download={msg.attachment.name} className={'block break-all underline underline-offset-2'+(msg.attachment.type?.startsWith('image/')?' nexus-chat-media-caption':'')}>{msg.attachment.name} · {Math.ceil(msg.attachment.size/1024)} KB</a>
                                                     </div>
                                                   : <GiphyMessage text={msg.text} config={giphyConfig}/>}
                                                 <div className={`mt-1.5 text-[9px] font-bold uppercase tracking-wider opacity-70 text-right ${msg.sender === 'me' ? 'text-indigo-200' : 'text-slate-400'}`}>{msg.time}</div>
