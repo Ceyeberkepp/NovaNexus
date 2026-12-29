@@ -22,6 +22,8 @@ class Relay(unittest.TestCase):
         self.assertIn("no-tcp-relay", conf)
         self.assertEqual(compose["services"]["nexus-media-relay"]["ports"], ["192.168.0.52:3479:3479/tcp"])
         self.assertNotIn("https", compose["services"])
+        self.assertEqual(compose["services"]["nexus-media-relay"]["build"]["context"], "./docker/media-relay")
+        self.assertEqual(compose["services"]["nexus-media-relay"]["cap_drop"], ["ALL"])
 
     def test_tls_advertises_actual_port(self):
         new, conf, compose = m.plan(BASE, "192.168.0.52", 3479, SECRET, ("nexus.example.com", 5349))
