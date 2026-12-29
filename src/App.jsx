@@ -1,6 +1,7 @@
 import {uploadResumable,maxResumableBytes,fetchTransferCapability} from './resumable-attachments.mjs';
 import {chatStickers,makeStickerFile} from './chat-stickers.mjs';
 import ChatGifPicker from './ChatGifPicker';
+import ChatDocumentPreview from './ChatDocumentPreview';
 import {GiphyMessage,useGiphyConfig} from './GiphyChat';
 import {gifReference} from './giphy-chat.mjs';
 import {filterDirectChatMessages,normalizeDirectChatQuery} from './direct-chat-search.mjs';
@@ -1631,6 +1632,7 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
                                                 </div>:msg.attachment
                                                   ? <div className="space-y-2">
                                                       {msg.attachment.type?.startsWith('image/')&&<a href={msg.attachment.url} target="_blank" rel="noopener noreferrer"><img src={msg.attachment.url} alt={msg.attachment.name} loading="lazy" className="nexus-chat-media-preview"/></a>}
+                                                      <ChatDocumentPreview key={msg.attachment.url} attachment={msg.attachment}/>
                                                       <a href={msg.attachment.url} download={msg.attachment.name} className={'block break-all underline underline-offset-2'+(msg.attachment.type?.startsWith('image/')?' nexus-chat-media-caption':'')}>{msg.attachment.name} · {Math.ceil(msg.attachment.size/1024)} KB</a>
                                                     </div>
                                                   : <GiphyMessage text={msg.text} config={giphyConfig}/>}
