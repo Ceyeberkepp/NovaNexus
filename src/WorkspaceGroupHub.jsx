@@ -4,7 +4,8 @@ import {filterGroupDirectory,retainGroupSelection,validatedGroupId,selectConfirm
 import ChatGifPicker from './ChatGifPicker';
 import ExpressionTabs from './ExpressionTabs';
 import {GiphyMessage,useGiphyConfig} from './GiphyChat';
-import {gifReference} from './giphy-chat.mjs';
+import {gifReference,parseGifReference} from './giphy-chat.mjs';
+import {mergeGroupMessages,applyGroupEdits} from './group-message-revisions.mjs';
 import {makeChatGifFile} from './chat-gifs.mjs';
 import GroupMessageSearch from './GroupMessageSearch';
 import GroupWorkspaceApps from './GroupWorkspaceApps';
@@ -153,8 +154,11 @@ function GroupSettings({group,busy,run}){
 
 function GroupConversation({group,user,refreshUnread,drafts}){
  const [messages,setMessages]=useState([]),[draft,setDraftState]=useState(()=>drafts.get(group.id).text),[error,setError]=useState(''),[loading,setLoading]=useState(true),[sending,setSending]=useState(false),[denied,setDenied]=useState(false);
- function setDraft(text){drafts.set(group.id,text);setDraftState(text);}
- useEffect(()=>{if(denied){drafts.clear(group.id);setDraftState('');}},[denied,group.id,drafts]);
+ const [priority,setPriorityState]=useState(()=>drafts.get(group.id).priority||'normal'),[editing,setEditing]=useState(null),[savingEdit,setSavingEdit]=useState(false);
+ const editLock=useRef(false);
+ function setDraft(text){drafts.set(group.id,text,priority);setDraftState(text);}
+ function setPriority(value){drafts.set(group.id,draft,value);setPriorityState(value);}
+ useEffect(()=>{if(denied){drafts.clear(group.id);setDraftState('');setPriorityState('normal');setEditing(null);}},[denied,group.id,drafts]);
  const giphyConfig=useGiphyConfig('group'),gifRetry=useRef(null);
  const [gifOpen,setGifOpen]=useState(false),[expression,setExpression]=useState(null),[stickerBusy,setStickerBusy]=useState(false);
  const expressionMode=gifOpen?'gif':expression;
@@ -178,23 +182,24 @@ function GroupConversation({group,user,refreshUnread,drafts}){
  const attachmentInput=useRef(null),uploadLock=useRef(false);
  const [hasOlder,setHasOlder]=useState(false),[loadingOlder,setLoadingOlder]=useState(false);
  const [awayFromLatest,setAwayFromLatest]=useState(false),[newMessages,setNewMessages]=useState(0);
- const pollCursor=useRef(0),catchingUp=useRef(false),olderLock=useRef(false),anchor=useRef(null);
- const mergeMessages=(previous,incoming)=>Array.from(new Map([...previous,...incoming].map(m=>[m.id,m])).values()).sort((a,b)=>a.id-b.id);
+ const pollCursor=useRef(0),editCursor=useRef(null),catchingUp=useRef(false),olderLock=useRef(false),anchor=useRef(null);
+ const mergeMessages=mergeGroupMessages;
  const lifecycle=useRef(null),sendLock=useRef(false),bottom=useRef(null),viewport=useRef(null),followLatest=useRef(true),latest=useRef(0),marked=useRef(0),marking=useRef(false);
  const url='/api/collaboration/groups/messages?group='+encodeURIComponent(group.id);
  useEffect(()=>{
   const controller=new AbortController();lifecycle.current=controller;
   let timer;
   async function poll(){
-   const cursor=pollCursor.current;let delay=5000;
+   const cursor=pollCursor.current,editsAfter=editCursor.current;let delay=5000;
    try{
-    const data=await groupRequest(url+(cursor?'&after='+encodeURIComponent(cursor):''),{signal:controller.signal});
+    const data=await groupRequest(url+(cursor?'&after='+encodeURIComponent(cursor):'')+(editsAfter===null?'':'&editAfter='+encodeURIComponent(editsAfter)),{signal:controller.signal});
     if(!controller.signal.aborted){
-     if(!Array.isArray(data.messages)||typeof data.hasMore!=='boolean')throw Error('Invalid conversation response');
+     if(!Array.isArray(data.messages)||typeof data.hasMore!=='boolean'||!Array.isArray(data.edits)||!Number.isSafeInteger(data.editCursor)||data.editCursor<0||(editsAfter!==null&&data.editCursor<editsAfter)||typeof data.hasMoreEdits!=='boolean')throw Error('Invalid conversation response');
+     editCursor.current=data.editCursor;
      if(!cursor)setHasOlder(data.hasMore);
-     catchingUp.current=!!cursor&&data.hasMore;if(catchingUp.current)delay=500;
-     if(data.messages.length){pollCursor.current=Number(data.messages.at(-1).id);setMessages(previous=>mergeMessages(previous,data.messages));}
-     else if(!cursor)setMessages(previous=>[...previous]);
+     catchingUp.current=!!cursor&&data.hasMore;if(catchingUp.current||data.hasMoreEdits)delay=500;
+     if(data.messages.length)pollCursor.current=Number(data.messages.at(-1).id);
+     if(data.messages.length||data.edits.length||!cursor)setMessages(previous=>applyGroupEdits(mergeMessages(previous,data.messages),data.edits));
      if(!catchingUp.current)void markRead();
     }
    }catch(e){
@@ -244,7 +249,8 @@ function GroupConversation({group,user,refreshUnread,drafts}){
   try{
    const data=await groupRequest(url+'&before='+encodeURIComponent(before),{signal:controller.signal});
    if(controller.signal.aborted)return;
-   if(!Array.isArray(data.messages)||typeof data.hasMore!=='boolean')throw Error('Invalid conversation response');
+   if(!Array.isArray(data.messages)||typeof data.hasMore!=='boolean'||!Number.isSafeInteger(data.editCursor))throw Error('Invalid conversation response');
+   if(editCursor.current!==null&&data.editCursor<editCursor.current)throw Error('Conversation changed while loading history. Retry loading older messages.');
    const el=viewport.current;
    if(data.messages.length&&el){anchor.current={height:el.scrollHeight,top:el.scrollTop};followLatest.current=false;}
    setHasOlder(data.hasMore);
@@ -299,17 +305,30 @@ function GroupConversation({group,user,refreshUnread,drafts}){
   if(!text||new TextEncoder().encode(text).length>4000||sendLock.current||denied||!controller||controller.signal.aborted)return;
   sendLock.current=true;setSending(true);setError('');
   try{
-   const retryNonce=drafts.rememberNonce(group.id,text,nonce);
-   const data=await groupRequest(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,nonce:retryNonce}),signal:controller.signal});
+   const retryNonce=drafts.rememberNonce(group.id,text,nonce,priority);
+   const data=await groupRequest(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,nonce:retryNonce,priority}),signal:controller.signal});
    if(!controller.signal.aborted){
     if(!data.message?.id)throw Error('Server did not confirm the message');
     setMessages(old=>mergeMessages(old,[data.message]));
-    setDraft('');
+    setDraft('');setPriorityState('normal');
    }
   }catch(e){if(!controller.signal.aborted){
    if(e.status===401||e.status===403){setMessages([]);setDenied(true);controller.abort();}
    setError(e.message);
   }}finally{sendLock.current=false;if(!controller.signal.aborted)setSending(false);}
+ }
+ async function saveEdit(){
+  const controller=lifecycle.current,current=editing;
+  if(!current||editLock.current||denied||!controller||controller.signal.aborted||!current.text.trim()||new TextEncoder().encode(current.text.trim()).length>4000)return;
+  editLock.current=true;setSavingEdit(true);setError('');
+  try{
+   const data=await groupRequest(url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:current.id,text:current.text.trim(),priority:current.priority,revision:current.revision}),signal:controller.signal});
+   if(!controller.signal.aborted){if(String(data.message?.id)!==String(current.id)||data.message.revision<=current.revision)throw Error('Server did not confirm edit');setMessages(old=>applyGroupEdits(old,[data.message]));setEditing(null);}
+  }catch(e){if(!controller.signal.aborted){
+   if(e.status===401||e.status===403){setMessages([]);setDenied(true);controller.abort();refreshUnread?.();}
+   else if(e.status===409){setEditing(null);setError('Message changed or cannot be edited. Reopen editing using the latest version.');}
+   else setError(e.message);
+  }}finally{editLock.current=false;if(!controller.signal.aborted)setSavingEdit(false);}
  }
  return <section aria-label={group.name+' conversation'} className="min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm p-3 sm:p-5 space-y-4">
   <div className="flex justify-between items-center gap-2"><h2 className="font-semibold text-slate-800">Conversation</h2>{!denied&&<div className="flex flex-wrap justify-end gap-2"><button type="button" aria-label="Group apps" aria-expanded={showApps} onClick={()=>{setShowFiles(false);setShowSearch(false);setShowApps(v=>!v);}} className="rounded-lg border p-2 text-indigo-700 text-sm">Apps</button><button type="button" aria-label="Shared group files" aria-expanded={showFiles} onClick={()=>{setShowApps(false);setShowSearch(false);setShowFiles(v=>!v);}} className="rounded-lg border p-2 text-indigo-700 flex items-center gap-1"><Paperclip size={18}/> Files</button><button type="button" aria-label="Search group history" aria-expanded={showSearch} onClick={()=>{setShowApps(false);setShowFiles(false);setShowSearch(v=>!v);}} className="rounded-lg border p-2 text-indigo-700"><Search size={18}/></button></div>}</div>
@@ -318,7 +337,7 @@ function GroupConversation({group,user,refreshUnread,drafts}){
   <div ref={viewport} style={{overflowAnchor:'none'}} onScroll={updateScrollPosition} className="max-h-[55dvh] min-h-[260px] overflow-y-auto overscroll-contain rounded-xl border border-slate-100 bg-slate-50/80 p-3 sm:p-4 space-y-3" aria-label="Messages">
    {!denied&&hasOlder&&<button type="button" disabled={loadingOlder} onClick={loadOlder} className="block mx-auto rounded-lg border bg-white px-3 py-2 text-sm text-indigo-700 disabled:opacity-50">{loadingOlder?'Loading…':'Load older messages'}</button>}
    {loading?<p className="text-sm text-slate-500">Loading messages…</p>:!messages.length&&!denied?<p className="text-sm text-slate-500">No group messages yet.</p>:null}
-   {messages.map(m=><article key={m.id} className={'rounded-lg p-2 max-w-[95%] '+(Number(m.sender)===Number(user.id)?'ml-auto bg-indigo-100':'bg-white border border-slate-100')}><div className="flex flex-wrap items-center gap-2"><strong className="text-xs text-slate-700">{m.senderName}</strong><time className="text-[11px] text-slate-500" dateTime={m.created_at}>{new Date(m.created_at).toLocaleString()}</time></div><div className="text-sm whitespace-pre-wrap break-words"><GiphyMessage text={m.text} config={giphyConfig}/></div>{m.attachment&&['image/jpeg','image/png','image/gif','image/webp'].includes(m.attachment.type)&&<img loading="lazy" src={'/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id)+'&id='+encodeURIComponent(m.id)+'&preview=1'} alt={m.attachment.name} className="nexus-chat-media-preview mt-2"/>}{m.attachment&&<a href={'/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id)+'&id='+encodeURIComponent(m.id)} download className={'inline-flex items-center gap-1 mt-1 text-sm text-indigo-700 underline break-all'+(['image/jpeg','image/png','image/gif','image/webp'].includes(m.attachment.type)?' nexus-chat-media-caption':'')}><Paperclip size={14}/>{m.attachment.name} ({Math.ceil(m.attachment.size/1024)} KB)</a>}</article>)}<div ref={bottom}/>
+   {messages.map(m=><article key={m.id} className={'rounded-lg p-2 max-w-[95%] '+(Number(m.sender)===Number(user.id)?'ml-auto bg-indigo-100':'bg-white border border-slate-100')}><div className="flex flex-wrap items-center gap-2"><strong className="text-xs text-slate-700">{m.senderName}</strong><time className="text-[11px] text-slate-500" dateTime={m.created_at}>{new Date(m.created_at).toLocaleString()}</time>{m.revision>0&&<span className="text-[11px] text-slate-500">Edited</span>}{['important','urgent'].includes(m.priority)&&<span className={'rounded px-1.5 py-0.5 text-xs font-semibold '+(m.priority==='urgent'?'bg-rose-100 text-rose-800':'bg-amber-100 text-amber-800')}>{m.priority==='urgent'?'Urgent':'Important'}</span>}</div>{editing?.id===m.id?<div className="space-y-2 mt-2"><textarea aria-label="Edit group message" value={editing.text} onChange={e=>setEditing(old=>({...old,text:e.target.value}))} disabled={savingEdit} maxLength={4000} rows={2} className="w-full rounded border bg-white p-2 text-base"/><div className="flex flex-wrap gap-2 items-center"><label className="text-xs">Priority <select value={editing.priority} onChange={e=>setEditing(old=>({...old,priority:e.target.value}))} disabled={savingEdit} className="rounded border bg-white p-1"><option value="normal">Normal</option><option value="important">Important</option><option value="urgent">Urgent</option></select></label><button type="button" disabled={savingEdit||!editing.text.trim()||new TextEncoder().encode(editing.text.trim()).length>4000} onClick={saveEdit} className="rounded bg-indigo-600 px-2 py-1 text-xs text-white disabled:opacity-50">Save edit</button><button type="button" disabled={savingEdit} onClick={()=>setEditing(null)} className="text-xs underline">Cancel</button></div></div>:<><div className="text-sm whitespace-pre-wrap break-words"><GiphyMessage text={m.text} config={giphyConfig}/></div>{!denied&&Number(m.sender)===Number(user.id)&&!m.attachment&&!parseGifReference(m.text)&&!editing&&<button type="button" className="mt-1 text-xs text-indigo-700 underline" onClick={()=>setEditing({id:m.id,text:m.text,priority:m.priority||'normal',revision:m.revision||0})}>Edit</button>}</>}{m.attachment&&['image/jpeg','image/png','image/gif','image/webp'].includes(m.attachment.type)&&<img loading="lazy" src={'/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id)+'&id='+encodeURIComponent(m.id)+'&preview=1'} alt={m.attachment.name} className="nexus-chat-media-preview mt-2"/>}{m.attachment&&<a href={'/api/collaboration/groups/attachment?group='+encodeURIComponent(group.id)+'&id='+encodeURIComponent(m.id)} download className={'inline-flex items-center gap-1 mt-1 text-sm text-indigo-700 underline break-all'+(['image/jpeg','image/png','image/gif','image/webp'].includes(m.attachment.type)?' nexus-chat-media-caption':'')}><Paperclip size={14}/>{m.attachment.name} ({Math.ceil(m.attachment.size/1024)} KB)</a>}</article>)}<div ref={bottom}/>
   </div>
   {!denied&&awayFromLatest&&<div className="flex justify-center"><button type="button" onClick={jumpToLatest} className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 shadow-sm focus-visible:outline-2 focus-visible:outline-indigo-600"><ArrowDown size={16}/><span aria-live="polite">{newMessages?newMessages+' new '+(newMessages===1?'message':'messages')+' — Jump to latest':'Jump to latest'}</span></button></div>}
   {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
@@ -326,6 +345,7 @@ function GroupConversation({group,user,refreshUnread,drafts}){
   {!denied&&expressionMode&&<ExpressionTabs mode={expressionMode} onChange={chooseExpression} onClose={()=>chooseExpression(null)} disabled={uploading||!!pendingFile||stickerBusy}/>}
   {!denied&&expression&&<GroupExpressionPicker key={expression} mode={expression} disabled={sending||stickerBusy||(expression==='sticker'&&(uploading||!!pendingFile))} onEmoji={pickEmoji} onSticker={pickSticker} onClose={()=>setExpression(null)}/>}
   {!denied&&gifOpen&&<ChatGifPicker disabled={uploading||!!pendingFile||sending} config={giphyConfig} onGiphy={sendGiphy} onClose={()=>setGifOpen(false)} onChoose={id=>{if(uploadLock.current||pendingFile)return;try{const file=makeChatGifFile(id);setGifOpen(false);void uploadFile({file,nonce:nonce()});}catch(e){setError(e.message);}}}/>}
+  {!denied&&<div className="flex items-center justify-end gap-2 text-xs text-slate-600"><label htmlFor="group-message-priority">Priority</label><select id="group-message-priority" value={priority} disabled={sending} onChange={e=>setPriority(e.target.value)} className="rounded border bg-white px-2 py-1"><option value="normal">Normal</option><option value="important">Important</option><option value="urgent">Urgent</option></select></div>}
   {!denied&&<form className="flex flex-wrap sm:flex-nowrap gap-2 items-end" onSubmit={send}><button type="button" aria-label="Expressions (emoji, GIFs and stickers)" title="Expressions" aria-expanded={!!expressionMode} disabled={sending} onClick={()=>chooseExpression(expressionMode?null:'emoji')} className="rounded-lg border px-3 py-2 text-lg text-indigo-700 disabled:opacity-50"><span aria-hidden="true">☺ <small>▾</small></span></button><input type="file" ref={attachmentInput} className="hidden" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void uploadFile({file,nonce:nonce()});}}/><button type="button" aria-label="Attach file to group" title="Attach file (up to 10 MB)" disabled={uploading||!!pendingFile||stickerBusy} onClick={()=>attachmentInput.current?.click()} className="rounded-lg border p-3 text-indigo-700 disabled:opacity-50"><Paperclip size={18}/></button><textarea ref={draftInput} aria-label="Group message" rows={2} maxLength={4000} value={draft} disabled={sending} onChange={e=>setDraft(e.target.value)} placeholder="Write a message" className="min-w-0 flex-1 rounded-lg border p-2 text-base"/><button type="submit" aria-label="Send group message" disabled={sending||!draft.trim()||new TextEncoder().encode(draft.trim()).length>4000} className="rounded-lg bg-indigo-600 text-white p-3 disabled:opacity-50"><Send size={18}/></button></form>}
  </section>;
 }
