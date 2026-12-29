@@ -64,6 +64,8 @@ jobs:
         run: node --test src/giphy-chat.test.mjs
       - name: Verify compact chat media previews
         run: node --test src/chat-media-preview.test.mjs
+      - name: Verify direct chat message search
+        run: node --test src/direct-chat-search.test.mjs
       - name: Verify direct-chat scheduling and recipient boundaries
         run: node --test src/chat-meeting-actions.test.mjs
       - name: Verify calendar overlapping event layout

@@ -2,7 +2,8 @@ import {uploadResumable,maxResumableBytes,fetchTransferCapability} from './resum
 import {chatStickers,makeStickerFile} from './chat-stickers.mjs';
 import ChatGifPicker from './ChatGifPicker';
 import {GiphyMessage,useGiphyConfig} from './GiphyChat';
-import {gifReference,parseGifReference} from './giphy-chat.mjs';
+import {gifReference} from './giphy-chat.mjs';
+import {filterDirectChatMessages,normalizeDirectChatQuery} from './direct-chat-search.mjs';
 import {makeChatGifFile} from './chat-gifs.mjs';
 import CalendarEventDialog from './CalendarEventDialog';
 import {calendarInvitation} from './calendar-invite.mjs';
@@ -1190,6 +1191,9 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
     const [mobileQuery,setMobileQuery]=useState('');
     const [mobileFilter,setMobileFilter]=useState('all');
     const [threadQuery,setThreadQuery]=useState('');
+    const [showSearch,setShowSearch]=useState(false);
+    const searchingRef=useRef(false),searchScroll=useRef(null);
+    searchingRef.current=showSearch;
     const messageScroll=useRef(null);
     const followLatest=useRef(true);
     const forcePeer=useRef(null);
@@ -1197,19 +1201,34 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
     const peerId=selectedChat?.id;
     const peer=chatCallRecipient(selectedChat,users,currentUser?.id);
     useEffect(()=>{onThreadChange?.(Boolean(peerId));return ()=>onThreadChange?.(false)},[peerId,onThreadChange]);
-    useEffect(()=>{followLatest.current=true;setNewMessages(false);setThreadQuery('');setShowSearch(false);setShowChatMenu(false);setShowPeopleMenu(false)},[peerId]);
+    useEffect(()=>{followLatest.current=true;setNewMessages(false);setThreadQuery('');setShowSearch(false);searchScroll.current=null;searchingRef.current=false;setShowChatMenu(false);setShowPeopleMenu(false)},[peerId]);
     const scrollLatest=()=>{const el=messageScroll.current;if(el)el.scrollTop=el.scrollHeight;followLatest.current=true;setNewMessages(false)};
 
+    function closeThreadSearch(){searchingRef.current=false;setShowSearch(false);setThreadQuery('');}
+    function toggleThreadSearch(){
+      if(showSearch){closeThreadSearch();return;}
+      searchScroll.current=messageScroll.current?.scrollTop??0;
+      searchingRef.current=true;setShowSearch(true);
+    }
+    useEffect(()=>{
+      if(showSearch||searchScroll.current===null)return;
+      if(followLatest.current)scrollLatest();
+      else if(messageScroll.current)messageScroll.current.scrollTop=searchScroll.current;
+      searchScroll.current=null;
+    },[showSearch]);
     const [messages, setMessages] = useState({});
+    const loadedMessages=messages[peerId]||[];
+    const visibleMessages=filterDirectChatMessages(loadedMessages,showSearch?threadQuery:'');
     const lastMessageId=messages[peerId]?.at(-1)?.id;
     useEffect(()=>{
       if(!peerId)return;
+      if(searchingRef.current){setNewMessages(true);return;}
       if(followLatest.current||forcePeer.current===peerId){scrollLatest();forcePeer.current=null}
       else setNewMessages(true);
     },[peerId,lastMessageId]);
     useEffect(()=>{
       const viewport=window.visualViewport;
-      const resize=()=>{if(followLatest.current)scrollLatest()};
+      const resize=()=>{if(!searchingRef.current&&followLatest.current)scrollLatest()};
       viewport?.addEventListener('resize',resize);
       return ()=>viewport?.removeEventListener('resize',resize);
     },[]);
@@ -1262,7 +1281,7 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
           const list=data.messages||[];
           const newest=Math.max(0,...list.map(m=>Number(m.id)));
           const inboundThrough=Math.max(0,...list.filter(m=>Number(m.sender)!==Number(currentUser?.id)).map(m=>Number(m.id)));
-          if(document.visibilityState==='visible'&&followLatest.current&&inboundThrough>(markedRead.current[peer]||0)){
+          if(document.visibilityState==='visible'&&!searchingRef.current&&followLatest.current&&inboundThrough>(markedRead.current[peer]||0)){
             const read=await fetch('/api/messages/unread',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({peer,through:inboundThrough})}).catch(()=>null);
             if(!active)return;
             if(read?.ok){markedRead.current[peer]=Math.max(markedRead.current[peer]||0,inboundThrough);refreshUnread?.();}
@@ -1313,7 +1332,7 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
     const [showChatSettings, setShowChatSettings] = useState(false);
     const [showChatMenu, setShowChatMenu] = useState(false); 
     const [showPeopleMenu, setShowPeopleMenu] = useState(false); 
-    const [showSearch, setShowSearch] = useState(false); 
+
 
     const [sectionState, setSectionState] = useState({
         favorites: true,
@@ -1559,7 +1578,7 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
                                     </div>
 
                                     <div className="w-px h-6 bg-slate-200 mx-1"></div>
-                                    <button className={`p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all ${showSearch ? 'bg-indigo-50 text-indigo-600' : ''}`} onClick={() => setShowSearch(!showSearch)}><Search size={18}/></button>
+                                    <button className={`p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all ${showSearch ? 'bg-indigo-50 text-indigo-600' : ''}`} type="button" aria-label="Search this chat" aria-expanded={showSearch} onClick={toggleThreadSearch}><Search size={18}/></button>
                                     
                                     <div className="relative">
                                         <button onClick={() => setShowChatMenu(!showChatMenu)} className={`p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all ${showChatMenu ? 'bg-indigo-50 text-indigo-600' : ''}`}><MoreVertical size={18}/></button>
@@ -1577,10 +1596,15 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
                                 </div>
                             </div>
                             
+                            {showSearch&&<section aria-label="Search this chat" className="shrink-0 border-b border-slate-200 bg-white px-3 py-2 sm:px-6">
+                                <div className="flex items-center gap-2"><Search size={17} className="shrink-0 text-slate-500"/><input autoFocus aria-label="Search loaded messages" placeholder="Search messages or files" value={threadQuery} onChange={e=>setThreadQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')closeThreadSearch()}} className="w-full min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-base"/><button type="button" aria-label="Close chat search" onClick={closeThreadSearch} className="shrink-0 rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={18}/></button></div>
+                                <p role="status" className="mt-1 text-xs text-slate-500">{normalizeDirectChatQuery(threadQuery)?visibleMessages.length+' matching loaded messages':loadedMessages.length+' loaded messages · Search loaded history'}</p>
+                            </section>}
                             <div className="flex-1 flex overflow-hidden">
                                 {/* Messages */}
-                                <div ref={messageScroll} onScroll={e=>{const el=e.currentTarget;followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;if(followLatest.current)setNewMessages(false)}} className="flex-1 min-w-0 overflow-y-auto overscroll-contain p-3 sm:p-6 space-y-4">
-                                    {messages[selectedChat.id]?.filter(msg=>!threadQuery||String(parseGifReference(msg.text)?'GIF':msg.text||msg.attachment?.name||'').toLowerCase().includes(threadQuery.toLowerCase())).map((msg, idx) => (
+                                <div ref={messageScroll} onScroll={e=>{if(searchingRef.current)return;const el=e.currentTarget;followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;if(followLatest.current)setNewMessages(false)}} className="flex-1 min-w-0 overflow-y-auto overscroll-contain p-3 sm:p-6 space-y-4">
+                                    {showSearch&&normalizeDirectChatQuery(threadQuery)&&!visibleMessages.length&&<p className="py-8 text-center text-sm text-slate-500">No matching loaded messages.</p>}
+                                    {visibleMessages.map((msg, idx) => (
                                         <div key={msg.id||idx} className={`flex ${msg.sender === 'me' ? 'justify-end' : 'justify-start'}`}>
                                             <div className={`group relative max-w-[85%] sm:max-w-[70%] break-words p-3 sm:p-4 rounded-2xl text-[12px] font-medium leading-relaxed shadow-sm ${msg.sender === 'me' ? 'bg-indigo-600 text-white rounded-br-none' : 'bg-white border border-slate-100 text-slate-700 rounded-bl-none'}`}>
                                                 {msg.sender !== 'me' && selectedChat.members && <div className="text-[10px] font-bold text-indigo-600 mb-1">{msg.sender}</div>}
@@ -1597,16 +1621,10 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
                                         </div>
                                     ))}
                                 </div>
-                                {/* Search Sidebar */}
-                                {showSearch && (
-                                    <div className="absolute inset-0 z-20 md:static md:w-80 bg-white border-l border-slate-100 flex flex-col animate-in slide-in-from-right duration-200">
-                                        <div className="h-16 px-4 border-b border-slate-100 flex items-center justify-between"><span className="text-xs font-bold text-slate-800">Find</span><button onClick={() => {setShowSearch(false);setThreadQuery('')}}><X size={16} className="text-slate-400"/></button></div>
-                                        <div className="p-4"><input className="w-full bg-slate-50 border border-slate-200 rounded-md py-2 px-3 text-base md:text-xs" placeholder="Search..." value={threadQuery} onChange={e=>setThreadQuery(e.target.value)} /></div>
-                                    </div>
-                                )}
+
                             </div>
                             
-                            {newMessages&&<button type="button" onClick={scrollLatest} className="self-center bg-indigo-600 text-white rounded-full px-4 py-2 text-sm">New messages ↓</button>}
+                            {!showSearch&&newMessages&&<button type="button" onClick={scrollLatest} className="self-center bg-indigo-600 text-white rounded-full px-4 py-2 text-sm">New messages ↓</button>}
                             <div className="shrink-0 p-2 md:p-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-white border-t border-slate-200/60">
                                 {!uploadingAttachment&&pendingUpload&&<div className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50 p-2 text-xs text-indigo-800"><div className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 break-all">Saved transfer: {pendingUpload.name}</span><div className="flex gap-2"><button type="button" disabled={cancelingUpload||pendingUpload.peer!==Number(selectedChat.id)} onClick={()=>attachmentInputRef.current?.click()} className="rounded border border-indigo-200 px-2 py-1">Resume</button><button type="button" disabled={cancelingUpload} onClick={discardAttachment} className="rounded border border-rose-200 px-2 py-1 text-rose-700">{cancelingUpload?'Discarding…':'Discard'}</button></div></div></div>}
                                 {uploadingAttachment&&<div className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50 p-2 text-xs text-indigo-800"><div className="flex items-center justify-between gap-2"><span role="status">{uploadProgress?.total>10*1024*1024?'Uploading or verifying chunks… '+Math.floor(100*uploadProgress.uploaded/uploadProgress.total)+'%':'Uploading attachment…'}</span><button type="button" onClick={pauseAttachment} className="rounded border border-indigo-200 px-2 py-1">Pause</button></div>{uploadProgress?.total>10*1024*1024&&<progress aria-label="File transfer progress" max={uploadProgress.total} value={uploadProgress.uploaded} className="mt-2 w-full"/>}</div>}
