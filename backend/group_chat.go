@@ -199,7 +199,7 @@ func (s *Server) groupChatMessagesAPI(w http.ResponseWriter,r *http.Request){
  err=tx.QueryRow(ctx,`INSERT INTO collaboration_group_messages(group_id,sender_id,body,client_nonce,priority)
  VALUES($1,$2,$3,$4,$5) ON CONFLICT(group_id,sender_id,client_nonce)
  DO UPDATE SET client_nonce=EXCLUDED.client_nonce
- WHERE COALESCE(collaboration_group_messages.original_body,collaboration_group_messages.body)=EXCLUDED.body
+ WHERE COALESCE(collaboration_group_messages.original_body_hash,sha256(convert_to(collaboration_group_messages.body,'UTF8')))=sha256(convert_to(EXCLUDED.body,'UTF8'))
  AND COALESCE(collaboration_group_messages.original_priority,collaboration_group_messages.priority)=EXCLUDED.priority
  AND NOT EXISTS(SELECT 1 FROM collaboration_group_attachments a WHERE a.message_id=collaboration_group_messages.id)
  RETURNING id,created_at,body,priority,revision`,group,actor.ID,body,req.Nonce,priority).Scan(&id,&when,&storedBody,&storedPriority,&revision)
