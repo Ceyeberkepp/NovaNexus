@@ -1,0 +1,76 @@
+name: Integrated relay trial
+on:
+  pull_request:
+    paths:
+      - 'scripts/media-relay-stage.py'
+      - 'scripts/test-media-relay-stage.py'
+      - '.github/workflows/media-relay-trial.yml'
+permissions:
+  contents: read
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Unit tests
+        run: |
+          python -m pip install PyYAML==6.0.3
+          python scripts/test-media-relay-stage.py
+      - name: Local container listener smoke (not a WebRTC test)
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          lan=$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([^ ]*\).*/\1/p' | head -1)
+          compose() { docker compose -p nexus-relay-ci -f "$tmp/base.yml" -f "$tmp/media-relay-staging/compose.yml" "$@"; }
+          cleanup() { if [[ -f "$tmp/media-relay-staging/compose.yml" ]]; then compose down --remove-orphans || true; fi; sudo rm -rf "$tmp"; }
+          trap cleanup EXIT
+          cp scripts/media-relay-stage.py "$tmp/prepare.py"
+          cat >"$tmp/livekit.yaml" <<'EOF'
+          rtc:
+            tcp_port: 7881
+            udp_port: 7882
+            allow_tcp_fallback: true
+          turn:
+            enabled: true
+            udp_port: 3478
+          keys:
+            fixture: local-test-only
+          EOF
+          cat >"$tmp/base.yml" <<'EOF'
+          services:
+            livekit:
+              image: livekit/livekit-server:v1.13.10
+              network_mode: host
+              volumes:
+                - ./livekit.yaml:/etc/livekit.yaml:ro
+          EOF
+          sudo "$(command -v python)" - "$tmp" "$lan" <<'PY'
+          import importlib.util, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          spec = importlib.util.spec_from_file_location("relay", root / "prepare.py")
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          module.stage(root, sys.argv[2], 3479)
+          PY
+          # Staging is private by design; Compose only needs the overlay path.
+          sudo chmod 750 "$tmp/media-relay-staging"
+          sudo chgrp "$(id -g)" "$tmp/media-relay-staging" "$tmp/media-relay-staging/compose.yml"
+          sudo chmod 640 "$tmp/media-relay-staging/compose.yml"
+          compose config --quiet
+          compose up -d --no-deps nexus-media-relay
+          python - "$lan" <<'PY'
+          import socket, sys, time
+          for _ in range(30):
+              try:
+                  with socket.create_connection((sys.argv[1], 3479), timeout=1):
+                      break
+              except OSError:
+                  time.sleep(1)
+          else:
+              raise SystemExit("relay did not listen on the requested LAN TCP port")
+          PY
+          test "$(docker inspect --format '{{.State.Running}}' "$(compose ps -q nexus-media-relay)")" = true
