@@ -77,7 +77,7 @@ jobs:
           go mod tidy
           gofmt -w backend
           go vet ./backend
-          go test ./backend
+          NEXUS_GROUP_EDIT_TEST_DSN="$DATABASE_URL" go test ./backend
           go build -o /tmp/novanexus ./backend
       - name: Start mock local AI backend for API integration test
         run: |
