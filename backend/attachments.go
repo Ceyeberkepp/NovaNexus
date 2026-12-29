@@ -37,7 +37,7 @@ func (s *Server) messageAttachmentAPI(w http.ResponseWriter,r *http.Request) {
   err=s.db.QueryRow(r.Context(),`SELECT a.filename,a.content_type,a.content FROM message_attachments a
  JOIN direct_messages m ON m.id=a.message_id WHERE a.message_id=$1 AND (m.sender_id=$2 OR m.recipient_id=$2)`,id,u.ID).Scan(&name,&kind,&data)
   if err!=nil{fail(w,404,"Attachment not found");return}
-  if r.URL.Query().Get("document")=="1"{serveDocumentPreview(w,name,data);return}
+  if r.URL.Query().Get("document")=="1"{serveDocumentPreviewRequest(w,r,name,data);return}
   disposition:="attachment"
   if kind=="image/jpeg"||kind=="image/png"||kind=="image/gif"||kind=="image/webp"{disposition="inline"}
   w.Header().Set("Content-Type",kind)
