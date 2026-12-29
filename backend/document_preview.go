@@ -25,6 +25,8 @@ type documentPreview struct{
  Text string `json:"text,omitempty"`
  Rows [][]string `json:"rows,omitempty"`
  Sheet string `json:"sheet,omitempty"`
+ Sheets []string `json:"sheets,omitempty"`
+ SheetIndex int `json:"sheetIndex"`
  Truncated bool `json:"truncated"`
 }
 func previewXML(z *zip.Reader,name string)([]byte,error){
@@ -40,9 +42,11 @@ func previewXML(z *zip.Reader,name string)([]byte,error){
 }
 // Only the textual XML payload is read. No extraction to disk, external links,
 // macros, formulas, HTML, or embedded objects are executed or rendered.
-func buildDocumentPreview(name string,data []byte)(documentPreview,error){
+func buildDocumentPreview(name string,data []byte)(documentPreview,error){return buildDocumentPreviewSheet(name,data,0)}
+func buildDocumentPreviewSheet(name string,data []byte,selected int)(documentPreview,error){
  if len(data)==0||len(data)>previewInputLimit{return documentPreview{},errDocumentPreview}
  ext:=strings.ToLower(path.Ext(name))
+ if selected<0||selected>=100||(ext!=".xlsx"&&selected!=0){return documentPreview{},errDocumentPreview}
  switch ext{
  case ".txt",".md",".log",".csv":
   if !utf8.Valid(data)||bytes.IndexByte(data,0)>=0{return documentPreview{},errDocumentPreview}
@@ -80,7 +84,7 @@ func buildDocumentPreview(name string,data []byte)(documentPreview,error){
    p.Text=b.String();if len(p.Text)>previewTextLimit{p.Text=p.Text[:previewTextLimit];for !utf8.ValidString(p.Text){p.Text=p.Text[:len(p.Text)-1]}}
    return p,nil
   }
-  return previewSpreadsheet(z)
+  return previewSpreadsheet(z,selected)
  }
  return documentPreview{},errDocumentPreview
 }
@@ -99,16 +103,56 @@ func (v previewRichText) bounded()(string,bool){
 }
 type spreadsheetCell struct{Ref string `xml:"r,attr"`; Type string `xml:"t,attr"`; Value string `xml:"v"`; Inline previewRichText `xml:"is"`}
 type spreadsheetRow struct{Cells []spreadsheetCell `xml:"c"`}
-func previewSpreadsheet(z *zip.Reader)(documentPreview,error){
- var sheets []string
- for _,f:=range z.File{if strings.HasPrefix(f.Name,"xl/worksheets/sheet")&&strings.HasSuffix(f.Name,".xml")&&!strings.Contains(strings.TrimPrefix(f.Name,"xl/worksheets/"),"/"){sheets=append(sheets,f.Name)}}
- if len(sheets)==0{return documentPreview{},errDocumentPreview};sort.Strings(sheets)
- // Default worksheet preview only. Preserve coordinate labels instead of
- // pretending that sparse cell positions form a dense, aligned spreadsheet.
- raw,e:=previewXML(z,sheets[0]);if e!=nil{return documentPreview{},e}
+type previewSheet struct{Name,File string}
+// Read workbook ordering through its local relationships. Never follow external
+// URLs or paths outside the worksheet directory. Old minimal fixtures lacking
+// both metadata parts fall back to bounded, explicitly named worksheet files.
+func previewSheets(z *zip.Reader)([]previewSheet,bool,error){
+ files:=map[string]bool{};hasWorkbook,hasRels:=false,false
+ for _,f:=range z.File{
+  if f.Name=="xl/workbook.xml"{hasWorkbook=true}
+  if f.Name=="xl/_rels/workbook.xml.rels"{hasRels=true}
+  if strings.HasPrefix(f.Name,"xl/worksheets/sheet")&&strings.HasSuffix(f.Name,".xml")&&!strings.Contains(strings.TrimPrefix(f.Name,"xl/worksheets/"),"/"){files[f.Name]=true}
+ }
+ var sheets []previewSheet
+ if hasWorkbook||hasRels{
+  if !hasWorkbook||!hasRels{return nil,false,errDocumentPreview}
+  raw,e:=previewXML(z,"xl/workbook.xml");if e!=nil{return nil,false,e}
+  relationships,e:=previewXML(z,"xl/_rels/workbook.xml.rels");if e!=nil{return nil,false,e}
+  var workbook struct{Sheets []struct{Name string `xml:"name,attr"`; ID string `xml:"id,attr"`} `xml:"sheets>sheet"`}
+  var rels struct{Relations []struct{ID string `xml:"Id,attr"`; Target string `xml:"Target,attr"`; Mode string `xml:"TargetMode,attr"`; Type string `xml:"Type,attr"`} `xml:"Relationship"`}
+  if xml.Unmarshal(raw,&workbook)!=nil||xml.Unmarshal(relationships,&rels)!=nil{return nil,false,errDocumentPreview}
+  targets:=map[string]string{}
+  for _,rel:=range rels.Relations{
+   if rel.Mode!=""&&rel.Mode!="Internal"{continue}
+   if !strings.HasSuffix(rel.Type,"/worksheet"){continue}
+   target:=rel.Target
+   if strings.ContainsAny(target,"\\\\?#:")||strings.Contains(target,".."){continue}
+   if strings.HasPrefix(target,"/"){target=strings.TrimPrefix(target,"/")}else{target=path.Join("xl",target)}
+   if !files[target]||targets[rel.ID]!=""{continue}
+   targets[rel.ID]=target
+  }
+  for _,sheet:=range workbook.Sheets{
+   file:=targets[sheet.ID];if file==""{continue}
+   name:=sheet.Name;if name==""||len(name)>256{name=path.Base(file)}
+   sheets=append(sheets,previewSheet{Name:name,File:file})
+  }
+ }else{
+  var names []string;for file:=range files{names=append(names,file)};sort.Strings(names)
+  for _,file:=range names{sheets=append(sheets,previewSheet{Name:path.Base(file),File:file})}
+ }
+ if len(sheets)==0{return nil,false,errDocumentPreview}
+ limited:=len(sheets)>100;if limited{sheets=sheets[:100]}
+ return sheets,limited,nil
+}
+func previewSpreadsheet(z *zip.Reader,selected int)(documentPreview,error){
+ sheets,limited,e:=previewSheets(z)
+ if e!=nil||selected>=len(sheets){return documentPreview{},errDocumentPreview}
+ raw,e:=previewXML(z,sheets[selected].File);if e!=nil{return documentPreview{},e}
+ labels:=make([]string,len(sheets));for i,sheet:=range sheets{labels[i]=sheet.Name}
  var shared struct{Items []previewRichText `xml:"si"`}
  for _,f:=range z.File{if f.Name=="xl/sharedStrings.xml"{b,e:=previewXML(z,f.Name);if e!=nil||xml.Unmarshal(b,&shared)!=nil{return documentPreview{},errDocumentPreview};break}}
- p:=documentPreview{Kind:"table",Sheet:path.Base(sheets[0]),Rows:[][]string{{"Cell","Value"}},Truncated:len(sheets)>1}
+ p:=documentPreview{Kind:"table",Sheet:sheets[selected].Name,Sheets:labels,SheetIndex:selected,Rows:[][]string{{"Cell","Value"}},Truncated:limited}
  d:=xml.NewDecoder(bytes.NewReader(raw));total:=0
  for{tok,e:=d.Token();if e==io.EOF{return p,nil};if e!=nil{return documentPreview{},errDocumentPreview}
   start,ok:=tok.(xml.StartElement);if !ok||start.Name.Local!="row"{continue}
@@ -124,10 +168,15 @@ func previewSpreadsheet(z *zip.Reader)(documentPreview,error){
   }
  }
 }
-func serveDocumentPreview(w http.ResponseWriter,name string,data []byte){
+func serveDocumentPreview(w http.ResponseWriter,name string,data []byte){serveDocumentPreviewSheet(w,name,data,0)}
+func serveDocumentPreviewRequest(w http.ResponseWriter,r *http.Request,name string,data []byte){
+ selected:=0;if r.URL.Query().Has("sheet"){var e error;selected,e=strconv.Atoi(r.URL.Query().Get("sheet"));if e!=nil{selected=-1}}
+ serveDocumentPreviewSheet(w,name,data,selected)
+}
+func serveDocumentPreviewSheet(w http.ResponseWriter,name string,data []byte,selected int){
  w.Header().Set("Cache-Control","private, no-store")
  w.Header().Set("X-Content-Type-Options","nosniff")
  w.Header().Set("Content-Type","application/json")
- p,e:=buildDocumentPreview(name,data);if e!=nil{w.WriteHeader(http.StatusUnprocessableEntity);_ = json.NewEncoder(w).Encode(map[string]string{"error":errDocumentPreview.Error()});return}
+ p,e:=buildDocumentPreviewSheet(name,data,selected);if e!=nil{w.WriteHeader(http.StatusUnprocessableEntity);_ = json.NewEncoder(w).Encode(map[string]string{"error":errDocumentPreview.Error()});return}
  w.WriteHeader(http.StatusOK);_ = json.NewEncoder(w).Encode(p)
 }
