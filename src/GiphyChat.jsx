@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import './chat-media-preview.css';
 import {parseGifReference,requestGiphy,failGiphyImage,requestGiphyConfig} from './giphy-chat.mjs';
 export function useGiphyConfig(scope){
  const [attempt,setAttempt]=useState(0),[config,setConfig]=useState({scope:null,attempt:-1,key:'',loading:true,error:''});
@@ -24,7 +25,7 @@ export function GiphyMessage({text,config}){
  if(!id)return text;
  const match=state.id===id&&state.key===config?.key&&state.attempt===attempt;
  return <div ref={target} className="space-y-1 min-h-10">
-  {match&&state.item?<img key={id+':'+attempt+':'+state.item.url} src={state.item.url} onError={()=>setState(previous=>failGiphyImage(previous,{id,key:config.key,attempt,url:state.item.url}))} alt={state.item.label} referrerPolicy="no-referrer" loading="lazy" className="max-h-64 max-w-full rounded-lg object-contain"/>:<span className="text-xs">{config?.loading||config?.key&&(!match||!state.failed)?'Loading GIF…':'GIF unavailable'}</span>}
+  {match&&state.item?<a href={state.item.url} target="_blank" rel="noopener noreferrer" aria-label={'Open GIF: '+state.item.label} className="block w-fit max-w-full"><img key={id+':'+attempt+':'+state.item.url} src={state.item.url} onError={()=>setState(previous=>failGiphyImage(previous,{id,key:config.key,attempt,url:state.item.url}))} alt={state.item.label} referrerPolicy="no-referrer" loading="lazy" className="nexus-chat-media-preview"/></a>:<span className="text-xs">{config?.loading||config?.key&&(!match||!state.failed)?'Loading GIF…':'GIF unavailable'}</span>}
   {visible&&config?.error&&<button type="button" onClick={config.retry} className="block rounded border border-current px-2 py-1 text-xs">Retry GIF connection</button>}
   {match&&state.failed&&config?.key&&<button type="button" onClick={()=>setAttempt(n=>n+1)} className="block rounded border border-current px-2 py-1 text-xs">Retry GIF</button>}
   <div><GiphyAttribution/></div>
