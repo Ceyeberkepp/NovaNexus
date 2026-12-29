@@ -156,6 +156,14 @@ jobs:
           second_terms_version="$(curl -fsS "$base/api/terms" | python3 -c 'import sys,json;print(json.load(sys.stdin)["version"])')"
           curl -fsS -b /tmp/nova-second-cookie -H 'Content-Type: application/json' -d "{\"version\":\"$second_terms_version\",\"accept\":true}" "$base/api/terms" | grep -q '"terms_required":false'
           curl -fsS -b /tmp/nova-second-cookie "$base/api/messages?peer=1" | grep -q 'Hello from backend integration'
+          curl -fsS -b /tmp/nova-cookie2 -H 'Content-Type: application/json' -d '{"text":"Editable chat message","priority":"important"}' "$base/api/messages?peer=$second_id" > /tmp/nova-edit-message.json
+          edit_id=$(python3 -c 'import json; m=json.load(open("/tmp/nova-edit-message.json"))["message"]; assert m["revision"]==0 and m["priority"]=="important"; print(m["id"])')
+          edit_payload="{\"id\":$edit_id,\"text\":\"Updated chat message\",\"priority\":\"urgent\",\"revision\":0}"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -b /tmp/nova-second-cookie -H 'Content-Type: application/json' -d "$edit_payload" "$base/api/messages?peer=1")" = "409"
+          curl -fsS -X PATCH -b /tmp/nova-cookie2 -H 'Content-Type: application/json' -d "$edit_payload" "$base/api/messages?peer=$second_id" | python3 -c 'import sys,json; m=json.load(sys.stdin)["message"]; assert m["revision"]==1 and m["priority"]=="urgent" and m["text"]=="Updated chat message"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -b /tmp/nova-cookie2 -H 'Content-Type: application/json' -d "$edit_payload" "$base/api/messages?peer=$second_id")" = "409"
+          curl -fsS -b /tmp/nova-second-cookie "$base/api/messages?peer=1" | python3 -c 'import sys,json; assert any(m["text"]=="Updated chat message" and m["priority"]=="urgent" and m["revision"]==1 for m in json.load(sys.stdin)["messages"])'
+
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/nova-second-cookie "$base/api/calendar")" = "200"
       - name: Verify eight-digit meeting ID, direct calls and breakout management
         run: |
