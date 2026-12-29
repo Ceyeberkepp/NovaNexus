@@ -18,7 +18,7 @@ configuration must be validated against the pinned server image). Existing
 ## Qualification and limitations
 
 - Requires an already host-networked LiveKit and its existing LAN candidate.
-- The bundled relay uses a separate Docker bridge, published TCP port bound to
+- The bundled image removes the upstream privileged-port executable capability and runs without Linux capabilities. It uses a separate Docker bridge, published TCP port bound to
   the existing host LAN IPv4, no UDP port publication, no TCP peer relay, and
   denies peers except the existing SFU IPv4. IPv6 relay peers are denied.
 - The same-IP rule does not restrict individual peer UDP ports; this trial must
@@ -66,7 +66,7 @@ base() { docker compose -f docker-compose.yml -f docker-compose.media-host.yml "
 trial() { docker compose -f docker-compose.yml -f docker-compose.media-host.yml -f media-relay-staging/compose.yml "$@"; }
 test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$(base ps -q livekit)")" = host || exit 1
 trial config --quiet
-trial up -d --no-deps nexus-media-relay
+trial up -d --build --no-deps nexus-media-relay
 trial ps nexus-media-relay
 ```
 
