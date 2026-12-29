@@ -110,9 +110,20 @@ file_id=$(curl -fsS -b "$member" -F "file=@$file;filename=private.txt" -F 'nonce
 retry_id=$(curl -fsS -b "$member" -F "file=@$file;filename=private.txt" -F 'nonce=group-attachment-001' "$attach_url" | python3 -c 'import json,sys; print(json.load(sys.stdin)["message"]["id"])')
 test "$file_id" = "$retry_id"
 curl -fsS -b "$admin" "$attach_url&id=$file_id" | cmp - "$file"
+# Document preview reuses the download authorization in both chat types.
+curl -fsS -b "$admin" "$attach_url&id=$file_id&document=1" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["kind"]=="text" and d["text"]=="Private group file bytes"'
+curl -fsS -D - -o /dev/null -b "$member" "$attach_url&id=$file_id&document=1" | grep -qi '^Cache-Control: private, no-store'
+test "$(code "$attach_url&id=$file_id&document=1")" = 401
+direct_id=$(curl -fsS -b "$admin" -F "file=@$file;filename=direct-preview.txt" "$base/api/messages/attachment?peer=$second_id" | python3 -c 'import json,sys; print(json.load(sys.stdin)["message"]["id"])')
+direct_url="$base/api/messages/attachment?id=$direct_id"
+curl -fsS -b "$member" "$direct_url&document=1" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["kind"]=="text" and d["text"]=="Private group file bytes"'
+curl -fsS -b "$admin" "$direct_url" | cmp - "$file"
+test "$(code "$direct_url&document=1")" = 401
 request "$admin" "$base/api/collaboration/groups/messages?group=$attachment_group" | python3 -c 'import json,sys; m=json.load(sys.stdin)["messages"]; assert len(m)==1 and m[0]["attachment"]["name"]=="private.txt"'
 request "$member" -X PATCH -d "{\"groupID\":$attachment_group,\"userID\":1,\"action\":\"remove_member\"}" "$api" | grep -q true
 test "$(code -b "$admin" "$attach_url&id=$file_id")" = 404
+test "$(code -b "$admin" "$attach_url&id=$file_id&document=1")" = 404
+test "$(code -b "$member" "$base/api/collaboration/groups/attachment?group=$group&id=$file_id&document=1")" = 404
 test "$(curl -sS -o /dev/null -w '%{http_code}' -b "$admin" -F "file=@$file;filename=private.txt" -F 'nonce=group-attachment-002' "$attach_url")" = 403
 test "$(code -b "$member" "$base/api/collaboration/groups/attachment?group=$group&id=$file_id")" = 404
 echo 'Private group file sharing and membership revocation verified'
@@ -125,7 +136,8 @@ gif_id=$(curl -fsS -b "$member" -F "file=@$gif_path;filename=reaction.gif" -F 'n
 curl -fsS -D - -o /dev/null -b "$member" "$attach_url&id=$gif_id&preview=1" | grep -qi '^Content-Disposition: inline'
 curl -fsS -D - -o /dev/null -b "$member" "$attach_url&id=$file_id&preview=1" | grep -qi '^Content-Disposition: attachment'
 test "$(code -b "$admin" "$attach_url&id=$gif_id&preview=1")" = 404
-echo 'Safe private group GIF preview authorization verified'
+test "$(code -b "$member" "$attach_url&id=$gif_id&document=1")" = 422
+echo 'Safe private group GIF and document preview authorization verified'
 
 # Search is restricted to current members and matches stored filenames as text.
 search_url="$base/api/collaboration/groups/search"
