@@ -13,7 +13,7 @@ import tempfile
 
 import yaml
 
-IMAGE = "coturn/coturn:4.19.2-r0-debian"
+IMAGE = "novanexus-media-relay:4.19.2-r0"
 STAGE = "media-relay-staging"
 RELAY_GID = 65534
 # Restrict the initial test to directly reachable private networks.
@@ -80,7 +80,7 @@ def plan(config, lan, tcp_port, secret, tls=None):
         "services": {
             "livekit": {"volumes": [f"./{STAGE}/livekit.yaml:/etc/livekit.yaml:ro"]},
             "nexus-media-relay": {
-                "image": IMAGE, "user": "65534:65534", "restart": "unless-stopped",
+                "image": IMAGE, "build": {"context": "./docker/media-relay"}, "user": "65534:65534", "restart": "unless-stopped",
                 "command": ["-c", "/etc/nexus-turn/turnserver.conf", "--log-file=stdout"],
                 "ports": ports, "volumes": mounts, "networks": ["media-relay"],
                 "security_opt": ["no-new-privileges:true"], "cap_drop": ["ALL"],
