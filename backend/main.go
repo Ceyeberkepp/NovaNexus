@@ -284,7 +284,7 @@ func migrate(ctx context.Context,db *pgxpool.Pool) error {
   "CREATE INDEX IF NOT EXISTS collaboration_group_messages_history_idx ON collaboration_group_messages(group_id,id DESC)",
   "ALTER TABLE collaboration_group_messages ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'normal' CHECK(priority IN ('normal','important','urgent'))",
   "ALTER TABLE collaboration_group_messages ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 0 CHECK(revision>=0)",
-  "ALTER TABLE collaboration_group_messages ADD COLUMN IF NOT EXISTS original_body TEXT",
+  "ALTER TABLE collaboration_group_messages ADD COLUMN IF NOT EXISTS original_body_hash BYTEA",
   "ALTER TABLE collaboration_group_messages ADD COLUMN IF NOT EXISTS original_priority TEXT",
   "ALTER TABLE collaboration_group_messages ADD COLUMN IF NOT EXISTS edit_sequence BIGINT NOT NULL DEFAULT 0 CHECK(edit_sequence>=0)",
   "CREATE SEQUENCE IF NOT EXISTS collaboration_group_edit_sequence",
