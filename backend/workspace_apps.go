@@ -1,7 +1,6 @@
 package main
 
 import (
- "context"
  "crypto/sha256"
  "encoding/hex"
  "encoding/json"
@@ -29,14 +28,6 @@ type workspaceApp struct {
  ApprovalDigest string `json:"approvalDigest,omitempty"`
 }
 
-var coreWorkspaceApps=[]workspaceApp{
- {Key:"chat",Name:"Chat",Description:"Direct messages and authenticated attachments.",Category:"Communication",Publisher:"Cyverax",Kind:"native",Tab:"chats",Enabled:true},
- {Key:"calls",Name:"Calls",Description:"Start calls and review call activity.",Category:"Communication",Publisher:"Cyverax",Kind:"native",Tab:"calls",Enabled:true},
- {Key:"schedule",Name:"Schedule",Description:"Create and manage calendar events and meetings.",Category:"Productivity",Publisher:"Cyverax",Kind:"native",Tab:"schedule",Enabled:true},
- {Key:"groups",Name:"Groups",Description:"View and manage your workspace groups.",Category:"Collaboration",Publisher:"Cyverax",Kind:"native",Tab:"groups",Enabled:true},
- {Key:"assistant",Name:"AI Assistant",Description:"Use the workspace-configured AI assistant.",Category:"Productivity",Publisher:"Cyverax",Kind:"native",Tab:"ai",Enabled:true},
-}
-
 // Bind approval to the exact content shown to the administrator, not just the ID.
 func workspaceAppApprovalDigest(app workspaceApp) string {
  payload,_:=json.Marshal([]string{app.Key,app.Name,app.Description,app.Publisher,app.URL})
@@ -60,28 +51,19 @@ func workspaceAppLabel(s string,max int)(string,bool){
  s=strings.TrimSpace(s)
  return s,len(s)>0&&len(s)<=max&&!strings.ContainsRune(s,0)
 }
-func aiWorkspaceAppEnabled(ctx context.Context,q interface{QueryRow(context.Context,string,...any) pgx.Row})(bool,error){
- var enabled bool
- err:=q.QueryRow(ctx,"SELECT COALESCE((SELECT value='true' FROM app_settings WHERE name='ai_enabled'),FALSE)").Scan(&enabled)
- return enabled,err
-}
-
 func(s *Server)workspaceAppsAPI(w http.ResponseWriter,r *http.Request){
  u,err:=s.who(r);if err!=nil{fail(w,401,"Sign in required");return}
  if u.MustChange{fail(w,403,"Password change required");return}
  ctx:=r.Context()
  if r.Method=="GET"{
-  ai,err:=aiWorkspaceAppEnabled(ctx,s.db);if err!=nil{fail(w,503,"App catalog unavailable");return}
   rows,err:=s.db.Query(ctx,"SELECT app_key,pinned FROM workspace_app_selections WHERE user_id=$1",u.ID)
   if err!=nil{fail(w,503,"App catalog unavailable");return}
   selected:=map[string]bool{}
   for rows.Next(){var key string;var pinned bool;if rows.Scan(&key,&pinned)!=nil{rows.Close();fail(w,503,"App catalog unavailable");return};selected[key]=pinned}
   err=rows.Err();rows.Close();if err!=nil{fail(w,503,"App catalog unavailable");return}
-  apps:=make([]workspaceApp,0,len(coreWorkspaceApps))
-  for _,a:=range coreWorkspaceApps{
-   if a.Key=="assistant"&&!ai{continue}
-   a.Pinned,a.Added=selected[a.Key];apps=append(apps,a)
-  }
+  // Native tools already have their own navigation. Legacy selections are
+  // intentionally ignored so old pins cannot duplicate the main sidebar.
+  apps:=make([]workspaceApp,0)
   rows,err=s.db.Query(ctx,"SELECT id,name,description,publisher,url,enabled FROM workspace_external_apps WHERE enabled OR $1 ORDER BY name,id LIMIT 100",u.Role=="Admin")
   if err!=nil{fail(w,503,"App catalog unavailable");return};defer rows.Close()
   for rows.Next(){
@@ -103,8 +85,6 @@ func(s *Server)workspaceAppsAPI(w http.ResponseWriter,r *http.Request){
  tx,err:=s.db.Begin(ctx);if err!=nil{fail(w,503,"App settings unavailable");return};defer tx.Rollback(ctx)
  if req.Action=="add"||req.Action=="pin"{
   allowed:=false
-  for _,a:=range coreWorkspaceApps{if a.Key==req.Key{allowed=true;break}}
-  if req.Key=="assistant"{allowed,err=aiWorkspaceAppEnabled(ctx,tx);if err!=nil{fail(w,503,"App settings unavailable");return}}
   if id,ok:=externalWorkspaceAppID(req.Key);ok{
    err=tx.QueryRow(ctx,"SELECT enabled FROM workspace_external_apps WHERE id=$1 FOR SHARE",id).Scan(&allowed)
    if err!=nil&&!errors.Is(err,pgx.ErrNoRows){fail(w,503,"App settings unavailable");return}

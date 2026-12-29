@@ -284,6 +284,8 @@ func migrate(ctx context.Context,db *pgxpool.Pool) error {
   "CREATE INDEX IF NOT EXISTS collaboration_group_messages_history_idx ON collaboration_group_messages(group_id,id DESC)",
   "CREATE TABLE IF NOT EXISTS collaboration_group_attachments (message_id BIGINT PRIMARY KEY REFERENCES collaboration_group_messages(id) ON DELETE CASCADE,filename TEXT NOT NULL,content_type TEXT NOT NULL,content BYTEA NOT NULL,size_bytes INT NOT NULL CHECK(size_bytes BETWEEN 1 AND 10485760 AND size_bytes=octet_length(content)))",
   "CREATE TABLE IF NOT EXISTS direct_messages (id BIGSERIAL PRIMARY KEY,sender_id BIGINT NOT NULL REFERENCES users(id),recipient_id BIGINT NOT NULL REFERENCES users(id),body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 4000),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
+  "ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'normal' CHECK(priority IN ('normal','important','urgent'))",
+  "ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 0 CHECK(revision >= 0)",
   "CREATE TABLE IF NOT EXISTS message_read_cursors (user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,peer_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,last_read_id BIGINT NOT NULL CHECK(last_read_id>0),PRIMARY KEY(user_id,peer_id))",
   "CREATE INDEX IF NOT EXISTS direct_messages_recipient_sender_idx ON direct_messages(recipient_id,sender_id,id)",
   "CREATE TABLE IF NOT EXISTS message_attachments (message_id BIGINT PRIMARY KEY REFERENCES direct_messages(id) ON DELETE CASCADE,filename TEXT NOT NULL,content_type TEXT NOT NULL,content BYTEA NOT NULL,size_bytes INT NOT NULL)",

@@ -9,7 +9,14 @@ request(){ curl -fsS -b "$1" -H 'Content-Type: application/json' "${@:2}"; }
 code(){ curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' "$@"; }
 test "$(code "$apps")" = 401
 test "$(code -b "$member" -d '{}' "$manage")" = 403
-request "$member" "$apps" | python3 -c 'import json,sys; a=json.load(sys.stdin)["apps"]; assert any(x["key"]=="chat" and x["kind"]=="native" for x in a)'
+for cookie in "$member" "$admin"; do
+  request "$cookie" "$apps" | python3 -c 'import json,sys; a=json.load(sys.stdin)["apps"]; assert all(x["kind"]=="external" for x in a)'
+  for native in chat calls schedule groups assistant; do
+    for action in add pin; do
+      test "$(code -b "$cookie" -d "{\"key\":\"$native\",\"action\":\"$action\"}" "$apps")" = 403
+    done
+  done
+done
 test "$(code -b "$admin" -d '{"name":"Bad Link","description":"Unsafe","publisher":"Test","url":"javascript:alert(1)"}' "$manage")" = 400
 id=$(request "$admin" -d '{"name":"CI organization document portal","description":"Integration acceptance","publisher":"Test org","url":"https://docs.example.test/"}' "$manage" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
 key="external:$id"
