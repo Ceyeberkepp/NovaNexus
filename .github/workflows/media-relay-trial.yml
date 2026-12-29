@@ -5,6 +5,7 @@ on:
       - 'scripts/media-relay-stage.py'
       - 'scripts/test-media-relay-stage.py'
       - '.github/workflows/media-relay-trial.yml'
+      - 'docker/media-relay/**'
 permissions:
   contents: read
 jobs:
@@ -39,6 +40,8 @@ jobs:
           }
           trap cleanup EXIT
           cp scripts/media-relay-stage.py "$tmp/prepare.py"
+          mkdir -p "$tmp/docker/media-relay"
+          cp docker/media-relay/Dockerfile "$tmp/docker/media-relay/"
           cat >"$tmp/livekit.yaml" <<'EOF'
           rtc:
             tcp_port: 7881
@@ -71,7 +74,7 @@ jobs:
           sudo chgrp "$(id -g)" "$tmp/media-relay-staging" "$tmp/media-relay-staging/compose.yml"
           sudo chmod 640 "$tmp/media-relay-staging/compose.yml"
           compose config --quiet
-          compose up -d --no-deps nexus-media-relay
+          compose up -d --build --no-deps nexus-media-relay
           python - "$lan" <<'PY'
           import socket, sys, time
           for _ in range(30):
