@@ -51,7 +51,7 @@ func groupMessageEdit(w http.ResponseWriter,r *http.Request,tx pgx.Tx,group,acto
  if !valid||!validPriority{fail(w,400,"Invalid message text or priority");return}
  var revision int
  err:=tx.QueryRow(r.Context(),`UPDATE collaboration_group_messages SET
- original_body=COALESCE(original_body,body),original_priority=COALESCE(original_priority,priority),
+ original_body_hash=COALESCE(original_body_hash,sha256(convert_to(body,'UTF8'))),original_priority=COALESCE(original_priority,priority),
  body=$5,priority=$6,revision=revision+1,edit_sequence=nextval('collaboration_group_edit_sequence')
  WHERE group_id=$1 AND sender_id=$2 AND id=$3 AND revision=$4
  AND NOT EXISTS(SELECT 1 FROM collaboration_group_attachments a WHERE a.message_id=collaboration_group_messages.id)
