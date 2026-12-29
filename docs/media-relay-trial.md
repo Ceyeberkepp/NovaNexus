@@ -55,7 +55,9 @@ For optional TLS, append `--tls-host` with the **existing** direct DNS hostname,
 trusted full-chain certificate and key. The script checks trust, hostname,
 expiration and key match. No new DNS name or certificate service is created.
 
-## Lab activation and rollback
+## Guarded lab activation and rollback
+
+The preferred trial command is `bash scripts/activate-media-relay-trial.sh activate --confirm-maintenance` after staging. It checks existing health and host mode, starts the relay first, checks its LAN TCP listener, then recreates only LiveKit and verifies matching HTTPS container, signaling, and candidate mount. It rolls back the LiveKit mount if activation fails. Use the same script with `rollback --confirm-maintenance` to restore. The manual equivalent below is for diagnosis.
 
 Only after confirming the prerequisites and examining the release/CI evidence.
 Do not print the generated configuration; it contains short-lived-credential
