@@ -3,7 +3,7 @@ import {chatStickers,makeStickerFile} from './chat-stickers.mjs';
 import ChatGifPicker from './ChatGifPicker';
 import ExpressionTabs from './ExpressionTabs';
 import {GiphyMessage,useGiphyConfig} from './GiphyChat';
-import {gifReference} from './giphy-chat.mjs';
+import {gifReference,parseGifReference} from './giphy-chat.mjs';
 import {filterDirectChatMessages,normalizeDirectChatQuery} from './direct-chat-search.mjs';
 import {makeChatGifFile} from './chat-gifs.mjs';
 import CalendarEventDialog from './CalendarEventDialog';
