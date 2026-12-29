@@ -53,13 +53,17 @@ export function signOut(): Promise<{ok:boolean}> {
   return apiRequest('/api/auth/logout',{method:'POST',body:'{}'});
 }
 
-export interface DirectMessage { id: number; sender: number; text: string; created_at: string; attachment?: { name:string; type:string; size:number; url:string }; }
+export type MessagePriority = 'normal' | 'important' | 'urgent';
+export interface DirectMessage { priority?: MessagePriority; revision?: number; id: number; sender: number; text: string; created_at: string; attachment?: { name:string; type:string; size:number; url:string }; }
 export interface CalendarEvent { id: number; title: string; date: string; time: string; duration: number; attendees: string[]; link: string; type: string; }
 export function getMessages(peer: number): Promise<{messages: DirectMessage[]}> {
   return apiRequest('/api/messages?peer=' + encodeURIComponent(String(peer)));
 }
-export function postMessage(peer: number, text: string): Promise<{message: DirectMessage}> {
-  return apiRequest('/api/messages?peer=' + encodeURIComponent(String(peer)), {method:'POST',body:JSON.stringify({text})});
+export function postMessage(peer: number, text: string, priority: MessagePriority = 'normal'): Promise<{message: DirectMessage}> {
+  return apiRequest('/api/messages?peer=' + encodeURIComponent(String(peer)), {method:'POST',body:JSON.stringify({text,priority})});
+}
+export function editMessage(peer: number, edit: {id:number;text:string;priority:MessagePriority;revision:number}): Promise<{message:DirectMessage}> {
+  return apiRequest('/api/messages?peer=' + encodeURIComponent(String(peer)), {method:'PATCH',body:JSON.stringify(edit)});
 }
 export function getCalendarEvents(): Promise<{events: CalendarEvent[]}> {
   return apiRequest('/api/calendar');

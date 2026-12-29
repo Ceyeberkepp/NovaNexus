@@ -1,8 +1,10 @@
 import {uploadResumable,maxResumableBytes,fetchTransferCapability} from './resumable-attachments.mjs';
 import {chatStickers,makeStickerFile} from './chat-stickers.mjs';
 import ChatGifPicker from './ChatGifPicker';
+import ExpressionTabs from './ExpressionTabs';
 import {GiphyMessage,useGiphyConfig} from './GiphyChat';
 import {gifReference,parseGifReference} from './giphy-chat.mjs';
+import {filterDirectChatMessages,normalizeDirectChatQuery} from './direct-chat-search.mjs';
 import {makeChatGifFile} from './chat-gifs.mjs';
 import CalendarEventDialog from './CalendarEventDialog';
 import {calendarInvitation} from './calendar-invite.mjs';
@@ -30,7 +32,7 @@ import AccountSecurity from './AccountSecurity';
 import TermsConsent from './TermsConsent';
 import WorkspaceAssistant from './WorkspaceAssistant';
 import ChatPreferences,{readChatPreferences,chatThemes,chatBackgrounds} from './ChatPreferences';
-import { signIn, getSession, rotateInitialPassword, fetchUsers, provisionUser, signOut, getMessages, postMessage, getCalendarEvents, postCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from './auth-client';
+import { signIn, getSession, rotateInitialPassword, fetchUsers, provisionUser, signOut, getMessages, postMessage, editMessage, getCalendarEvents, postCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from './auth-client';
 import { 
   Sparkles, ShieldCheck, Video, Users, Calendar, LogOut, Shield, Activity, LayoutGrid, Plus, 
   Link as LinkIcon, Monitor, Lock, AlertTriangle, Mic, MicOff, Camera, 
@@ -1190,6 +1192,9 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
     const [mobileQuery,setMobileQuery]=useState('');
     const [mobileFilter,setMobileFilter]=useState('all');
     const [threadQuery,setThreadQuery]=useState('');
+    const [showSearch,setShowSearch]=useState(false);
+    const searchingRef=useRef(false),searchScroll=useRef(null);
+    searchingRef.current=showSearch;
     const messageScroll=useRef(null);
     const followLatest=useRef(true);
     const forcePeer=useRef(null);
@@ -1197,19 +1202,34 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
     const peerId=selectedChat?.id;
     const peer=chatCallRecipient(selectedChat,users,currentUser?.id);
     useEffect(()=>{onThreadChange?.(Boolean(peerId));return ()=>onThreadChange?.(false)},[peerId,onThreadChange]);
-    useEffect(()=>{followLatest.current=true;setNewMessages(false);setThreadQuery('');setShowSearch(false);setShowChatMenu(false);setShowPeopleMenu(false)},[peerId]);
+    useEffect(()=>{followLatest.current=true;setNewMessages(false);setThreadQuery('');setShowSearch(false);searchScroll.current=null;searchingRef.current=false;setShowChatMenu(false);setShowPeopleMenu(false)},[peerId]);
     const scrollLatest=()=>{const el=messageScroll.current;if(el)el.scrollTop=el.scrollHeight;followLatest.current=true;setNewMessages(false)};
 
+    function closeThreadSearch(){searchingRef.current=false;setShowSearch(false);setThreadQuery('');}
+    function toggleThreadSearch(){
+      if(showSearch){closeThreadSearch();return;}
+      searchScroll.current=messageScroll.current?.scrollTop??0;
+      searchingRef.current=true;setShowSearch(true);
+    }
+    useEffect(()=>{
+      if(showSearch||searchScroll.current===null)return;
+      if(followLatest.current)scrollLatest();
+      else if(messageScroll.current)messageScroll.current.scrollTop=searchScroll.current;
+      searchScroll.current=null;
+    },[showSearch]);
     const [messages, setMessages] = useState({});
+    const loadedMessages=messages[peerId]||[];
+    const visibleMessages=filterDirectChatMessages(loadedMessages,showSearch?threadQuery:'');
     const lastMessageId=messages[peerId]?.at(-1)?.id;
     useEffect(()=>{
       if(!peerId)return;
+      if(searchingRef.current){setNewMessages(true);return;}
       if(followLatest.current||forcePeer.current===peerId){scrollLatest();forcePeer.current=null}
       else setNewMessages(true);
     },[peerId,lastMessageId]);
     useEffect(()=>{
       const viewport=window.visualViewport;
-      const resize=()=>{if(followLatest.current)scrollLatest()};
+      const resize=()=>{if(!searchingRef.current&&followLatest.current)scrollLatest()};
       viewport?.addEventListener('resize',resize);
       return ()=>viewport?.removeEventListener('resize',resize);
     },[]);
@@ -1262,7 +1282,7 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
           const list=data.messages||[];
           const newest=Math.max(0,...list.map(m=>Number(m.id)));
           const inboundThrough=Math.max(0,...list.filter(m=>Number(m.sender)!==Number(currentUser?.id)).map(m=>Number(m.id)));
-          if(document.visibilityState==='visible'&&followLatest.current&&inboundThrough>(markedRead.current[peer]||0)){
+          if(document.visibilityState==='visible'&&!searchingRef.current&&followLatest.current&&inboundThrough>(markedRead.current[peer]||0)){
             const read=await fetch('/api/messages/unread',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({peer,through:inboundThrough})}).catch(()=>null);
             if(!active)return;
             if(read?.ok){markedRead.current[peer]=Math.max(markedRead.current[peer]||0,inboundThrough);refreshUnread?.();}
@@ -1284,7 +1304,7 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
           lastSeenRef.current[peer]=Math.max(lastSeen||0,newest);
           setMessages(previous=>({...previous,[peer]:list.map(m=>({
             id:m.id,text:m.text,sender:Number(m.sender)===Number(currentUser?.id)?'me':String(m.sender),
-            timestamp:m.created_at,time:formatMessageTime(m.created_at),attachment:m.attachment||null
+            timestamp:m.created_at,time:formatMessageTime(m.created_at),attachment:m.attachment||null,priority:m.priority||'normal',revision:m.revision||0
           }))}));
         }catch(e){if(active)setChatError(e.message);}
       }
@@ -1292,9 +1312,26 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
       return ()=>{active=false;clearInterval(timer)};
     },[selectedChat?.id,currentUser?.id,prefs.clock24,prefs.timezone,prefs.desktopNotifications,prefs.notificationSound]);
     const [inputText, setInputText] = useState('');
+    const [messagePriority,setMessagePriority]=useState('normal');
+    const [editingMessage,setEditingMessage]=useState(null);
+    const [editBusy,setEditBusy]=useState(false);
+    useEffect(()=>{setMessagePriority('normal');setEditingMessage(null)},[selectedChat?.id]);
+    const saveMessageEdit=async()=>{
+      const edit=editingMessage;
+      if(!edit||editBusy||!edit.text.trim())return;
+      setEditBusy(true);setChatError('');
+      try{
+        const {message:m}=await editMessage(Number(edit.peer),{id:edit.id,text:edit.text.trim(),priority:edit.priority,revision:edit.revision});
+        setMessages(previous=>({...previous,[edit.peer]:(previous[edit.peer]||[]).map(old=>old.id===m.id?{...old,text:m.text,priority:m.priority,revision:m.revision}:old)}));
+        setEditingMessage(current=>current?.peer===edit.peer&&current?.id===edit.id?null:current);
+      }catch(e){if(stickerPeer.current===edit.peer)setChatError(e.message||'Message edit failed');}
+      finally{setEditBusy(false)}
+    };
     const [emojiOpen,setEmojiOpen]=useState(false);
     const [stickerOpen,setStickerOpen]=useState(false);
     const [gifOpen,setGifOpen]=useState(false);
+    const expressionMode=gifOpen?'gif':stickerOpen?'sticker':emojiOpen?'emoji':null;
+    const chooseExpression=mode=>{setGifOpen(mode==='gif');setStickerOpen(mode==='sticker');setEmojiOpen(mode==='emoji');};
     const giphyConfig=useGiphyConfig('direct'),giphyLock=useRef(false);
     const [giphySending,setGiphySending]=useState(false);
     const stickerPeer=useRef(null);
@@ -1313,7 +1350,7 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
     const [showChatSettings, setShowChatSettings] = useState(false);
     const [showChatMenu, setShowChatMenu] = useState(false); 
     const [showPeopleMenu, setShowPeopleMenu] = useState(false); 
-    const [showSearch, setShowSearch] = useState(false); 
+
 
     const [sectionState, setSectionState] = useState({
         favorites: true,
@@ -1331,12 +1368,12 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
       if(selectedChat.members){setChatError("Group messaging is not yet available");return;}
       setChatError("");
       try {
-        const result=await postMessage(Number(selectedChat.id),inputText.trim());
+        const result=await postMessage(Number(selectedChat.id),inputText.trim(),messagePriority);
         forcePeer.current=selectedChat.id;
-        setMessages(previous=>({...previous,[selectedChat.id]:[...(previous[selectedChat.id]||[]),{id:result.message.id,text:result.message.text,sender:"me",timestamp:result.message.created_at,time:formatMessageTime(result.message.created_at)}]}));
+        setMessages(previous=>({...previous,[selectedChat.id]:[...(previous[selectedChat.id]||[]),{id:result.message.id,text:result.message.text,sender:"me",timestamp:result.message.created_at,time:formatMessageTime(result.message.created_at),priority:result.message.priority,revision:result.message.revision}]}));
         lastSeenRef.current[Number(selectedChat.id)]=Math.max(lastSeenRef.current[Number(selectedChat.id)]||0,Number(result.message.id));
         setRecentMap(p=>({...p,[Number(selectedChat.id)]:Date.now()}));
-        setInputText("");
+        if(stickerPeer.current===selectedChat.id){setInputText("");setMessagePriority("normal");}
       } catch(e){setChatError(e.message||"Message not sent");}
     };
     
@@ -1559,7 +1596,7 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
                                     </div>
 
                                     <div className="w-px h-6 bg-slate-200 mx-1"></div>
-                                    <button className={`p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all ${showSearch ? 'bg-indigo-50 text-indigo-600' : ''}`} onClick={() => setShowSearch(!showSearch)}><Search size={18}/></button>
+                                    <button className={`p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all ${showSearch ? 'bg-indigo-50 text-indigo-600' : ''}`} type="button" aria-label="Search this chat" aria-expanded={showSearch} onClick={toggleThreadSearch}><Search size={18}/></button>
                                     
                                     <div className="relative">
                                         <button onClick={() => setShowChatMenu(!showChatMenu)} className={`p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all ${showChatMenu ? 'bg-indigo-50 text-indigo-600' : ''}`}><MoreVertical size={18}/></button>
@@ -1577,39 +1614,45 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
                                 </div>
                             </div>
                             
+                            {showSearch&&<section aria-label="Search this chat" className="shrink-0 border-b border-slate-200 bg-white px-3 py-2 sm:px-6">
+                                <div className="flex items-center gap-2"><Search size={17} className="shrink-0 text-slate-500"/><input autoFocus aria-label="Search loaded messages" placeholder="Search messages or files" value={threadQuery} onChange={e=>setThreadQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')closeThreadSearch()}} className="w-full min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-base"/><button type="button" aria-label="Close chat search" onClick={closeThreadSearch} className="shrink-0 rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={18}/></button></div>
+                                <p role="status" className="mt-1 text-xs text-slate-500">{normalizeDirectChatQuery(threadQuery)?visibleMessages.length+' matching loaded messages':loadedMessages.length+' loaded messages · Search loaded history'}</p>
+                            </section>}
                             <div className="flex-1 flex overflow-hidden">
                                 {/* Messages */}
-                                <div ref={messageScroll} onScroll={e=>{const el=e.currentTarget;followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;if(followLatest.current)setNewMessages(false)}} className="flex-1 min-w-0 overflow-y-auto overscroll-contain p-3 sm:p-6 space-y-4">
-                                    {messages[selectedChat.id]?.filter(msg=>!threadQuery||String(parseGifReference(msg.text)?'GIF':msg.text||msg.attachment?.name||'').toLowerCase().includes(threadQuery.toLowerCase())).map((msg, idx) => (
+                                <div ref={messageScroll} onScroll={e=>{if(searchingRef.current)return;const el=e.currentTarget;followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;if(followLatest.current)setNewMessages(false)}} className="flex-1 min-w-0 overflow-y-auto overscroll-contain p-3 sm:p-6 space-y-4">
+                                    {showSearch&&normalizeDirectChatQuery(threadQuery)&&!visibleMessages.length&&<p className="py-8 text-center text-sm text-slate-500">No matching loaded messages.</p>}
+                                    {visibleMessages.map((msg, idx) => (
                                         <div key={msg.id||idx} className={`flex ${msg.sender === 'me' ? 'justify-end' : 'justify-start'}`}>
                                             <div className={`group relative max-w-[85%] sm:max-w-[70%] break-words p-3 sm:p-4 rounded-2xl text-[12px] font-medium leading-relaxed shadow-sm ${msg.sender === 'me' ? 'bg-indigo-600 text-white rounded-br-none' : 'bg-white border border-slate-100 text-slate-700 rounded-bl-none'}`}>
                                                 {msg.sender !== 'me' && selectedChat.members && <div className="text-[10px] font-bold text-indigo-600 mb-1">{msg.sender}</div>}
-                                                {msg.attachment
+                                                {msg.priority&&msg.priority!=='normal'&&<div className={'mb-1 inline-block rounded px-2 py-0.5 text-xs font-bold '+(msg.priority==='urgent'?'bg-rose-100 text-rose-800':'bg-amber-100 text-amber-900')}>{msg.priority==='urgent'?'Urgent':'Important'}</div>}
+                                                {editingMessage?.peer===selectedChat.id&&editingMessage.id===msg.id?<div className="space-y-2">
+                                                  <textarea aria-label="Edit message" maxLength={4000} value={editingMessage.text} disabled={editBusy} onChange={e=>setEditingMessage(v=>({...v,text:e.target.value}))} className="w-full min-w-0 rounded p-2 bg-white text-slate-900 text-base"/>
+                                                  <select aria-label="Edit priority" value={editingMessage.priority} disabled={editBusy} onChange={e=>setEditingMessage(v=>({...v,priority:e.target.value}))} className="rounded p-1 text-slate-900 bg-white"><option value="normal">Normal</option><option value="important">Important</option><option value="urgent">Urgent</option></select>
+                                                  <div className="flex flex-wrap gap-2"><button type="button" disabled={editBusy||!editingMessage.text.trim()} onClick={saveMessageEdit} className="rounded bg-white text-indigo-700 px-2 py-1">Save</button><button type="button" disabled={editBusy} onClick={()=>setEditingMessage(null)} className="rounded border border-current px-2 py-1">Cancel</button></div>
+                                                </div>:msg.attachment
                                                   ? <div className="space-y-2">
                                                       {msg.attachment.type?.startsWith('image/')&&<a href={msg.attachment.url} target="_blank" rel="noopener noreferrer"><img src={msg.attachment.url} alt={msg.attachment.name} loading="lazy" className="nexus-chat-media-preview"/></a>}
                                                       <a href={msg.attachment.url} download={msg.attachment.name} className={'block break-all underline underline-offset-2'+(msg.attachment.type?.startsWith('image/')?' nexus-chat-media-caption':'')}>{msg.attachment.name} · {Math.ceil(msg.attachment.size/1024)} KB</a>
                                                     </div>
                                                   : <GiphyMessage text={msg.text} config={giphyConfig}/>}
-                                                <div className={`mt-1.5 text-[9px] font-bold uppercase tracking-wider opacity-70 text-right ${msg.sender === 'me' ? 'text-indigo-200' : 'text-slate-400'}`}>{msg.time}</div>
+                                                {msg.sender==='me'&&!msg.attachment&&!parseGifReference(msg.text)&&!editingMessage&&<button type="button" className="mt-1 text-xs underline" onClick={()=>setEditingMessage({peer:selectedChat.id,id:msg.id,text:msg.text,priority:msg.priority||'normal',revision:msg.revision||0})}>Edit</button>}
+                                                <div className={`mt-1.5 text-[9px] font-bold uppercase tracking-wider opacity-70 text-right ${msg.sender === 'me' ? 'text-indigo-200' : 'text-slate-400'}`}>{msg.revision>0?'Edited · ':''}{msg.time}</div>
 
 
                                             </div>
                                         </div>
                                     ))}
                                 </div>
-                                {/* Search Sidebar */}
-                                {showSearch && (
-                                    <div className="absolute inset-0 z-20 md:static md:w-80 bg-white border-l border-slate-100 flex flex-col animate-in slide-in-from-right duration-200">
-                                        <div className="h-16 px-4 border-b border-slate-100 flex items-center justify-between"><span className="text-xs font-bold text-slate-800">Find</span><button onClick={() => {setShowSearch(false);setThreadQuery('')}}><X size={16} className="text-slate-400"/></button></div>
-                                        <div className="p-4"><input className="w-full bg-slate-50 border border-slate-200 rounded-md py-2 px-3 text-base md:text-xs" placeholder="Search..." value={threadQuery} onChange={e=>setThreadQuery(e.target.value)} /></div>
-                                    </div>
-                                )}
+
                             </div>
                             
-                            {newMessages&&<button type="button" onClick={scrollLatest} className="self-center bg-indigo-600 text-white rounded-full px-4 py-2 text-sm">New messages ↓</button>}
+                            {!showSearch&&newMessages&&<button type="button" onClick={scrollLatest} className="self-center bg-indigo-600 text-white rounded-full px-4 py-2 text-sm">New messages ↓</button>}
                             <div className="shrink-0 p-2 md:p-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-white border-t border-slate-200/60">
                                 {!uploadingAttachment&&pendingUpload&&<div className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50 p-2 text-xs text-indigo-800"><div className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 break-all">Saved transfer: {pendingUpload.name}</span><div className="flex gap-2"><button type="button" disabled={cancelingUpload||pendingUpload.peer!==Number(selectedChat.id)} onClick={()=>attachmentInputRef.current?.click()} className="rounded border border-indigo-200 px-2 py-1">Resume</button><button type="button" disabled={cancelingUpload} onClick={discardAttachment} className="rounded border border-rose-200 px-2 py-1 text-rose-700">{cancelingUpload?'Discarding…':'Discard'}</button></div></div></div>}
                                 {uploadingAttachment&&<div className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50 p-2 text-xs text-indigo-800"><div className="flex items-center justify-between gap-2"><span role="status">{uploadProgress?.total>10*1024*1024?'Uploading or verifying chunks… '+Math.floor(100*uploadProgress.uploaded/uploadProgress.total)+'%':'Uploading attachment…'}</span><button type="button" onClick={pauseAttachment} className="rounded border border-indigo-200 px-2 py-1">Pause</button></div>{uploadProgress?.total>10*1024*1024&&<progress aria-label="File transfer progress" max={uploadProgress.total} value={uploadProgress.uploaded} className="mt-2 w-full"/>}</div>}
+                                {expressionMode&&<ExpressionTabs mode={expressionMode} onChange={chooseExpression} onClose={()=>chooseExpression(null)} disabled={uploadingAttachment||cancelingUpload||!!selectedChat.members}/>}
                                 {gifOpen&&<ChatGifPicker key={String(selectedChat.id)} disabled={uploadingAttachment||cancelingUpload||giphySending} config={giphyConfig} onGiphy={sendGiphy} onChoose={sendBuiltInGif} onClose={()=>setGifOpen(false)}/>}
                                 {stickerOpen&&<section aria-label="Sticker picker" onKeyDown={e=>{if(e.key==='Escape')setStickerOpen(false)}} className="max-w-4xl mx-auto mb-2 rounded-xl border border-slate-200 bg-white p-2"><div className="flex items-center justify-between"><span className="text-xs font-semibold text-slate-700">Nexus stickers</span><button type="button" aria-label="Close stickers" onClick={()=>setStickerOpen(false)} className="p-2"><X size={16}/></button></div><div className="grid grid-cols-3 sm:grid-cols-6 gap-2">{chatStickers.map(sticker=><button type="button" key={sticker.id} disabled={uploadingAttachment||cancelingUpload} onClick={()=>void sendSticker(sticker.id)} className="flex flex-col items-center rounded-xl p-2 disabled:opacity-40" style={{background:sticker.color,color:sticker.ink}} aria-label={'Send '+sticker.label+' sticker'}><span className="text-3xl">{sticker.glyph}</span><span className="text-xs font-bold">{sticker.label}</span></button>)}</div></section>}
                                 {emojiOpen&&<section aria-label="Emoji picker" onKeyDown={e=>{if(e.key==='Escape')setEmojiOpen(false)}} className="max-w-4xl mx-auto mb-2 rounded-xl border border-slate-200 bg-white p-2">
@@ -1618,13 +1661,12 @@ const Messenger = ({ onSchedule, users, currentUser, onThreadChange, unreadByPee
                                     {!emojiQuery&&emojiRecent.length>0&&<div className="flex flex-wrap gap-1 mt-2" aria-label="Recent emojis">{emojiRecent.map(value=><button type="button" key={value} onClick={()=>insertEmoji(value)} className="p-2 text-xl">{value}</button>)}</div>}
                                     <div className="grid grid-cols-6 sm:grid-cols-10 gap-1 mt-2">{emojiChoices.filter(([value,name])=>name.includes(emojiQuery.trim().toLowerCase())||value.includes(emojiQuery.trim())).map(([value,name])=>{const glyph=/^(👍|👎|👏|🙌|🙏|👋|💪)$/.test(value)?value+emojiTone:value;return <button type="button" key={value} aria-label={name} title={name} onClick={()=>insertEmoji(glyph)} className="p-2 text-xl hover:bg-slate-100 rounded">{glyph}</button>;})}</div></div>
                                 </section>}
+                                <div className="max-w-4xl mx-auto mb-1 flex items-center justify-end gap-2 text-xs text-slate-600"><label htmlFor="direct-message-priority">Priority</label><select id="direct-message-priority" className="rounded border border-slate-200 bg-white px-2 py-1" value={messagePriority} onChange={e=>setMessagePriority(e.target.value)}><option value="normal">Normal</option><option value="important">Important</option><option value="urgent">Urgent</option></select></div>
                                 <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex gap-1 sm:gap-3 max-w-4xl mx-auto w-full">
                                     <div className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl flex items-center px-1 sm:px-2 focus-within:ring-2 focus-within:ring-indigo-50 focus-within:border-indigo-200 transition-all">
                                         <input className="flex-1 min-w-0 px-2 sm:px-3 py-3.5 bg-transparent border-none outline-none text-base md:text-xs font-medium text-slate-700 placeholder:text-slate-400" placeholder="Type a message..." value={inputText} onChange={(e) => setInputText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&prefs.sendCtrlEnter){e.preventDefault();if(e.ctrlKey)sendMessage();}}}/>
                                         <input ref={attachmentInputRef} type="file" className="hidden" aria-label="Choose file or photo to send" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void uploadAttachment(file);}}/>
-                                        <button type="button" disabled={uploadingAttachment||cancelingUpload||!!selectedChat.members} aria-label="Choose GIF" title="Choose GIF" aria-expanded={gifOpen} onClick={()=>{setEmojiOpen(false);setStickerOpen(false);setGifOpen(v=>!v)}} className="shrink-0 rounded border border-slate-300 px-1 py-0.5 text-[10px] font-bold text-slate-500 hover:text-indigo-600 disabled:opacity-40">GIF</button>
-                                        <button type="button" aria-label="Choose emoji" title="Choose emoji" aria-expanded={emojiOpen} onClick={()=>{setGifOpen(false);setStickerOpen(false);setEmojiOpen(v=>!v)}} className="p-1.5 text-lg shrink-0">😊</button>
-                                        <button type="button" aria-label="Choose sticker" title="Choose sticker" aria-expanded={stickerOpen} disabled={!!selectedChat.members||uploadingAttachment||cancelingUpload} onClick={()=>{setGifOpen(false);setEmojiOpen(false);setStickerOpen(v=>!v)}} className="shrink-0 p-1 text-slate-500 disabled:opacity-40"><span aria-hidden="true" className="block rounded-md border border-current px-1 text-xs">★</span></button>
+                                        <button type="button" aria-label="Expressions (emoji, GIFs and stickers)" title="Expressions" aria-expanded={!!expressionMode} onClick={()=>chooseExpression(expressionMode?null:'emoji')} className="shrink-0 flex items-center gap-0.5 rounded-lg px-2 py-2 text-lg text-slate-500 hover:bg-indigo-50 hover:text-indigo-700"><span aria-hidden="true">☺</span><span aria-hidden="true" className="text-[10px]">▾</span></button>
                                         <button type="button" disabled={uploadingAttachment} title="Attach photo or file" aria-label="Attach photo or file" onClick={()=>attachmentInputRef.current?.click()} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-40"><ImageIcon size={18}/></button>
                                         <button type="button" disabled={uploadingAttachment} title="Attach document" aria-label="Attach document" onClick={()=>attachmentInputRef.current?.click()} className="p-2 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-40"><UploadCloud size={18}/></button>
                                     </div>

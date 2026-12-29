@@ -23,26 +23,37 @@ func (s *Server) messagesAPI(w http.ResponseWriter, r *http.Request) {
  var exists bool
  if e=s.db.QueryRow(r.Context(),"SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND active=TRUE)",peer).Scan(&exists);e!=nil||!exists {fail(w,404,"User not found");return}
  if r.Method=="GET" {
-  rows,e:=s.db.Query(r.Context(),`SELECT recent.id,recent.sender_id,recent.body,recent.created_at,COALESCE(a.filename,upload.filename,''),COALESCE(a.content_type,CASE WHEN upload.id IS NOT NULL THEN 'application/octet-stream' END,''),COALESCE(a.size_bytes::bigint,upload.total_bytes,0),upload.id IS NOT NULL FROM (SELECT id,sender_id,body,created_at FROM direct_messages WHERE (sender_id=$1 AND recipient_id=$2) OR (sender_id=$2 AND recipient_id=$1) ORDER BY id DESC LIMIT 200) AS recent LEFT JOIN message_attachments a ON a.message_id=recent.id LEFT JOIN attachment_uploads upload ON upload.completed_message_id=recent.id ORDER BY recent.id ASC`,u.ID,peer)
+  rows,e:=s.db.Query(r.Context(),`SELECT recent.id,recent.sender_id,recent.body,recent.created_at,recent.priority,recent.revision,COALESCE(a.filename,upload.filename,''),COALESCE(a.content_type,CASE WHEN upload.id IS NOT NULL THEN 'application/octet-stream' END,''),COALESCE(a.size_bytes::bigint,upload.total_bytes,0),upload.id IS NOT NULL FROM (SELECT id,sender_id,body,created_at,priority,revision FROM direct_messages WHERE (sender_id=$1 AND recipient_id=$2) OR (sender_id=$2 AND recipient_id=$1) ORDER BY id DESC LIMIT 200) AS recent LEFT JOIN message_attachments a ON a.message_id=recent.id LEFT JOIN attachment_uploads upload ON upload.completed_message_id=recent.id ORDER BY recent.id ASC`,u.ID,peer)
   if e!=nil{fail(w,500,"Messages unavailable");return}
   defer rows.Close()
   messages:=make([]map[string]any,0)
   for rows.Next(){
-   var id,from,size int64;var body,name,kind string;var large bool;var when time.Time
-   if e=rows.Scan(&id,&from,&body,&when,&name,&kind,&size,&large);e!=nil{fail(w,500,"Messages unavailable");return}
-   item:=map[string]any{"id":id,"sender":from,"text":body,"created_at":when}
+   var id,from,size int64;var body,name,kind,priority string;var revision int;var large bool;var when time.Time
+   if e=rows.Scan(&id,&from,&body,&when,&priority,&revision,&name,&kind,&size,&large);e!=nil{fail(w,500,"Messages unavailable");return}
+   item:=map[string]any{"id":id,"sender":from,"text":body,"created_at":when,"priority":priority,"revision":revision}
    if name!="" {path:="/api/messages/attachment?id=";if large{path="/api/messages/uploads/download?id="};item["attachment"]=map[string]any{"name":name,"type":kind,"size":size,"url":path+strconv.FormatInt(id,10)}}
    messages=append(messages,item)
   }
   if rows.Err()!=nil{fail(w,500,"Messages unavailable");return}
   respond(w,200,map[string]any{"messages":messages});return
  }
- if r.Method!="POST"{fail(w,405,"Method not allowed");return}
- var c struct{Text string}
+ if r.Method!="POST"&&r.Method!="PATCH"{fail(w,405,"Method not allowed");return}
+ var c struct{ID int64;Text,Priority string;Revision *int}
  if asJSON(r,&c)!=nil||len(strings.TrimSpace(c.Text))==0||len(c.Text)>4000 {fail(w,400,"Message must be between 1 and 4000 characters");return}
- var id int64;var when time.Time
- if e=s.db.QueryRow(r.Context(),"INSERT INTO direct_messages(sender_id,recipient_id,body) VALUES($1,$2,$3) RETURNING id,created_at",u.ID,peer,strings.TrimSpace(c.Text)).Scan(&id,&when);e!=nil{fail(w,500,"Unable to send message");return}
- respond(w,201,map[string]any{"message":map[string]any{"id":id,"sender":u.ID,"text":strings.TrimSpace(c.Text),"created_at":when}})
+ c.Text=strings.TrimSpace(c.Text)
+ if c.Priority==""&&r.Method=="POST"{c.Priority="normal"}
+ if c.Priority!="normal"&&c.Priority!="important"&&c.Priority!="urgent"{fail(w,400,"Invalid message priority");return}
+ var id int64;var when time.Time;var revision int
+ if r.Method=="PATCH"{
+  if c.ID<=0||c.Revision==nil||*c.Revision<0||strings.HasPrefix(c.Text,"nexus:giphy:v1:"){fail(w,400,"Invalid message edit");return}
+  e=s.db.QueryRow(r.Context(),`UPDATE direct_messages m SET body=$1,priority=$2,revision=revision+1 WHERE m.id=$3 AND m.sender_id=$4 AND m.recipient_id=$5 AND m.revision=$6 AND m.body NOT LIKE 'nexus:giphy:v1:%' AND NOT EXISTS(SELECT 1 FROM message_attachments a WHERE a.message_id=m.id) AND NOT EXISTS(SELECT 1 FROM attachment_uploads a WHERE a.completed_message_id=m.id) RETURNING id,created_at,revision`,c.Text,c.Priority,c.ID,u.ID,peer,*c.Revision).Scan(&id,&when,&revision)
+  if e==pgx.ErrNoRows{fail(w,409,"Message cannot be edited or has changed. Refresh and try again.");return}
+  if e!=nil{fail(w,500,"Unable to edit message");return}
+ }else{
+  if e=s.db.QueryRow(r.Context(),"INSERT INTO direct_messages(sender_id,recipient_id,body,priority) VALUES($1,$2,$3,$4) RETURNING id,created_at,revision",u.ID,peer,c.Text,c.Priority).Scan(&id,&when,&revision);e!=nil{fail(w,500,"Unable to send message");return}
+ }
+ status:=201;if r.Method=="PATCH"{status=200}
+ respond(w,status,map[string]any{"message":map[string]any{"id":id,"sender":u.ID,"text":c.Text,"created_at":when,"priority":c.Priority,"revision":revision}})
 }
 
 func (s *Server) recentMessagesAPI(w http.ResponseWriter,r *http.Request){
