@@ -46,3 +46,8 @@ test('suite templates require an actual service URL and do not publish fake apps
  assert.equal(availableApps(cyveraxSuiteTemplates).length,0);
  assert.equal(unconfiguredSuiteTemplates([{kind:'external',name:' LIGHTNAS ',enabled:false}]).some(t=>t.id==='lightnas'),false);
 });
+
+test('suite provisioning offers only the approved product and shared portal list',()=>{
+ assert.deepEqual(cyveraxSuiteTemplates.map(t=>t.id),["lightnas","novacloud","horus","accounts","support","licensing","labs","trust"]);
+ for(const id of ["lightnas-control","novastaff","loadradar","novamail","reforge","jobfinder"])assert.equal(suiteTemplateForm(id),null);
+});

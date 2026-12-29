@@ -24,14 +24,8 @@ export function groupAppSections(apps,query=''){
  * the real HTTPS deployment URL and separately approves each link. */
 export const cyveraxSuiteTemplates=Object.freeze([
  {id:'lightnas',name:'LightNAS',description:'Storage, virtualization and infrastructure management.'},
- {id:'lightnas-control',name:'LightNAS Control Center',description:'Central management of LightNAS installations.'},
  {id:'novacloud',name:'NovaCloud',description:'Cloud infrastructure and workload management.'},
  {id:'horus',name:'Eye of Horus',description:'Cybersecurity and infrastructure visibility.'},
- {id:'novastaff',name:'NovaStaff',description:'Recruiting and staffing operations.'},
- {id:'loadradar',name:'LoadRadar',description:'Infrastructure monitoring and performance insights.'},
- {id:'novamail',name:'Nova Mail',description:'Email and calendar workspace.'},
- {id:'reforge',name:'ReForge',description:'Data imaging and recovery workflows.'},
- {id:'jobfinder',name:'JobFinderAI',description:'AI-assisted job search workflows.'},
  {id:'accounts',name:'Cyverax Accounts',description:'Central account and identity portal.'},
  {id:'support',name:'Cyverax Support',description:'Customer support and ticketing portal.'},
  {id:'licensing',name:'Cyverax Licensing',description:'Licenses and subscriptions portal.'},
