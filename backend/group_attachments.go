@@ -33,7 +33,7 @@ func(s *Server) groupAttachmentAPI(w http.ResponseWriter,r *http.Request){
    WHERE m.group_id=$1 AND m.id=$2`,group,id,actor.ID).Scan(&name,&kind,&data)
   if errors.Is(err,pgx.ErrNoRows){fail(w,404,"Attachment not found");return}
   if err!=nil{fail(w,503,"Attachment unavailable");return}
-  if r.URL.Query().Get("document")=="1"{serveDocumentPreview(w,name,data);return}
+  if r.URL.Query().Get("document")=="1"{serveDocumentPreviewRequest(w,r,name,data);return}
   w.Header().Set("Content-Type",kind)
   disposition:="attachment"
   if r.URL.Query().Get("preview")=="1"&&(kind=="image/jpeg"||kind=="image/png"||kind=="image/gif"||kind=="image/webp"){disposition="inline"}
