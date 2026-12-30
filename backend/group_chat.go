@@ -126,7 +126,7 @@ func (s *Server) groupChatsAPI(w http.ResponseWriter,r *http.Request){
 func (s *Server) groupChatMessagesAPI(w http.ResponseWriter,r *http.Request){
  actor,err:=s.who(r);if err!=nil{fail(w,401,"Sign in required");return}
  if actor.MustChange{fail(w,403,"Password change required");return}
- if r.Method!="GET"&&r.Method!="POST"{fail(w,405,"Method not allowed");return}
+ if r.Method!="GET"&&r.Method!="POST"&&r.Method!="PATCH"{fail(w,405,"Method not allowed");return}
  group,err:=strconv.ParseInt(r.URL.Query().Get("group"),10,64)
  if err!=nil||group<=0{fail(w,400,"Invalid group");return}
  ctx:=r.Context()
@@ -136,11 +136,12 @@ func (s *Server) groupChatMessagesAPI(w http.ResponseWriter,r *http.Request){
  var member int64
  // Serialize sends within one group so a read cursor cannot skip a late-committing older message ID.
  lockClause:=" FOR SHARE OF g,m,u"
- if r.Method=="POST"{lockClause=" FOR UPDATE OF g FOR SHARE OF m,u"}
+ if r.Method=="POST"||r.Method=="PATCH"{lockClause=" FOR UPDATE OF g FOR SHARE OF m,u"}
  err=tx.QueryRow(ctx,`SELECT m.user_id FROM collaboration_groups g JOIN collaboration_group_members m ON m.group_id=g.id
  JOIN users u ON u.id=m.user_id AND u.active WHERE g.id=$1 AND m.user_id=$2`+lockClause,group,actor.ID).Scan(&member)
  if errors.Is(err,pgx.ErrNoRows){fail(w,403,"Group conversation access denied");return}
  if err!=nil{fail(w,503,"Group conversations unavailable");return}
+ if r.Method=="PATCH"{groupMessageEdit(w,r,tx,group,actor.ID);return}
  if r.Method=="GET"{
   // Keyset pagination is bounded and scoped to the already-authorized group.
   // The forward cursor lets polling catch up without skipping a burst of messages.
@@ -157,44 +158,53 @@ func (s *Server) groupChatMessagesAPI(w http.ResponseWriter,r *http.Request){
    limit,err=strconv.Atoi(r.URL.Query().Get("limit"))
    if err!=nil||limit<1||limit>100{fail(w,400,"Page size must be 1–100");return}
   }
-  query:=`SELECT id,sender_id,sender_name,body,created_at,filename,content_type,size_bytes FROM
-   (SELECT m.id,m.sender_id,u.name AS sender_name,m.body,m.created_at,COALESCE(a.filename,'') AS filename,COALESCE(a.content_type,'') AS content_type,COALESCE(a.size_bytes,0) AS size_bytes FROM collaboration_group_messages m
+  query:=`SELECT id,sender_id,sender_name,body,created_at,filename,content_type,size_bytes,priority,revision FROM
+   (SELECT m.id,m.sender_id,u.name AS sender_name,m.body,m.created_at,COALESCE(a.filename,'') AS filename,COALESCE(a.content_type,'') AS content_type,COALESCE(a.size_bytes,0) AS size_bytes,m.priority,m.revision FROM collaboration_group_messages m
    JOIN users u ON u.id=m.sender_id LEFT JOIN collaboration_group_attachments a ON a.message_id=m.id WHERE m.group_id=$1 AND ($2::bigint=0 OR m.id<$2) ORDER BY m.id DESC LIMIT $3) recent ORDER BY id`
   cursor:=before
   if after>0{
    cursor=after
-   query=`SELECT m.id,m.sender_id,u.name,m.body,m.created_at,COALESCE(a.filename,''),COALESCE(a.content_type,''),COALESCE(a.size_bytes,0) FROM collaboration_group_messages m
+   query=`SELECT m.id,m.sender_id,u.name,m.body,m.created_at,COALESCE(a.filename,''),COALESCE(a.content_type,''),COALESCE(a.size_bytes,0),m.priority,m.revision FROM collaboration_group_messages m
    JOIN users u ON u.id=m.sender_id LEFT JOIN collaboration_group_attachments a ON a.message_id=m.id WHERE m.group_id=$1 AND m.id>$2 ORDER BY m.id LIMIT $3`
   }
   rows,err:=tx.Query(ctx,query,group,cursor,limit+1)
   if err!=nil{fail(w,503,"Group conversation unavailable");return}
   messages:=make([]map[string]any,0)
   for rows.Next(){
-   var id,sender int64;var name,body,filename,kind string;var when time.Time;var size int
-   if rows.Scan(&id,&sender,&name,&body,&when,&filename,&kind,&size)!=nil{rows.Close();fail(w,503,"Group conversation unavailable");return}
-   message:=map[string]any{"id":id,"sender":sender,"senderName":name,"text":body,"created_at":when}
+   var id,sender int64;var name,body,filename,kind string;var when time.Time;var size,revision int;var priority string
+   if rows.Scan(&id,&sender,&name,&body,&when,&filename,&kind,&size,&priority,&revision)!=nil{rows.Close();fail(w,503,"Group conversation unavailable");return}
+   message:=map[string]any{"id":id,"sender":sender,"senderName":name,"text":body,"created_at":when,"priority":priority,"revision":revision}
    if size>0{message["attachment"]=groupAttachmentMetadata(group,id,filename,kind,size)}
    messages=append(messages,message)
   }
   err=rows.Err();rows.Close()
+  if err!=nil{fail(w,503,"Group conversation unavailable");return}
+  editAfter:=int64(0);initialEditCursor:=!r.URL.Query().Has("editAfter")
+  if !initialEditCursor{editAfter,err=strconv.ParseInt(r.URL.Query().Get("editAfter"),10,64);if err!=nil||editAfter<0{fail(w,400,"Invalid edit cursor");return}}
+  edits,editCursor,hasMoreEdits,err:=groupMessageEditPage(ctx,tx,group,editAfter,initialEditCursor)
   if err!=nil||tx.Commit(ctx)!=nil{fail(w,503,"Group conversation unavailable");return}
   hasMore:=len(messages)>limit
   if hasMore{if after>0{messages=messages[:limit]}else{messages=messages[1:]}}
-  respond(w,200,map[string]any{"messages":messages,"hasMore":hasMore});return
+  respond(w,200,map[string]any{"messages":messages,"hasMore":hasMore,"edits":edits,"editCursor":editCursor,"hasMoreEdits":hasMoreEdits});return
  }
- var req struct{Text,Nonce string}
+ var req struct{Text,Nonce,Priority string}
  if asJSON(r,&req)!=nil||!groupChatNonce.MatchString(req.Nonce){fail(w,400,"Invalid message request");return}
  body,valid:=groupChatText(req.Text)
  if !valid{fail(w,400,"Message must contain 1–4000 bytes");return}
- var id int64;var when time.Time
+ priority,validPriority:=groupMessagePriority(req.Priority,true)
+ if !validPriority{fail(w,400,"Invalid message priority");return}
+ var id int64;var when time.Time;var storedBody,storedPriority string;var revision int
  // Retry of the same nonce and content is idempotent; reuse with a changed
  // message is rejected instead of silently editing the previously sent text.
- err=tx.QueryRow(ctx,`INSERT INTO collaboration_group_messages(group_id,sender_id,body,client_nonce)
- VALUES($1,$2,$3,$4) ON CONFLICT(group_id,sender_id,client_nonce)
- DO UPDATE SET client_nonce=EXCLUDED.client_nonce WHERE collaboration_group_messages.body=EXCLUDED.body
- RETURNING id,created_at`,group,actor.ID,body,req.Nonce).Scan(&id,&when)
+ err=tx.QueryRow(ctx,`INSERT INTO collaboration_group_messages(group_id,sender_id,body,client_nonce,priority)
+ VALUES($1,$2,$3,$4,$5) ON CONFLICT(group_id,sender_id,client_nonce)
+ DO UPDATE SET client_nonce=EXCLUDED.client_nonce
+ WHERE COALESCE(collaboration_group_messages.original_body_hash,sha256(convert_to(collaboration_group_messages.body,'UTF8')))=sha256(convert_to(EXCLUDED.body,'UTF8'))
+ AND COALESCE(collaboration_group_messages.original_priority,collaboration_group_messages.priority)=EXCLUDED.priority
+ AND NOT EXISTS(SELECT 1 FROM collaboration_group_attachments a WHERE a.message_id=collaboration_group_messages.id)
+ RETURNING id,created_at,body,priority,revision`,group,actor.ID,body,req.Nonce,priority).Scan(&id,&when,&storedBody,&storedPriority,&revision)
  if errors.Is(err,pgx.ErrNoRows){fail(w,409,"Message reference already used");return}
  if err!=nil||tx.Commit(ctx)!=nil{fail(w,503,"Unable to send group message");return}
- respond(w,201,map[string]any{"message":map[string]any{"id":id,"sender":actor.ID,"senderName":actor.Name,"text":body,"created_at":when}})
+ respond(w,201,map[string]any{"message":map[string]any{"id":id,"sender":actor.ID,"senderName":actor.Name,"text":storedBody,"created_at":when,"priority":storedPriority,"revision":revision}})
 }
 

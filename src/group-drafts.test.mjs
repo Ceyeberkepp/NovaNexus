@@ -19,3 +19,12 @@ test('prunes removed memberships and bounds storage within the mounted user',()=
  a.prune([3]);assert.equal(a.get(2).text,'');assert.equal(a.get(3).text,'three');
  a.set(3,'');assert.equal(a.get(3).text,'');
 });
+
+test('priority persists per draft and changes invalidate retry nonce',()=>{
+ const drafts=createGroupDraftStore();
+ drafts.set(4,'hello','important');assert.equal(drafts.get(4).priority,'important');
+ assert.equal(drafts.rememberNonce(4,'hello',()=> 'first','important'),'first');
+ drafts.set(4,'hello','urgent');assert.equal(drafts.get(4).nonce,null);
+ assert.equal(drafts.rememberNonce(4,'hello',()=> 'second','urgent'),'second');
+ assert.throws(()=>drafts.rememberNonce(4,'hello',()=> 'third','normal'),/changed/);
+});
