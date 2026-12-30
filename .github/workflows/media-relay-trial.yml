@@ -7,6 +7,8 @@ on:
       - '.github/workflows/media-relay-trial.yml'
       - 'docker/media-relay/**'
       - 'scripts/activate-media-relay-trial.sh'
+      - 'tests/media-relay-browser.*'
+      - 'scripts/test-media-relay-browser.mjs'
 permissions:
   contents: read
 jobs:
@@ -22,7 +24,15 @@ jobs:
           python -m pip install PyYAML==6.0.3
           python scripts/test-media-relay-stage.py
           bash -n scripts/activate-media-relay-trial.sh
-      - name: Local container listener smoke (not a WebRTC test)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser qualification dependencies (CI only)
+        run: |
+          npm install --no-audit --no-fund
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Container listener and authenticated browser media smoke
         shell: bash
         run: |
           set -euo pipefail
@@ -55,6 +65,7 @@ jobs:
           keys:
             fixture: local-qualification-secret-not-for-use-123456789
           EOF
+          sed -i "/^rtc:/a\\  node_ip: $lan" "$tmp/livekit.yaml"
           cat >"$tmp/base.yml" <<'EOF'
           services:
             livekit:
@@ -107,3 +118,5 @@ jobs:
           sleep 3
           test "$(docker inspect --format '{{.State.Running}}' "$(compose ps -q livekit)")" = true
           test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/etc/livekit.yaml"}}{{.Source}}{{end}}{{end}}' "$(compose ps -q livekit)")" = "$tmp/media-relay-staging/livekit.yaml"
+
+          timeout 180 node scripts/test-media-relay-browser.mjs "$lan"

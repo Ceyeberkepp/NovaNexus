@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Nexus isolated media qualification</title>
+<script type="module">
+import { Room, RoomEvent } from 'livekit-client';
+const rooms = [];
+window.qualification = {
+  async join(url, token, relayOnly) {
+    const room = new Room({adaptiveStream:false, dynacast:false});
+    rooms.push(room);
+    room.on(RoomEvent.TrackSubscribed, track => {
+      const element = track.attach();
+      element.muted = true;
+      element.autoplay = true;
+      document.body.appendChild(element);
+    });
+    await room.connect(url, token, relayOnly ? {rtcConfig:{iceTransportPolicy:'relay'}} : {});
+    await room.localParticipant.setMicrophoneEnabled(true);
+    await room.localParticipant.setCameraEnabled(true);
+  },
+  async disconnect() { for (const room of rooms) await room.disconnect(); },
+};
+</script>
+<body></body>

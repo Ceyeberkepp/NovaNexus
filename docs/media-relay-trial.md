@@ -34,6 +34,10 @@ configuration must be validated against the pinned server image). Existing
   invocation does not include this overlay. Roll back the trial first; after
   success the upgrade lifecycle must be integrated and tested separately.
 
+## Automated qualification gate
+
+The dedicated CI job now additionally joins two independent Chromium browser contexts to the pinned LiveKit image. One uses normal ICE; the other is restricted to the staged alternate TCP URL without injecting any TURN credentials. It requires increasing outbound audio/video and inbound audio/video counters in both browsers, and a successful selected TCP relay candidate on the controlled device. This is a local test, not a production Android or Wi-Fi test. A listening port alone is insufficient, and this test must pass before the trial is recommended.
+
 ## Prepare on the Nexus host
 
 Use a maintenance window: activating or rolling back restarts only LiveKit and
