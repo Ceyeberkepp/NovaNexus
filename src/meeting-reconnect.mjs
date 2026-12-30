@@ -21,3 +21,17 @@ export function meetingTransportPolicy(preference,attempt=0){
  if(preference==='relay')return attempt===0?'relay':'all';
  return recoveryTransportPolicy(attempt);
 }
+
+ 
+// Only a failed Android startup in automatic mode gets the final, bounded
+// separate-connection trial. Never override explicit settings or a call that
+// has reached the existing stable-connection threshold. Keep the normal first attempt unchanged.
+export function startupPeerConnectionMode({mode='auto',route='auto',userAgent='',attempt=0,hasStableConnection=false}={}){
+ if(mode!=='auto'||route!=='auto'||hasStableConnection||attempt!==2||!/Android/i.test(userAgent))return mode;
+ return 'separate';
+}
+
+// A delayed stability timer from a retired token cannot confirm a new room.
+export function mayConfirmStableConnection({active=false,connected=false,activeToken=null,token=null}={}){
+ return Boolean(active&&connected&&typeof token==='string'&&token&&activeToken===token);
+}
