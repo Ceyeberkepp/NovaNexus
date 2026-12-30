@@ -67,7 +67,7 @@ func buildDocumentPreviewSheet(name string,data []byte,selected int)(documentPre
   p:=documentPreview{Kind:"text"}
   if len(data)>previewTextLimit{data=data[:previewTextLimit];for !utf8.Valid(data){data=data[:len(data)-1]};p.Truncated=true}
   p.Text=string(data);return p,nil
- case ".docx",".xlsx":
+ case ".docx",".xlsx",".pptx":
   z,e:=zip.NewReader(bytes.NewReader(data),int64(len(data)));if e!=nil||len(z.File)>2000{return documentPreview{},errDocumentPreview}
   if ext==".docx"{
    raw,e:=previewXML(z,"word/document.xml");if e!=nil{return documentPreview{},e}
@@ -84,6 +84,7 @@ func buildDocumentPreviewSheet(name string,data []byte,selected int)(documentPre
    p.Text=b.String();if len(p.Text)>previewTextLimit{p.Text=p.Text[:previewTextLimit];for !utf8.ValidString(p.Text){p.Text=p.Text[:len(p.Text)-1]}}
    return p,nil
   }
+  if ext==".pptx"{return previewPresentation(z)}
   return previewSpreadsheet(z,selected)
  }
  return documentPreview{},errDocumentPreview
