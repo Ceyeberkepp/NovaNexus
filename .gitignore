@@ -7,3 +7,5 @@ dist/
 livekit.yaml
 novanexus-local-root-ca.crt
 public/ai-video/
+media-relay-staging/
+.media-relay-stage-*/
