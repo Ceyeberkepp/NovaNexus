@@ -1,5 +1,5 @@
 import {T,LanguageSelect,useLocale} from './LocaleProvider';
-import {videoLatencyCounters,videoLatencyInterval,videoLatencyStep} from './video-latency.mjs';
+import {videoLatencyCounters,videoLatencyInterval,videoLatencyStep,videoLatencySampleDue,activeVideoLatencyTier} from './video-latency.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import RemoteVideoPlaybackRecovery from './RemoteVideoPlaybackRecovery';
 import {ParticipantTile,RoomAudioRenderer,TrackToggle,useTracks,useParticipants,useRoomContext,useLocalParticipant,Chat} from '@livekit/components-react';
@@ -131,6 +131,8 @@ export default function ConferenceStage({onOpenMeetingOptions,roomId,onEnd,user,
  const stage=selectStage(tracks,activeSpeakers,Track.Source.ScreenShare,Track.Source.Camera);
  const featured=meetingView==='speaker'?(activeSpeakers.find(p=>stage.filmstrip.some(t=>t.participant.identity===p.identity))?.identity||stage.filmstrip.find(t=>!t.participant.isLocal)?.participant.identity||stage.filmstrip[0]?.participant.identity):null;
  const audioReliefRef=useRef(false);
+ const featuredRef=useRef(featured),receiveUpdateRef=useRef(null);
+ featuredRef.current=featured;
  // LiveKit remains authoritative for congestion control. A short, bounded
  // receiver ceiling trial addresses sustained measured playout buffering.
  useEffect(()=>{
@@ -146,17 +148,24 @@ export default function ConferenceStage({onOpenMeetingOptions,roomId,onEnd,user,
     const active=new Set();
     for(const p of room.remoteParticipants.values())for(const pub of p.trackPublications.values()){
      if(pub.source!==Track.Source.Camera||!pub.isSubscribed||!pub.track||pub.isMuted||typeof pub.setVideoQuality!=='function')continue;
-     const track=pub.track,cap=desiredReceiveTier(room.remoteParticipants.size,featured===p.identity);
+     const track=pub.track;
+     let cap=desiredReceiveTier(room.remoteParticipants.size,featuredRef.current===p.identity);
      active.add(pub);
      let tier=cap;
      if(mobile){
-      const previous=history.get(pub);
-      let counters=null;
-      try{counters=videoLatencyCounters(await track.getRTCStatsReport?.());}catch{}
-      if(disposed||room.state!=='connected'||pub.track!==track||pub.isMuted||!pub.isSubscribed)continue;
-      const same=previous?.track===track;
-      const state=videoLatencyStep(same?previous.state:null,same?videoLatencyInterval(previous.counters,counters):null,Date.now(),cap);
-      history.set(pub,{track,counters,state});tier=state.tier;
+      const observed=history.get(pub),previous=observed?.track===track?observed:null;
+      if(videoLatencySampleDue(previous?.sampledAt,performance.now())){
+       let counters=null;
+       try{counters=videoLatencyCounters(await track.getRTCStatsReport?.());}catch{}
+       if(disposed||room.state!=='connected'||pub.track!==track||pub.isMuted||!pub.isSubscribed)continue;
+       cap=desiredReceiveTier(room.remoteParticipants.size,featuredRef.current===p.identity);
+       const state=videoLatencyStep(previous?.state,videoLatencyInterval(previous?.counters,counters),Date.now(),cap);
+       history.set(pub,{track,counters,state,sampledAt:performance.now()});tier=state.tier;
+      }else{
+       // Speaker/layout changes must not reset a real buffering observation
+       // or manufacture extra samples from rapid UI events.
+       tier=activeVideoLatencyTier(previous.state,Date.now(),cap);
+      }
      }
      const quality=tier===2&&!audioRelief?VideoQuality.HIGH:VideoQuality.MEDIUM;
      if(requested.get(pub)?.track===track&&requested.get(pub)?.quality===quality)continue;
@@ -171,9 +180,11 @@ export default function ConferenceStage({onOpenMeetingOptions,roomId,onEnd,user,
   const reconnect=()=>{requested.clear();history.clear();void update();};
   const events=[RoomEvent.TrackSubscribed,RoomEvent.TrackUnsubscribed,RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected];
   events.forEach(e=>room.on(e,update));room.on(RoomEvent.Reconnected,reconnect);void update();
+  receiveUpdateRef.current=update;
   const timer=mobile?setInterval(update,5000):null;
-  return()=>{disposed=true;if(timer)clearInterval(timer);window.removeEventListener('novanexus:audio-relief',relief);events.forEach(e=>room.off(e,update));room.off(RoomEvent.Reconnected,reconnect);};
- },[room,featured]);
+  return()=>{disposed=true;if(receiveUpdateRef.current===update)receiveUpdateRef.current=null;if(timer)clearInterval(timer);window.removeEventListener('novanexus:audio-relief',relief);events.forEach(e=>room.off(e,update));room.off(RoomEvent.Reconnected,reconnect);};
+ },[room]);
+ useEffect(()=>{void receiveUpdateRef.current?.();},[featured]);
  const localShare=stage.mode==='screen'&&stage.main?.participant?.isLocal;
  const shareTrack=localShare?stage.main.publication?.track?.mediaStreamTrack:null;
  const surface=shareTrack?.getSettings?.().displaySurface;

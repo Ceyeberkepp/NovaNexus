@@ -22,3 +22,10 @@ export function videoLatencyStep(old,ms,now,cap=2){
  const bad=Number.isFinite(ms)&&ms>=250&&now>=s.cooldown&&cap===2?s.bad+1:0;
  return bad>=3?{bad:0,until:now+30000,cooldown:0,tier:1}:{...s,bad,tier:cap};
 }
+
+// UI notifications and speaker changes must neither reset nor accelerate the
+// five-second evidence cadence. Monotonic time is used only for this gate.
+export function videoLatencySampleDue(previous,now){
+ return !Number.isFinite(previous)||!Number.isFinite(now)||now<previous||now-previous>=4000;
+}
+export function activeVideoLatencyTier(state,now,cap=2){return state?.until>now?Math.min(cap,1):cap;}

@@ -149,11 +149,23 @@ export function videoTransportPair(report,direction='outbound-rtp'){
  return selected.length===1?selected[0]:null;
 }
 export function videoFeedback(report,stream){
+ const eligible=s=>s?.type==='remote-inbound-rtp'&&(!(s.kind||s.mediaType)||(s.kind||s.mediaType)==='video')&&(!s.localId||s.localId===stream.id);
  const direct=stream.remoteId&&report?.get?.(stream.remoteId);
- if(direct?.type==='remote-inbound-rtp')return direct;
- let result=null;
- report?.forEach?.(s=>{if(s.type==='remote-inbound-rtp'&&s.localId===stream.id)result=s;});
- return result;
+ if(eligible(direct))return direct;
+ const matches=[];
+ report?.forEach?.(s=>{if(eligible(s)&&s.localId===stream.id)matches.push(s);});
+ return matches.length===1?matches[0]:null;
+}
+// Remote receiver feedback is distinct from local outbound counters. Never
+// substitute local sent packets for remote received packets.
+export function outgoingVideoQualitySample(stream,peer,pair){
+ const finite=value=>Number.isFinite(value)?value:undefined;
+ return {id:stream.id,timestamp:stream.timestamp,bytes:stream.bytesSent,
+  packetsReceived:finite(peer?.packetsReceived),packetsLost:finite(peer?.packetsLost),
+  feedbackId:peer?.id??stream.remoteId??null,
+  rtt:finite(peer?.roundTripTime)??finite(pair?.currentRoundTripTime),
+  jitter:finite(peer?.jitter),limitation:stream.qualityLimitationReason,
+  feedbackFraction:Number.isFinite(peer?.fractionLost)&&peer.fractionLost>=0&&peer.fractionLost<=1?peer.fractionLost:null};
 }
 
 
@@ -168,7 +180,7 @@ export function safeCallReport({snapshot,videoStats,remoteVideoHealth,icePath,ro
  const lookup=(rows,key)=>rows&&Object.prototype.hasOwnProperty.call(rows,key)?rows[key]:null;
  const participants=(Array.isArray(snapshot?.participants)?snapshot.participants:[]).slice(0,1001).map((p,i)=>{
   const v=lookup(videoStats,p.participantKey),h=lookup(remoteVideoHealth,p.participantKey);
-  return {label:p.isLocal?'local':'remote-'+(i+1),local:p.isLocal===true,cameraState:pick(p.cameraState,['not-published','camera-off','not-subscribed','waiting-for-track','publishing','track-ended','video-active']),cameraPublished:p.cameraPublished===true,cameraSubscribed:p.isLocal?null:p.cameraSubscribed===true,video:v?{...fields(v,['packets','bytes','frames','streams','deltaFrames','availableOutgoingBitrate','playoutDelay']),capture:dims(v.capture),received:dims(v.received),publishedDimensions:dims(v.publishedDimensions),ice:ice(v.ice),layers:(Array.isArray(v.layers)?v.layers:[]).slice(0,12).map(row=>({...dims(row),packetsLost:numeric(row.packetsLost),limitation:pick(row.limitation,['none','cpu','bandwidth','other'])})),codecs:(Array.isArray(v.hardware)?v.hardware:[]).slice(0,12).map(row=>pick(row.codec?.toLowerCase?.(),['video/h264','video/vp8','video/vp9','video/av1','video/h265'])).filter(Boolean)}:null,remoteHealth:pick(h?.status,['unavailable','warming-up','receiving','decode-stalled','no-video-packets'])};
+  return {label:p.isLocal?'local':'remote-'+(i+1),local:p.isLocal===true,cameraState:pick(p.cameraState,['not-published','camera-off','not-subscribed','waiting-for-track','publishing','track-ended','video-active']),cameraPublished:p.cameraPublished===true,cameraSubscribed:p.isLocal?null:p.cameraSubscribed===true,video:v?{...fields(v,['packets','bytes','frames','streams','deltaFrames','availableOutgoingBitrate','playoutDelay']),capture:dims(v.capture),received:dims(v.received),publishedDimensions:dims(v.publishedDimensions),ice:ice(v.ice),quality:(Array.isArray(v.quality)?v.quality:[]).slice(0,12).map(row=>({...fields(row?.interval,['bitrate','rtt','jitter']),loss:Number.isFinite(row?.interval?.loss)&&row.interval.loss>=0&&row.interval.loss<=1?row.interval.loss:null,limitation:pick(row?.interval?.limitation,['cpu','bandwidth'])})),layers:(Array.isArray(v.layers)?v.layers:[]).slice(0,12).map(row=>({...dims(row),packetsLost:numeric(row.packetsLost),limitation:pick(row.limitation,['none','cpu','bandwidth','other'])})),codecs:(Array.isArray(v.hardware)?v.hardware:[]).slice(0,12).map(row=>pick(row.codec?.toLowerCase?.(),['video/h264','video/vp8','video/vp9','video/av1','video/h265'])).filter(Boolean)}:null,remoteHealth:pick(h?.status,['unavailable','warming-up','receiving','decode-stalled','no-video-packets'])};
  });
  return {version:1,platform:/Android/i.test(userAgent)?'android':/iPhone|iPad|iPod/i.test(userAgent)?'apple-mobile':'other',displayMode:standalone?'standalone':'browser',network:pick(network,['wifi','cellular','ethernet','none','unknown','other']),connectionState:pick(snapshot?.connectionState,['connected','connecting','disconnected','reconnecting','signalReconnecting']),requestedRoute:pick(requestedRoute,['auto','relay','relay-only']),transportPolicy:pick(transportPolicy,['all','relay']),routeAttempt:numeric(routeAttempt),remoteCount:numeric(snapshot?.remoteCount),icePath:ice(icePath),participants,routeSamples:(Array.isArray(routeSamples)?routeSamples:[]).slice(-150).map(r=>({route:pick(r.route,['host','srflx','prflx','relay','unknown']),protocol:pick(r.protocol,['udp','tcp','unknown']),relayProtocol:pick(r.relayProtocol,['udp','tcp','tls']),estimatedBps:numeric(r.estimatedBps),videoBps:numeric(r.videoBps),rttMs:(Array.isArray(r.rttMs)?r.rttMs:[]).slice(0,12).map(numeric)})),subscriptionErrorCount:Array.isArray(errors)?errors.length:0};
 }

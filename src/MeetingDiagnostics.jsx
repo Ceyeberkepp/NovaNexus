@@ -7,7 +7,7 @@ import {compareNimeRoutes} from './nime-route-comparison.mjs';
 import {videoLatencyCounters,videoLatencyInterval} from './video-latency.mjs';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {RoomEvent,Track} from 'livekit-client';
-import {summarizeRoom,explainCameraState,summarizeVideoRtpStats,summarizeICETransport,advanceRemoteVideoHealth,remoteVideoTrackChanged,videoQualityLayers,videoTransportPair,videoFeedback,safeCallReport} from './meeting-diagnostics.mjs';
+import {summarizeRoom,explainCameraState,summarizeVideoRtpStats,summarizeICETransport,advanceRemoteVideoHealth,remoteVideoTrackChanged,videoQualityLayers,videoTransportPair,videoFeedback,outgoingVideoQualitySample,safeCallReport} from './meeting-diagnostics.mjs';
 
 import {mediaInterval,advanceQuality,cameraProfile,cameraDegradationPreference,actualCameraProfile} from './media-quality.mjs';
 const WATCHED=[
@@ -103,9 +103,11 @@ export default function MeetingDiagnostics({room,expanded=false,onClose,preferre
          const efficient=p.isLocal?s.powerEfficientEncoder:s.powerEfficientDecoder;
          hardware.push({codec:codec?.mimeType||null,implementation:typeof implementation==='string'?implementation.slice(0,120):null,powerEfficient:typeof efficient==='boolean'?efficient:null,limitation:s.qualityLimitationReason||null});
          const peer=p.isLocal?videoFeedback(report,s):null;
-         const current={id:s.id,timestamp:s.timestamp,bytes:p.isLocal?s.bytesSent:s.bytesReceived,packetsReceived:p.isLocal?undefined:s.packetsReceived,packetsLost:s.packetsLost,rtt:peer?.roundTripTime??pair?.currentRoundTripTime,jitter:peer?.jitter??s.jitter,limitation:s.qualityLimitationReason};
-         const interval=mediaInterval(prior[s.id]?.current,current);
-         if(interval&&Number.isFinite(peer?.fractionLost)&&peer.fractionLost>=0&&peer.fractionLost<=1)interval.loss=peer.fractionLost;
+         const current=p.isLocal?outgoingVideoQualitySample(s,peer,pair):{id:s.id,timestamp:s.timestamp,bytes:s.bytesReceived,packetsReceived:s.packetsReceived,packetsLost:s.packetsLost,rtt:pair?.currentRoundTripTime,jitter:s.jitter,limitation:s.qualityLimitationReason};
+         const previous=prior[s.id]?.current;
+         const comparable=p.isLocal&&previous?.feedbackId!==current.feedbackId?{...previous,packetsReceived:undefined,packetsLost:undefined}:previous;
+         const interval=mediaInterval(comparable,current);
+         if(interval&&p.isLocal&&current.feedbackFraction!==null)interval.loss=current.feedbackFraction;
          samples[s.id]={current,interval,quality:advanceQuality(prior[s.id]?.quality,interval)};
        });
        if(live)qualityRef.current[key]=samples;

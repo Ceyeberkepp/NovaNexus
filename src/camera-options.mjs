@@ -1,9 +1,9 @@
 import {VideoPreset,supportsDynacast,createLocalVideoTrack,Track} from 'livekit-client';
-import {cameraProfile,cameraDegradationPreference,actualCameraProfile,mobileCameraDevice,mobileFallbackLayers} from './media-quality.mjs';
+import {cameraProfile,cameraDegradationPreference,actualCameraProfile,mobileCameraDevice,mobileFallbackLayers,cameraSelection} from './media-quality.mjs';
 
 export function cameraOptions(prefs={},preferH264=false){
  const profile=cameraProfile(prefs.callQuality,prefs.callFrameRate);
- const capture={resolution:{width:profile.width,height:profile.height,frameRate:profile.frameRate},...(prefs.callVideoDevice?{deviceId:prefs.callVideoDevice}:{})};
+ const capture={resolution:{width:profile.width,height:profile.height,frameRate:profile.frameRate},...cameraSelection(prefs)};
  const publish={simulcast:!singleStreamCamera(prefs),degradationPreference:cameraDegradationPreference(prefs.callVideoPriority),...(preferH264?{videoCodec:'h264'}:{}),videoEncoding:{maxBitrate:profile.maxBitrate,maxFramerate:profile.frameRate},videoSimulcastLayers:profile.layers.map(args=>new VideoPreset(...args))};
  return {capture,publish,dynacast:typeof supportsDynacast==='function'&&supportsDynacast()};
 }

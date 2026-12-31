@@ -10,13 +10,11 @@ import AudioCongestionGuard from './AudioCongestionGuard';
 import NimeRouteController from './NimeRouteController';
 import {chooseNimePolicy,readNimeHint} from './nime-route.mjs';
 import {liveKitSignalingOrigin} from './meeting-origin.mjs';
-import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,meetingTransportPolicy} from './meeting-reconnect.mjs';
+import {mayStartJoin,acceptJoinResponse,recoveryDelayMs,recoveryPeerConnectionMode,recoveryAttemptLimit,recoveryRoutePolicy} from './meeting-reconnect.mjs';
 import VideoSettings from './VideoSettings';
 import MeetingPermissionPrompt from './MeetingPermissionPrompt';
 import MeetingExtras from './MeetingExtras';
 import {readChatPreferences} from './ChatPreferences';
-import {mobileCameraDevice} from './media-quality.mjs';
-import {useSharedPeerConnection} from './mobile-bandwidth.mjs';
 import {cameraOptions,preferHardwareH264} from './camera-options.mjs';
 import '@livekit/components-styles';
 
@@ -36,7 +34,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
   // Keep anonymous comparison samples across a LiveKit token remount, not across meetings.
   const nimeComparisonSession=useMemo(()=>({rows:[],sequence:0}),[roomId,preferenceId]);
   const learnedRelay=useRef(readNimeHint()&&navigator.connection?.type==='cellular');
-  const routePolicy=(attempt)=>chooseNimePolicy({preference:prefs.callMediaRoute,attempt,learned:learnedRelay.current,network:navigator.connection?.type});
+  const routePolicy=(attempt)=>recoveryRoutePolicy({preference:prefs.callMediaRoute,attempt,peerPreference:prefs.callPeerConnectionMode,normalPolicy:chooseNimePolicy({preference:prefs.callMediaRoute,attempt,learned:learnedRelay.current,network:navigator.connection?.type})});
   const [showSettings,setShowSettings] = useState(false);
   const [showMeetingOptions,setShowMeetingOptions]=useState(false);
   const [meetingView,setMeetingView] = useState('gallery');
@@ -66,10 +64,10 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
   const [workspaceLimit,setWorkspaceLimit] = useState(1000);
   const [meetingBaseURL,setMeetingBaseURL]=useState(window.location.origin);
   useEffect(()=>{let active=true;fetch('/api/workspace/settings',{credentials:'same-origin'}).then(r=>r.json()).then(data=>{const max=Number(data?.settings?.default_meeting_limit);if(active&&Number.isInteger(max)&&max>=1&&max<=1000){setMaxParticipants(max);setWorkspaceLimit(max);}const requested=String(data?.settings?.meeting_public_url||'');if(active&&requested.startsWith('https://'))setMeetingBaseURL(requested.replace(/\/$/ ,''));}).catch(()=>{});return ()=>{active=false;};},[]);
-  const [connection,setConnection] = useState(()=>initialConnection?.guest?null:initialConnection?{...initialConnection,requestedRoute:prefs.callMediaRoute||'auto',transportPolicy:routePolicy(0)}:null);
+  const [connection,setConnection] = useState(()=>initialConnection?.guest?null:initialConnection?{...initialConnection,requestedRoute:prefs.callMediaRoute||'auto',transportPolicy:routePolicy(0),peerMode:recoveryPeerConnectionMode(prefs.callPeerConnectionMode,0)}:null);
   // Freeze the room's creation settings for the lifetime of this token. The
   // active camera toolbar receives current options independently of the room.
-  const initialMedia=useMemo(()=>({options:{singlePeerConnection:useSharedPeerConnection(prefs.callPeerConnectionMode,mobileCameraDevice()),dynacast:camera.dynacast,videoCaptureDefaults:camera.capture,publishDefaults:camera.publish},audio:prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})},video:audioOnly||prefs.callCamEnabled===false?false:camera.capture}),[connection?.token,permissionReady]);
+  const initialMedia=useMemo(()=>({options:{singlePeerConnection:(connection?.peerMode||recoveryPeerConnectionMode(prefs.callPeerConnectionMode))==='shared',dynacast:camera.dynacast,videoCaptureDefaults:camera.capture,publishDefaults:camera.publish},audio:prefs.callMicEnabled===false?false:{echoCancellation:prefs.callEchoCancellation!==false,noiseSuppression:prefs.callNoiseSuppression!==false,...(prefs.callAudioDevice?{deviceId:prefs.callAudioDevice}:{})},video:audioOnly||prefs.callCamEnabled===false?false:camera.capture}),[connection?.token,permissionReady]);
   const [error,setError] = useState('');
   const [loading,setLoading] = useState(false);
   const [ended,setEnded] = useState(false);
@@ -128,7 +126,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
       // which must not be returned as a WebSocket destination to public
       // participants. Caddy proxies /rtc at this browser origin.
       activeTokenRef.current=data.token;
-      setConnection({...data,serverUrl:liveKitSignalingOrigin(window.location),requestedRoute:prefs.callMediaRoute||'auto',transportPolicy:routePolicy(recoveryAttempt),routeAttempt:recoveryAttempt});
+      setConnection({...data,serverUrl:liveKitSignalingOrigin(window.location),requestedRoute:prefs.callMediaRoute||'auto',transportPolicy:routePolicy(recoveryAttempt),peerMode:recoveryPeerConnectionMode(prefs.callPeerConnectionMode,recoveryAttempt),routeAttempt:recoveryAttempt});
       return true;
     }catch(err){if(activeRoomRef.current&&epoch===requestEpochRef.current)setError(err.message||'Video connection unavailable');return false;}
     finally{joinInFlightRef.current=false;if(activeRoomRef.current)setLoading(false);}
@@ -168,7 +166,7 @@ export default function MeetingRoom({roomId,user,onEnd,autoJoin=false,hostStart=
     activeTokenRef.current=null;
     setConnection(null);
     setError(prefs.callMediaRoute==='relay-only'?'TURN-only connection failed. No direct fallback is permitted. Verify relay reachability or choose Automatic in settings. '+message:message);
-    if(retryAttemptsRef.current>=2){recoveryPendingRef.current=false;setReconnecting(false);return;}
+    if(retryAttemptsRef.current>=recoveryAttemptLimit(prefs.callPeerConnectionMode,prefs.callMediaRoute)){recoveryPendingRef.current=false;setReconnecting(false);return;}
     retryAttemptsRef.current+=1;
     const attempt=forceTrial?1:retryAttemptsRef.current;
     setReconnecting(true);

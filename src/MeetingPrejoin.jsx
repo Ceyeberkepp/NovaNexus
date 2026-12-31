@@ -1,7 +1,7 @@
 import {T,LanguageSelect,useLocale} from './LocaleProvider';
 import React,{useEffect,useRef,useState} from 'react';
 import {Camera,CameraOff,Mic,MicOff,Volume2,Settings,ArrowLeft,Link2,ChevronDown,Video} from 'lucide-react';
-import {cameraProfile} from './media-quality.mjs';
+import {cameraPreviewConstraints,androidCameraDevice} from './media-quality.mjs';
 import {profileImage,avatarInitials} from './meeting-avatars.mjs';
 
 // Local-only camera preview. It is never published and never captures the mic.
@@ -37,9 +37,8 @@ export default function MeetingPrejoin({user,roomId,prefs,onPrefsChange,loading,
   release();setPreview(false);setNotice('');setCaptureLabel('');
   if(!enabled)return;
   const current=generation.current;
-  const profile=cameraProfile(prefs.callQuality);
   if(!navigator.mediaDevices?.getUserMedia){setNotice('Camera preview is unavailable in this browser. You can join without video.');return;}
-  navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:profile.width},height:{ideal:profile.height},frameRate:{ideal:profile.frameRate},...(prefs.callVideoDevice?{deviceId:{ideal:prefs.callVideoDevice}}:{})}}).then(stream=>{
+  navigator.mediaDevices.getUserMedia({audio:false,video:cameraPreviewConstraints(prefs)}).then(stream=>{
    if(generation.current!==current){stream.getTracks().forEach(track=>track.stop());return;}
    streamRef.current=stream;if(videoRef.current){videoRef.current.srcObject=stream;videoRef.current.play().catch(()=>{});}
    setPreview(true);
@@ -48,13 +47,13 @@ export default function MeetingPrejoin({user,roomId,prefs,onPrefsChange,loading,
    navigator.mediaDevices.enumerateDevices?.().then(list=>{if(generation.current===current)setDevices(list)}).catch(()=>{});
   }).catch(()=>{if(generation.current===current)setNotice('Camera preview unavailable. Check camera permissions or select another device.');});
   return release;
- },[enabled,prefs.callVideoDevice,prefs.callQuality,restart]);
+ },[enabled,prefs.callVideoDevice,prefs.callQuality,prefs.callFrameRate,restart]);
  async function join(){release();setPreview(false);const joined=await onJoin();if(!joined&&mounted.current)setRestart(n=>n+1);}
  function back(){release();onBack();}
  function settings(){release();setPreview(false);onSettings();}
  function device(kind,field,label,Icon){
   const list=devices.filter(d=>d.kind===kind&&d.deviceId);
-  return <label className="nexus-prejoin-device"><Icon size={17}/><select aria-label={t(label)} value={prefs[field]||''} onChange={e=>change(field,e.target.value)} disabled={loading||(kind==='audiooutput'&&!canOutput)}><option value="">{t(label)}: {t("default")}</option>{list.filter(d=>d.deviceId!=='default').map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label||t(label)+' '+(i+1)}</option>)}</select><ChevronDown size={13}/></label>;
+  return <label className="nexus-prejoin-device"><Icon size={17}/><select aria-label={t(label)} value={kind==='videoinput'&&prefs[field]==='default'?'':prefs[field]||''} onChange={e=>change(field,e.target.value)} disabled={loading||(kind==='audiooutput'&&!canOutput)}><option value="">{t(label)}: {t(kind==='videoinput'&&androidCameraDevice()?'Front camera (auto)':"default")}</option>{list.filter(d=>d.deviceId!=='default').map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label||t(label)+' '+(i+1)}</option>)}</select><ChevronDown size={13}/></label>;
  }
  return <main className="nexus-prejoin">
   <header className="nexus-prejoin-header"><button type="button" onClick={back} className="nexus-prejoin-back"><ArrowLeft size={18}/> <T>Back</T></button><div className="nexus-prejoin-brand"><span><Video size={19}/></span> NovaNexus <small><T>Meetings</T></small></div><button type="button" onClick={settings} className="nexus-prejoin-back" aria-label={t("Meeting settings")}><Settings size={19}/></button></header>

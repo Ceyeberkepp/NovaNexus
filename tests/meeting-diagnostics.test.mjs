@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {summarizeParticipant,summarizeRoom,explainCameraState,summarizeVideoRtpStats,summarizeICETransport,advanceRemoteVideoHealth,remoteVideoTrackChanged,safeCallReport} from '../src/meeting-diagnostics.mjs';
+import {summarizeParticipant,summarizeRoom,explainCameraState,summarizeVideoRtpStats,summarizeICETransport,advanceRemoteVideoHealth,remoteVideoTrackChanged,safeCallReport,videoFeedback,outgoingVideoQualitySample,videoTransportPair} from '../src/meeting-diagnostics.mjs';
 const mock=(pubs,isLocal=false)=>({name:isLocal?'Me':'Remote',isLocal,trackPublications:new Map(pubs)});
 test('distinguishes remote unpublished from subscription failure',()=>{
  const absent=summarizeParticipant(mock([]));
@@ -161,4 +161,30 @@ test('support export includes Android PWA context but excludes raw identifiers a
  assert.equal(report.participants[0].video.packets,10);assert.deepEqual(report.participants[0].video.codecs,['video/h264']);assert.equal(report.participants[0].remoteHealth,'no-video-packets');assert.equal(report.subscriptionErrorCount,1);
  const encoded=JSON.stringify(report);for(const forbidden of [key,secret,ip,'participantKey','implementation','arbitrary'])assert.ok(!encoded.includes(forbidden),forbidden);
  assert.equal(safeCallReport().participants.length,0);
+});
+
+test('outgoing receiver feedback rejects unrelated or ambiguous rows',()=>{
+ const local={id:'v',remoteId:'peer',kind:'video'};
+ const good={id:'peer',type:'remote-inbound-rtp',kind:'video',localId:'v',packetsReceived:10,packetsLost:1,fractionLost:.02,jitter:.01,roundTripTime:.05};
+ assert.equal(videoFeedback(new Map([['peer',good]]),local),good);
+ assert.equal(videoFeedback(new Map([['peer',{...good,localId:'other'}]]),local),null);
+ assert.equal(videoFeedback(new Map([['peer',{...good,kind:'audio'}]]),local),null);
+ assert.equal(videoFeedback(new Map([['a',{...good,id:'a'}],['b',{...good,id:'b'}]]),{id:'v'}),null);
+ const sample=outgoingVideoQualitySample({...local,bytesSent:5000,packetsSent:200,timestamp:5},good,{currentRoundTripTime:.1});
+ assert.equal(sample.packetsReceived,10);assert.equal(sample.packetsLost,1);assert.equal(sample.jitter,.01);assert.equal(sample.rtt,.05);assert.equal(sample.feedbackFraction,.02);
+ const unknown=outgoingVideoQualitySample({...local,packetsSent:10},null,{});assert.equal(unknown.packetsReceived,undefined);assert.equal(unknown.packetsLost,undefined);assert.equal(unknown.jitter,undefined);
+});
+test('partial or conflicting publisher transport evidence is unknown',()=>{
+ const entry=(id,type,fields)=>[id,{id,type,...fields}];
+ const report=new Map([entry('v1','outbound-rtp',{kind:'video',transportId:'t1'}),entry('v2','outbound-rtp',{kind:'video'}),entry('t1','transport',{selectedCandidatePairId:'p1'}),entry('p1','candidate-pair',{state:'succeeded',nominated:true})]);
+ assert.equal(videoTransportPair(report),null);
+ report.get('v2').transportId='t2';report.set('t2',{id:'t2',type:'transport',selectedCandidatePairId:'p2'});report.set('p2',{id:'p2',type:'candidate-pair',state:'succeeded',nominated:true});
+ assert.equal(videoTransportPair(report),null);
+ report.get('v2').transportId='t1';assert.equal(videoTransportPair(report).id,'p1');
+});
+test('safe diagnostic exports include bounded numeric quality but no raw identifiers',()=>{
+ const secret='private-signal',p={isLocal:true,participantKey:'123',cameraState:'publishing'};
+ const report=safeCallReport({snapshot:{participants:[p]},videoStats:{123:{quality:[{interval:{bitrate:256000,rtt:.05,jitter:.02,loss:.03,limitation:'cpu',secret}}]}}});
+ assert.deepEqual(report.participants[0].video.quality,[{bitrate:256000,rtt:.05,jitter:.02,loss:.03,limitation:'cpu'}]);
+ assert.ok(!JSON.stringify(report).includes(secret));
 });

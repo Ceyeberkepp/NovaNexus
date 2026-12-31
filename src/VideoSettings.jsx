@@ -3,6 +3,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Camera,Mic,Monitor,Sliders,Shield,RefreshCw} from 'lucide-react';
 import {readChatPreferences} from './ChatPreferences';
 import {Track} from 'livekit-client';
+import {cameraPreviewConstraints,androidCameraDevice} from './media-quality.mjs';
 import {cameraOptions,preferHardwareH264,actualPublishOptions,cameraOperationPending,runCameraOperation} from './camera-options.mjs';
 
 const input='w-full rounded-xl bg-zinc-800 border border-zinc-700 px-3 py-2 text-sm text-white';
@@ -69,8 +70,7 @@ export default function VideoSettings({userId,settings,onSave,onClose,room}){
    let stream;
    if(active?.readyState==='live'){stream=new MediaStream([active]);streamRef.current=null;}
    else{
-    const capture=cameraOptions(form).capture;
-    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:capture.resolution.width},height:{ideal:capture.resolution.height},frameRate:{ideal:capture.resolution.frameRate},...(form.callVideoDevice?{deviceId:{ideal:form.callVideoDevice}}:{})}});
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:cameraPreviewConstraints(form)});
     streamRef.current=stream;
    }
    setPreview(stream);
@@ -82,14 +82,25 @@ export default function VideoSettings({userId,settings,onSave,onClose,room}){
  async function selectDevice(kind,value){
   const field={audioinput:'callAudioDevice',videoinput:'callVideoDevice',audiooutput:'callSpeakerDevice'}[kind];
   update(field,value);
-  if(room)try{if(kind==='videoinput'&&cameraOperationPending(room.localParticipant))throw Error('Camera is already changing. Try again.');const changed=kind==='videoinput'?await runCameraOperation(room.localParticipant,()=>room.switchActiveDevice(kind,value||'default')):await room.switchActiveDevice(kind,value||'default');if(changed===false)throw Error('Device selection not supported');setNotice('Active '+kind+' changed.');}
+  if(room)try{if(kind==='videoinput'&&cameraOperationPending(room.localParticipant))throw Error('Camera is already changing. Try again.');const changed=kind==='videoinput'?await runCameraOperation(room.localParticipant,async()=>{
+    if(androidCameraDevice()&&(!value||value==='default')){
+     const pub=room.localParticipant.getTrackPublication(Track.Source.Camera);
+     if(pub?.track&&!pub.isMuted){
+      const previous=pub.track.mediaStreamTrack?.getSettings?.().deviceId||form.callVideoDevice;
+      try{await pub.track.restartTrack(cameraOptions({...form,callVideoDevice:''}).capture);}
+      catch(error){if(previous)try{await pub.track.restartTrack(cameraOptions({...form,callVideoDevice:previous}).capture);}catch{}throw error;}
+     }
+     return true;
+    }
+    return room.switchActiveDevice(kind,value||'default');
+   }):await room.switchActiveDevice(kind,value||'default');if(changed===false)throw Error('Device selection not supported');setNotice('Active '+kind+' changed.');}
   catch(e){setNotice('Device change failed: '+e.message);}
  }
  function switchable(key,title,detail){return <label className="flex items-center justify-between gap-4 border-b border-white/10 py-5 text-sm"><span><strong className="block">{tr(title)}</strong><small className="block mt-1 text-zinc-400">{tr(detail)}</small></span><input type="checkbox" className="h-5 w-5 accent-indigo-600" checked={form[key]!==false} onChange={e=>update(key,e.target.checked)}/></label>}
  function deviceSelect(kind,title){
-  const list=devices.filter(d=>d.kind===kind);
+  const list=devices.filter(d=>d.kind===kind&&!(kind==='videoinput'&&d.deviceId==='default'));
   const field={audioinput:'callAudioDevice',videoinput:'callVideoDevice',audiooutput:'callSpeakerDevice'}[kind];
-  return <label className="block space-y-2 text-sm font-medium">{tr(title)}<select className={input} value={form[field]||''} onChange={e=>selectDevice(kind,e.target.value)}><option value="">{tr("System default")}</option>{list.map((d,i)=><option key={d.deviceId||i} value={d.deviceId}>{d.label||tr(title)+' '+(i+1)}</option>)}</select></label>;
+  return <label className="block space-y-2 text-sm font-medium">{tr(title)}<select className={input} value={kind==='videoinput'&&form[field]==='default'?'':form[field]||''} onChange={e=>selectDevice(kind,e.target.value)}><option value="">{tr(kind==='videoinput'&&androidCameraDevice()?'Front camera (auto)':"System default")}</option>{list.map((d,i)=><option key={d.deviceId||i} value={d.deviceId}>{d.label||tr(title)+' '+(i+1)}</option>)}</select></label>;
  }
  return <div role="dialog" aria-modal="true" aria-label={tr("Video conference settings")} dir={locale==='ar'?'rtl':'ltr'} className="fixed inset-0 z-[200] flex items-center justify-center bg-black/75 p-3 md:p-6">
   <div className="flex max-h-[90vh] min-h-[580px] w-full max-w-5xl overflow-hidden rounded-2xl border border-zinc-700 bg-[#1e1e1e] text-zinc-100 shadow-2xl">

@@ -21,3 +21,20 @@ export function meetingTransportPolicy(preference,attempt=0){
  if(preference==='relay')return attempt===0?'relay':'all';
  return recoveryTransportPolicy(attempt);
 }
+
+// Keep the proven initial SDK mode. Only an automatic connection that has
+// actually failed may move to a fresh, separate publisher/subscriber pair.
+// Explicit user choices, including TURN-only, remain authoritative.
+export function recoveryPeerConnectionMode(preference,attempt=0){
+ if(preference==='separate')return 'separate';
+ if(preference==='shared')return 'shared';
+ return Number(attempt)>=2?'separate':'shared';
+}
+export function recoveryAttemptLimit(peerPreference,routePreference){
+ return peerPreference!=='shared'&&peerPreference!=='separate'&&routePreference!=='relay-only'?3:2;
+}
+export function recoveryRoutePolicy({preference,attempt=0,peerPreference,normalPolicy='all'}={}){
+ if(preference==='relay-only')return 'relay';
+ if(Number(attempt)===3&&recoveryPeerConnectionMode(peerPreference,attempt)==='separate')return 'relay';
+ return normalPolicy==='relay'?'relay':'all';
+}

@@ -78,6 +78,19 @@ export function receiverQualityStep(state,sample,cap=2){
 // The preferred capture is also used when a camera is enabled after joining.
 // Extra layers are strictly below the primary resolution, from low to high.
 export function mobileCameraDevice(n=globalThis.navigator){return /Android|iPhone|iPad|iPod/i.test(n?.userAgent||'')||(n?.platform==='MacIntel'&&n?.maxTouchPoints>1);}
+export function androidCameraDevice(n=globalThis.navigator){return /Android/i.test(n?.userAgent||'');}
+export function cameraSelection(prefs={},n=globalThis.navigator){
+ const selected=prefs.callVideoDevice;
+ if(typeof selected==='string'&&selected&&selected!=='default')return {deviceId:selected};
+ // An empty constraint prevents the SDK adding a competing system-default
+ // deviceId. Facing mode stays a preference so rear-only devices still work.
+ return androidCameraDevice(n)?{deviceId:{},facingMode:'user'}:{};
+}
+export function cameraPreviewConstraints(prefs={},n=globalThis.navigator){
+ const profile=cameraProfile(prefs.callQuality,prefs.callFrameRate);
+ const selection=cameraSelection(prefs,n);
+ return {width:{ideal:profile.width},height:{ideal:profile.height},frameRate:{ideal:profile.frameRate},...(typeof selection.deviceId==='string'?{deviceId:{ideal:selection.deviceId}}:selection.facingMode?{facingMode:{ideal:selection.facingMode}}:{})};
+}
 // Old false defaults cannot be distinguished from deliberate choices.
 export function migrateCameraMode(saved={},mobile=mobileCameraDevice()){
  const next={...saved};
